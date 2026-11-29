@@ -16,6 +16,7 @@
    ・open3D({pose,onSave,lib}) で開く。
        pose={figs:[{model,a:{骨:[前後,左右,ひねり]},pos:[x,y,z],scale}],cam:{p,t}}（v92 の pos:[x,z] も読める）
        onSave(blob,pose,meta)、meta={name,tags,cat}（最初からあるポーズを使ったとき）。lib は保存したポーズの入れ物（list・save・del）。
+       blib は保存した体型の入れ物（list・save・del。{id,name,body,model,created}）。なければ、この端末の localStorage にしまう。
    ・物体（v96）：glb ファイルを取り込んで、人物のほかに置ける（椅子・ベッド・車など）。
        取り込んだ glb は、この端末の IndexedDB「toukou3d」にしまう（list：名前など、data：ファイルの中身）。次からは「📦 物体」から呼び出せる。
        物体ごとに 位置（x,y,z、m）・角度（x,y,z、度）・伸縮（x,y,z、倍）。深度の画像にも写る。
@@ -23,6 +24,11 @@
    ・人物ごとのタグ（v98）：figs[i].tags。「📂 ポーズ」で入れて保存する。深度ポーズとして保存すると、onSave の meta に tags（人物1）・tags2（人物2）・n（人数）を渡す。
      保存したポーズの呼び出し：足す（addPose）・入れかえる（loadPose）・形だけ当てる（applyOne、1人のポーズだけ）。
    ・体の伸縮（v100・v102）：figs[i].scl=[横幅,高さ,厚み]（倍、0.5〜2）。腰を中心に、体の向き（左・上・前。腰の回りといっしょに回る）に沿って伸び縮みさせる（f.St の行列）。足もとの高さは変えない。
+   ・体型（v105）：figs[i].body={キー:倍}（1＝ふつう。ふつうのキーは入れない。キーは下の BODY）。部位ごとの太さ・厚み・長さ、頭・手・足の大きさ、胸・お尻・おなかのふくらみ。
+       作り方：休めの姿勢の体の形（頂点）を、骨の重み（スキンウェイト）で部位ごとに伸び縮みさせ、骨の位置も合わせて動かしてから、骨の「休めの形」を作り直す（applyBody）。
+       こうすると、ポーズを付けても形がくずれず、深度の画像にもそのまま写る。体型は人物ごと・ポーズといっしょに保存され、体型だけを名前を付けて保存・呼び出しもできる（o.blib）。
+   ・体に付ける物体（v106）：物体を人物の部位（ATT の骨）に付けると、ポーズを変えても一緒に動く（o.att。attSync）。保存は objs[i].att={f,b,p,q}。
+       体型・持ち物のセット：体型＋その人物に付けた物体（items）を名前を付けて保存・呼び出し（o.blib）。def=1・2 のセットは、新しく開いたとき・2人目を足したときに、はじめから使う。
    ・v104：最初からあるポーズに「横向き寝・頬杖」を足した（脚をそろえて、体ぜんぶを床に）。
    ・v103：最初からあるポーズを4つ足した（タグ付き。呼び出すと選んでいる人物のタグに入る）。ひじの左右を ±45° に。
      「🔓 角度の制限をなくす」ボタン（S.nolim）。ふつうの範囲を超える角度のポーズを呼び出すと、制限を自動でなくす（overLim）。
@@ -69,6 +75,40 @@ const PRESETS=[
   {name:'横向き寝・頬杖',tags:'lying, on side, head propped on hand, head rest, legs together, hand on own hip',cat:'lie',view:'front',pose:{figs:[{a:{pelvis:[0,83.5,0],spine_01:[0,-12.9,1.2],spine_03:[0,10,0],neck_01:[0,10,0],Head:[0,-35,0],thigh_l:[30,-8,1.2],thigh_r:[30,-8,-2.2],calf_l:[-60,0,0],calf_r:[-60,0,0],foot_l:[-15,0,0],foot_r:[-15,0,0],upperarm_l:[0,120,-75],lowerarm_l:[116.6,0,0],upperarm_r:[-20,10,40],lowerarm_r:[60,0,0]}}]}},
   {name:'壁に手をついて腰を突き出す',tags:'standing, bent over, leaning forward, hands on wall, arched back, hips pushed back',cat:'lean',view:'side',pose:{figs:[{a:{pelvis:[80,0,0],thigh_l:[88,12,0],thigh_r:[88,12,0],calf_l:[-5,0,0],calf_r:[-5,0,0],foot_l:[5,0,0],foot_r:[5,0,0],spine_01:[-20,0,0],spine_03:[-10,0,0],neck_01:[-40,0,0],Head:[-15,0,0],upperarm_l:[125,0,0],upperarm_r:[125,0,0],lowerarm_l:[10,0,0],lowerarm_r:[10,0,0]}}]}},
   {name:'立ち・片脚を肩まで上げて足首を持つ（I字）',tags:'standing, standing split, standing on one leg, leg up, holding own ankle',cat:'stand',view:'front',pose:{figs:[{a:{spine_01:[0,-12,0],spine_03:[0,-8,0],neck_01:[0,8,0],thigh_l:[0,175,30],foot_l:[30,0,0],upperarm_l:[40,120,0],lowerarm_l:[60,0,0],upperarm_r:[0,80,0],lowerarm_r:[10,0,0]}}]}}];
+/* ===== 体型（v105） =====
+   BODY：[まとまりの名前, [[キー, 呼び名, いちばん小さい倍, いちばん大きい倍], …]]。1＝ふつう（人形のもとの形）。
+   太さ：手足は「まわりの太さ（前後も左右も）」、胴は「横幅」。厚み：前後の厚み（手足は太さにさらにかける）。 */
+const BODY=[
+  ['全体',[['all','全身の太さ',.6,1.8],['allD','全身の厚み',.6,1.8]]],
+  ['長さ・肩幅',[['lArm','腕の長さ',.7,1.4],['lLeg','脚の長さ',.7,1.4],['lTor','胴の長さ',.7,1.4],['lNeck','首の長さ',.5,1.8],['shW','肩幅',.6,1.6]]],
+  ['頭・首',[['head','頭の大きさ',.7,1.4],['neckW','首の太さ',.6,1.8]]],
+  ['胴',[['chW','胸まわりの横幅',.7,1.6],['chD','胸まわりの厚み',.7,1.8],['wW','ウエストの横幅',.6,1.8],['wD','ウエストの厚み',.6,1.8],['hW','腰まわりの横幅',.7,1.6],['hD','腰まわりの厚み',.7,1.8]]],
+  ['ふくらみ',[['bust','胸の大きさ',.4,2.4],['butt','お尻の大きさ',.5,2.2],['belly','おなかの出方',.5,2.5]]],
+  ['腕',[['uaW','二の腕の太さ',.6,2],['uaD','二の腕の厚み',.6,1.8],['faW','前腕の太さ',.6,2],['faD','前腕の厚み',.6,1.8],['hand','手の大きさ',.7,1.4]]],
+  ['脚',[['thW','太ももの太さ',.6,2],['thD','太ももの厚み',.6,1.8],['caW','ふくらはぎの太さ',.6,2],['caD','ふくらはぎの厚み',.6,1.8],['foot','足の大きさ',.7,1.4]]]];
+const BKEY=Object.fromEntries(BODY.flatMap(([,L])=>L.map(r=>[r[0],r])));
+/* 最初からある体型（ひな形）。呼び出してから、さらにバーで直せる */
+const BODY_PRE=[
+  {name:'ふつう',body:{}},
+  {name:'やせ型',body:{all:.86,allD:.92,belly:.7,bust:.8,butt:.85,neckW:.9}},
+  {name:'スレンダー・脚長',body:{all:.9,lLeg:1.1,wW:.86,wD:.9,thW:.92,caW:.92}},
+  {name:'ぽっちゃり',body:{all:1.18,allD:1.12,wW:1.25,wD:1.3,belly:1.8,hW:1.1,thW:1.15,uaW:1.15,faW:1.06,caW:1.1,neckW:1.15,butt:1.3,bust:1.25}},
+  {name:'筋肉質',body:{shW:1.2,chW:1.12,chD:1.15,uaW:1.3,faW:1.2,thW:1.2,caW:1.2,neckW:1.25,wW:.95,bust:1.1}},
+  {name:'グラマー',body:{bust:1.7,butt:1.5,hW:1.12,wW:.88,wD:.9,thW:1.1}},
+  {name:'小柄・子どもっぽい体つき',body:{head:1.15,lLeg:.88,lArm:.92,shW:.85,all:.9,bust:.6,butt:.8,hand:.92,foot:.92}}];
+/* 体型をきれいにする：知らないキー・ふつう（1）は除き、範囲に収め、0.01 刻みにする */
+const bodyClean=b=>{const o={};if(b&&typeof b==='object')for(const k in b){const r=BKEY[k],v=+b[k];if(r&&isFinite(v)&&Math.abs(v-1)>.004)o[k]=Math.max(r[2],Math.min(r[3],Math.round(v*100)/100));}return o;};
+/* 体型の短い説明（一覧に出す） */
+const bodySum=b=>{const e=Object.entries(bodyClean(b));if(!e.length)return 'ふつう（すべて100%）';return e.slice(0,6).map(([k,v])=>BKEY[k][1]+' '+Math.round(v*100)+'%').join('・')+(e.length>6?' ほか'+(e.length-6)+'か所':'');};
+/* 骨ごとの伸び縮み。w：横・太さ、d：厚み、l：長さ（BODY のキー。配列は平均）。t：胴（横幅と厚みを別々に）、u：その骨から先をまるごと大きく */
+const BSEG={pelvis:{t:1,w:'hW',d:'hD'},spine_01:{t:1,w:'wW',d:'wD',l:'lTor'},spine_02:{t:1,w:['wW','chW'],d:['wD','chD'],l:'lTor'},spine_03:{t:1,w:'chW',d:'chD',l:'lTor'},
+  clavicle:{l:'shW'},neck_01:{w:'neckW',l:'lNeck'},upperarm:{w:'uaW',d:'uaD',l:'lArm'},lowerarm:{w:'faW',d:'faD',l:'lArm'},thigh:{w:'thW',d:'thD',l:'lLeg'},calf:{w:'caW',d:'caD',l:'lLeg'}};
+/* 骨の向きを決める子の骨（CHILD にないもの） */
+const BCHILD={spine_02:'spine_03'};
+/* 物体を付けられる体の部位（v106）：[骨, 呼び名]。物体はその骨といっしょに動く（ひざは すね の骨のもと＝ひざの所） */
+const ATT=[['hand_r','右手'],['hand_l','左手'],['lowerarm_r','右の前腕（ひじから先）'],['lowerarm_l','左の前腕（ひじから先）'],['upperarm_r','右の二の腕'],['upperarm_l','左の二の腕'],['clavicle_r','右肩'],['clavicle_l','左肩'],
+  ['Head','頭'],['neck_01','首'],['spine_03','胸'],['spine_01','おなか'],['pelvis','腰'],['thigh_r','右もも'],['thigh_l','左もも'],['calf_r','右ひざ・すね'],['calf_l','左ひざ・すね'],['foot_r','右足'],['foot_l','左足']];
+const ATTN=Object.fromEntries(ATT);
 const gltfCache={},PRE_IMG={};/* PRE_IMG：最初からあるポーズの絵（作ったら覚えておく） */
 const loadModel=name=>gltfCache[name]||(gltfCache[name]=new Promise((res,rej)=>new GLTFLoader().load(new URL('./models/'+name+'.glb',location.href).href,res,undefined,e=>{delete gltfCache[name];rej(e);})));
 const V=()=>new THREE.Vector3(),Q=()=>new THREE.Quaternion();
@@ -116,6 +156,12 @@ export async function open3D(o){o=o||{};
         ${[['横幅','（左右）'],['高さ','（上下）'],['厚み','（前後）']].map(([l,s],i)=>`<div class="p3pr"><span>${l}<small>${s}</small></span><button type="button" data-fk="${i}" data-d="-1" aria-label="${l}を減らす">▼</button><input type="number" inputmode="decimal" step="1" data-fv="${i}" aria-label="${l}（%）"><button type="button" data-fk="${i}" data-d="1" aria-label="${l}を増やす">▲</button></div>`).join('')}
         <div class="p3row"><button type="button" class="btn sm" data-a="ground">⬇ 地面につける</button><button type="button" data-a="sclReset">伸縮を戻す</button></div>
         <p class="p3hint" style="margin:4px 0 0">▲▼ で 5cm ずつ動きます。数字を入れて動かすこともできます。左右は画面の右が＋（正面から見たとき）、上下は上が＋、奥・手前は手前が＋です。動かしたあと「地面につける」を押すと、体のいちばん低い所が地面につきます。体の伸縮は、体の向きに沿って 横幅・高さ・厚み を 5% ずつ変えます（50〜200%。足もとの高さはそのまま）。「大きさ」は形を変えずに全体の大きさを変えます。</p></div>
+      <!-- 体型（v105）：部位ごとの太さ・厚み・長さ。名前を付けて保存・呼び出しできる -->
+      <div class="p3body"><div class="p3ph"><b class="p3bh">体型</b><span class="p3u">（%。100 がふつう）</span></div>
+        <div class="p3row p3bact"><button type="button" class="btn sm" data-a="blib">📂 体型・持ち物のセット</button><button type="button" data-a="bodyReset">ふつうに戻す</button><button type="button" data-a="bodyCopy" class="p3bcp" hidden>もう1人にも写す</button></div>
+        ${BODY.map(([g,L],gi)=>`<details class="p3bg"${gi===0?' open':''}><summary>${g}<small data-bgs="${gi}"></small></summary>`
+          +L.map(([k,l,mn,mx])=>`<div class="p3pr p3br"><span>${l}</span><input type="range" class="p3rg" min="${Math.round(mn*100)}" max="${Math.round(mx*100)}" step="1" value="100" data-bk="${k}" aria-label="${l}のシークバー"><input type="number" inputmode="numeric" step="1" data-bn="${k}" aria-label="${l}（%）"></div>`).join('')+'</details>').join('')}
+        <p class="p3hint" style="margin:6px 0 0">まとまりの名前を押すと開きます。バーをなぞるか数字を入れると、選んでいる人物の体の形がすぐ変わり、深度の画像にもそのまま入ります（足もとの高さはそのまま）。手足の「太さ」はまわりの太さ、「厚み」は前後の厚みです。胴の「横幅」「厚み」は左右と前後を別々に変えます。体型は人物ごとに、ポーズといっしょに保存されます。「📂 体型・持ち物のセット」で、体型と体に付けた物（手に持った棒・ひざの防具など）をまとめて名前を付けて保存し、ほかのポーズや人物に呼び出せます。はじめから使うセットも決められます。</p></div>
       <div class="p3obj"><div class="p3ph"><b>物体（glb）</b><button type="button" class="p3lb" data-a="objLib" style="margin-left:auto">📦 物体を呼び出す</button></div>
         <div class="p3ol"></div></div>
       <!-- 物体の設定。選んでいるときだけ出す。開いたあと、道具の欄のいちばん上へ移す -->
@@ -124,6 +170,10 @@ export async function open3D(o){o=o||{};
           <div class="p3row p3oax">${['X','Y','Z'].map((x,k)=>`<button type="button" data-oa="ax" data-k="${k}" style="--c:${hex(AXC[k])}">● ${x}</button>`).join('')}<button type="button" data-oa="rs" data-d="-1">－5°</button><button type="button" data-oa="rs" data-d="1">＋5°</button><button type="button" data-oa="rot0">角度を戻す</button></div>
           ${Object.entries(OK).filter(([k])=>k!=='r').map(([k,K])=>`<div class="p3og">${K.lab}<small>（${K.u}）</small>${k==='s'?`<span class="p3st">全体<button type="button" data-oa="sAll" data-d="-1" aria-label="全体を小さく">－</button><button type="button" data-oa="sAll" data-d="1" aria-label="全体を大きく">＋</button></span>`:''}</div>`
             +['X','Y','Z'].map((x,i)=>`<div class="p3pr"><span>${x}<small>${k==='p'?['（左右）','（上下）','（奥・手前）'][i]:''}</small></span><button type="button" data-ok="${k}" data-oi="${i}" data-d="-1" aria-label="${K.lab}${x}を減らす">▼</button><input type="number" inputmode="decimal" step="1" data-ov="${k}" data-oi="${i}" aria-label="${K.lab}${x}（${K.u}）"><button type="button" data-ok="${k}" data-oi="${i}" data-d="1" aria-label="${K.lab}${x}を増やす">▲</button></div>`).join('')).join('')}
+          <div class="p3og">体に付ける<small>（手に持たせる・ひざに防具を付ける など）</small></div>
+          <div class="p3att"><select class="p3asel" aria-label="物体を付ける人物と体の部位"></select></div>
+          <div class="p3row p3arow"><button type="button" class="btn sm" data-oa="attSnap">部位の所へ移して付ける</button><button type="button" data-oa="att">今の位置のまま付ける</button><button type="button" data-oa="detach" class="p3adt">体から外す</button></div>
+          <p class="p3hint p3ast" style="margin:4px 0 0"></p>
           <div class="p3row"><button type="button" class="btn sm" data-oa="ground">⬇ 地面につける</button><button type="button" data-oa="scl0">伸縮を戻す</button><button type="button" data-oa="dup">複製</button><button type="button" data-oa="del">この物体を外す</button></div>
           <p class="p3hint" style="margin:4px 0 0">物体のまわりの赤（X）・緑（Y）・青（Z）の輪を指でなぞると、その軸のまわりに回ります（軸は物体といっしょに傾きます）。－5°・＋5° は、選んだ色の軸で回します。▲▼ で 位置は 5cm、伸縮は 10% ずつ変わります。伸縮の「全体」は、形を変えずに大きさだけ変えます。</p></div>
       <p class="p3hint">体の点をタップすると、その関節に輪が出ます。輪を指でなぞると回ります（ふつうに曲がる範囲より10°先で止まります）。左右は人形から見た左右です。何もない所をなぞるとカメラが回り、長押ししてからなぞるとカメラが平行に動きます。2本の指で拡大・移動です。人物や物体を<b>ダブルタップ</b>すると、赤（左右）・緑（上下）・青（奥と手前）の矢印が出て、矢印をなぞるとその向きに動きます（何もない所をタップすると終わります）。「左右対称」の「左→右」は、人形の左側の形を右側に写します。「↶ 戻す」で、直近5回までの変更を戻せます。</p>
@@ -138,7 +188,13 @@ export async function open3D(o){o=o||{};
     <div class="p3olib" hidden><div class="p3libin"><div class="p3top"><b>物体（glb）を呼び出す</b><button type="button" class="p3x" data-a="objLibClose" aria-label="閉じる">✕</button></div>
       <div class="p3row" style="padding:0 10px"><label class="btn sm">＋ glb ファイルを取り込む<input type="file" accept=".glb,model/gltf-binary" multiple hidden class="p3oin"></label></div>
       <p class="p3hint" style="padding:0 10px">取り込んだ glb は、この端末の中にしまわれ、次からはこの一覧から呼び出せます（ほかの端末には送られません）。.glb の形のファイルだけ使えます（.gltf は、Blender などで .glb に書き出してください）。</p>
-      <div class="p3olist"></div></div></div>`;
+      <div class="p3olist"></div></div></div>
+    <div class="p3blib" hidden><div class="p3libin"><div class="p3top"><b class="p3blh">体型・持ち物のセット</b><button type="button" class="p3x" data-a="blibClose" aria-label="閉じる">✕</button></div>
+      <div class="p3row" style="padding:0 10px"><input class="p3nm p3bnm" placeholder="セットの名前（例：棒を持った剣士）" enterkeyhint="done" autocomplete="off"><button type="button" class="btn sm" data-a="blibSave">今の人物を保存</button></div>
+      <label class="p3sepl" style="padding:0 10px"><input type="checkbox" class="p3bwi" checked> 体に付けた物（手に持った棒・ひざの防具など）もいっしょに保存<small>オフにすると、体型だけを保存します。</small></label>
+      <p class="p3hint" style="padding:0 10px">セットには、選んでいる人物の<b>体型</b>と、その人物の<b>体に付けた物体</b>（付けた部位・位置・向き・大きさ）が入ります。「当てる」と、関節の角度はそのままで、体型と付けた物がその人物に付きます（今その人物に付いている物は外れます）。<br>「☆ 最初の人物1」にしたセットは、3Dの画面を新しく開いたときに、はじめから使われます（人形の女性・男性も、そのセットのものになります）。「☆ 最初の人物2」は「＋ 2人目を足す」で足した人物に使われます。もう一度押すとやめます。<br>付けた物は、この端末に取り込んだ glb を使います。ほかの端末では、同じ glb がないと付きません。</p>
+      <div class="p3blist"></div>
+      <div class="p3top" style="position:static"><b>最初からある体型</b></div><div class="p3bpre"></div></div></div>`;
   document.body.appendChild(el);history.pushState({p3d:1},'');
   const $=s=>el.querySelector(s),$$=s=>[...el.querySelectorAll(s)];
   const cv=$('.p3cv'),stage=$('.p3stage'),msg=$('.p3msg');
@@ -185,7 +241,7 @@ export async function open3D(o){o=o||{};
   async function makeFig(model){const g=await loadModel(model);const obj=cloneSkel(g.scene);const G=new THREE.Group();
     /* St：体の伸縮（v102）の行列を入れる入れ物。G（位置・大きさ）→ St（伸縮）→ 人形 */
     const St=new THREE.Group();St.matrixAutoUpdate=false;G.add(St);St.add(obj);
-    const f={model,G,St,obj,bones:{},rest:{},info:{},ang:{},pos:[0,0,0],scale:1,meshes:[],marks:{},tags:''};/* tags：この人物のプロンプトのタグ（v98） */
+    const f={model,G,St,obj,bones:{},rest:{},info:{},ang:{},pos:[0,0,0],scale:1,meshes:[],marks:{},tags:'',body:{}};/* tags：この人物のプロンプトのタグ（v98）。body：体型（v105） */
     obj.traverse(n=>{if(n.isBone){f.bones[n.name]=n;f.rest[n.name]=n.quaternion.clone();}if(n.isMesh){n.frustumCulled=false;n.material=new THREE.MeshStandardMaterial({color:0xcfcfcf,roughness:.75});if(n.isSkinnedMesh)f.meshes.push(n);}});
     G.updateMatrixWorld(true);
     const bb=new THREE.Box3().setFromObject(obj);f.height=bb.max.y-bb.min.y||1.7;
@@ -221,6 +277,86 @@ export async function open3D(o){o=o||{};
       const R=new THREE.Matrix4().makeRotationFromQuaternion(dq).multiply(f.Rbase),Rt=R.clone().transpose();
       f.St.matrix.makeTranslation(pl.x,pl.y,pl.z).multiply(R).multiply(new THREE.Matrix4().makeScale(f.scl[0],f.scl[1],f.scl[2])).multiply(Rt).multiply(new THREE.Matrix4().makeTranslation(-pl.x,-pl.y,-pl.z));}
     f.St.matrixWorldNeedsUpdate=true;f.G.updateMatrixWorld(true);for(const m of f.meshes)m.skeleton.update();};
+  /* ===== 体型（v105） =====
+     prepBody：はじめて体型を変えるときに1回だけ。休めの姿勢（位置・大きさ・伸縮なし）で、
+       ・体の形（頂点）を世界の座標で覚える（P）。形は人物ごとに別にする（同じ人形の人物と形を分け合わない）
+       ・骨のもとの位置（p：親の中、h：世界）を覚える
+       ・胸・お尻・おなかのふくらみの中心を、体の形から探す（bumps） */
+  const prepBody=f=>{f.B0={};for(const n in f.bones){const b=f.bones[n];f.B0[n]={p:b.position.clone(),h:b.getWorldPosition(V())};}
+    f.mesh0=f.meshes.map(m=>{m.geometry=m.geometry.clone();m.skeleton.boneInverses=m.skeleton.boneInverses.map(x=>x.clone());
+      const n=m.geometry.attributes.position.count,P=new Float32Array(n*3),v=V();
+      for(let i=0;i<n;i++){m.getVertexPosition(i,v);v.applyMatrix4(m.matrixWorld);P[i*3]=v.x;P[i*3+1]=v.y;P[i*3+2]=v.z;}
+      return{m,P,names:m.skeleton.bones.map(b=>b.name)};});
+    /* 骨ごとの決まり：BSEG（胴・手足）か、頭・手・足から先（まるごと大きく） */
+    f.bseg={};f.obj.traverse(n=>{if(!n.isBone)return;let u=null;for(let a=n;a&&a.isBone;a=a.parent){if(a.name==='Head'){u='head';break;}if(/^hand_[lr]$/.test(a.name)){u='hand';break;}if(/^foot_[lr]$/.test(a.name)){u='foot';break;}}
+      f.bseg[n.name]=u?{u}:BSEG[n.name]||BSEG[n.name.replace(/_[lr]$/,'')]||null;});
+    /* ふくらみの中心：いちばん頂点の多い形（体）で、その部位の重みがある所のうち、いちばん前（お尻は後ろ）に出ている点 */
+    const H=f.height,{fw,lf}=f.frame,hh=nm=>f.B0[nm]?f.B0[nm].h:null,d=f.mesh0.reduce((a,b)=>b.P.length>a.P.length?b:a);
+    const g=d.m.geometry,si=g.attributes.skinIndex,sw=g.attributes.skinWeight,n=d.P.length/3,v=V();
+    const wOf=(i,re)=>{let s=0;for(let k=0;k<4;k++){const w=sw.getComponent(i,k);if(w&&re.test(d.names[si.getComponent(i,k)]))s+=w;}return s;};
+    const pick=(re,y0,y1,ref,side,dir)=>{let best=null,bv=-1e9;for(let i=0;i<n;i++){v.fromArray(d.P,i*3);if(v.y<y0||v.y>y1)continue;const lat=v.clone().sub(ref).dot(lf);
+      if(side?lat*side<.02*H:Math.abs(lat)>.03*H)continue;if(wOf(i,re)<.5)continue;const s=v.dot(fw)*dir;if(s>bv){bv=s;best=v.clone();}}return best;};
+    /* sag：大きくしたときに下へたれる強さ（R に対する割合。1.0 大きくするごと）。U：体の上（休めの姿勢） */
+    const SAG={bust:.45,butt:.3,belly:.38},U=f.frame.up.clone();
+    f.bumps=[];const pair=(key,re,y0,y1,ref,dir,k,rmin,rmax,back)=>{const a=pick(re,y0,y1,ref,1,dir),b=pick(re,y0,y1,ref,-1,dir);if(!a||!b)return;
+      const R=Math.max(rmin*H,Math.min(rmax*H,a.distanceTo(b)*k)),D=fw.clone().multiplyScalar(dir);
+      f.bumps.push({key,re,R,D,U,back,sag:SAG[key],p:[a,b],c:[a,b].map(p=>p.clone().addScaledVector(D,-R*back))});};
+    /* p：表面のいちばん出た所（ここからの距離で効き方を弱める）、c：押し出す中心（体の中。p から R×back 奥） */
+    if(hh('spine_02')&&hh('neck_01')&&hh('spine_03'))pair('bust',/^(spine_0[23]|clavicle_[lr])$/,hh('spine_02').y,hh('neck_01').y,hh('spine_03'),1,.62,.05,.09,.6);
+    if(hh('thigh_l')&&hh('spine_01')&&hh('pelvis'))pair('butt',/^(pelvis|thigh_[lr])$/,hh('thigh_l').y-.1*H,hh('spine_01').y,hh('pelvis'),-1,.75,.06,.1,.6);
+    if(hh('pelvis')&&hh('spine_02')){const c=pick(/^(spine_0[12]|pelvis)$/,hh('pelvis').y+.02*H,hh('spine_02').y,hh('pelvis'),0,1);
+      /* おなか（v107）：yb より下（股の上）では効かせない（下腹が段になって飛び出さないように）。L：体の左 */
+      const yb=hh('thigh_l')?hh('thigh_l').y+.02*H:c.y-.12*H;
+      if(c){const R=.095*H;f.bumps.push({key:'belly',re:/^(spine_0[12]|pelvis)$/,R,D:fw.clone(),U,L:lf.clone(),yb,band:.07*H,back:.55,p:[c],c:[c.clone().addScaledVector(fw,-R*.55)]});}}};
+  /* 骨1本の伸び縮みの行列（休めの姿勢の世界の座標で、骨のもとの位置 h0 を中心に）。B：体型（ふつうのキーは 1） */
+  const segMat=(f,nm,B)=>{const sg=f.bseg[nm],h0=f.B0[nm].h,M=new THREE.Matrix4();if(!sg)return M;
+    const val=k=>Array.isArray(k)?k.reduce((a,x)=>a+val(x),0)/k.length:k?(B[k]||1):1;
+    const toH=new THREE.Matrix4().makeTranslation(h0.x,h0.y,h0.z),fromH=new THREE.Matrix4().makeTranslation(-h0.x,-h0.y,-h0.z);
+    if(sg.u){const s=val(sg.u);return toH.multiply(new THREE.Matrix4().makeScale(s,s,s)).multiply(fromH);}
+    const cn=CHILD[nm]||BCHILD[nm],ch=cn&&f.B0[cn];let a;
+    if(ch)a=ch.h.clone().sub(h0);else{const c=f.bones[nm].children.find(x=>x.isBone&&f.B0[x.name]);a=c?f.B0[c.name].h.clone().sub(h0):f.frame.up.clone();}
+    if(a.lengthSq()<1e-10)a=f.frame.up.clone();a.normalize();
+    let dd=f.frame.fw.clone().addScaledVector(a,-f.frame.fw.dot(a));if(dd.length()<.3)dd=f.frame.up.clone().addScaledVector(a,-f.frame.up.dot(a));dd.normalize();
+    const ww=new THREE.Vector3().crossVectors(a,dd).normalize(),all=B.all||1,allD=B.allD||1;
+    const sa=val(sg.l),W=val(sg.w),Dp=val(sg.d),sw=W*all,sd=(sg.t?Dp:W*Dp)*all*allD;
+    const R=new THREE.Matrix4().makeBasis(a,ww,dd),Rt=R.clone().transpose();
+    return toH.multiply(R).multiply(new THREE.Matrix4().makeScale(sa,sw,sd)).multiply(Rt).multiply(fromH);};
+  /* 体型を当てる：休めの姿勢に戻し、骨を親から順に伸び縮みさせた先へ動かし、体の形を骨の重みで混ぜて作り直す。
+     そのあと、今の骨の位置を「休めの形」として覚え直す（calculateInverses）。姿勢・位置は呼んだ側が pose(f) で付け直す */
+  const applyBody=f=>{const B=bodyClean(f.body);f.body=B;if(!f.B0&&!Object.keys(B).length)return;
+    f.G.position.set(0,0,0);f.G.scale.setScalar(1);f.St.matrix.identity();f.St.matrixWorldNeedsUpdate=true;
+    for(const n in f.bones)f.bones[n].quaternion.copy(f.rest[n]);if(f.B0)for(const n in f.bones)f.bones[n].position.copy(f.B0[n].p);
+    f.G.updateMatrixWorld(true);if(!f.B0)prepBody(f);
+    const M={},I=new THREE.Matrix4();
+    f.obj.traverse(n=>{if(!n.isBone||!f.B0[n.name])return;const h0=f.B0[n.name].h,pm=n.parent&&n.parent.isBone?M[n.parent.name]:null,h1=pm?h0.clone().applyMatrix4(pm):h0.clone();
+      M[n.name]=new THREE.Matrix4().makeTranslation(h1.x-h0.x,h1.y-h0.y,h1.z-h0.z).multiply(segMat(f,n.name,B));
+      if(pm){n.position.copy(n.parent.worldToLocal(h1.clone()));n.updateMatrixWorld(true);}});
+    const bumps=(f.bumps||[]).filter(b=>B[b.key]&&B[b.key]!==1);let lo=1e9,hi=-1e9;
+    for(const d of f.mesh0){const m=d.m,g=m.geometry,pa=g.attributes.position,si=g.attributes.skinIndex,sw=g.attributes.skinWeight,inv=m.matrixWorld.clone().invert();
+      const Ms=d.names.map(nm=>M[nm]||I),v=V(),t=V(),acc=V(),q=V(),n=pa.count;
+      for(let i=0;i<n;i++){v.fromArray(d.P,i*3);
+        /* ふくらみ：中心から外へ押し出す（小さくするときは中心へ寄せる）。その部位の重みと、前（お尻は後ろ）側だけに効かせる */
+        for(const b of bumps){let wr=0;for(let k=0;k<4;k++){const w=sw.getComponent(i,k);if(w&&b.re.test(d.names[si.getComponent(i,k)]))wr+=w;}if(wr<=0)continue;
+          /* 重さ（v105）：効く範囲は上下に少し長いだ円。上の半分はなだらか（押し出しを弱く）、下の半分は重みでふくらみ（押し出しを強く）、
+             前に出ている所ほど下へたれる（大きいほど強く）。付け根（体の壁）はあまり動かさない。小さくするときは、たれさせない */
+          const s=B[b.key],R2=b.R*b.R,ov=Math.max(0,s-1);
+          /* おなか（v107）：前と横へだけふくらませる（上下には伸ばさない）。だ円の範囲で、ふくらみの中心は大きいほど少し下へ（下腹の重み）。
+             上はみぞおちへなだらかに、下は股の上（yb）でなめらかに 0 にして、下腹が段になったり、股の前が飛び出したりしないようにする */
+          if(b.L){const pk=b.p[0],c=b.c[0];q.subVectors(v,pk);const tv=q.dot(b.U)/b.R,tl=q.dot(b.L)/(b.R*1.3),tc=-.1-.18*ov,
+              rv=(tv-tc)/(tv>tc?1.15:.85),r2=tl*tl+rv*rv;if(r2>=1)continue;
+            const bt=Math.max(0,Math.min(1,(v.y-b.yb)/b.band)),bot=bt*bt*(3-2*bt);if(bot<=0)continue;
+            q.subVectors(v,c);const fr=Math.max(0,Math.min(1,(q.dot(b.D)/b.R+.1)/.4));q.addScaledVector(b.U,-q.dot(b.U));
+            v.addScaledVector(q,(s-1)*(1-r2)**2*fr*wr*bot);continue;}
+          b.c.forEach((c,j)=>{q.subVectors(v,b.p[j]);const uu=q.dot(b.U),d2=q.lengthSq()-uu*uu*.28;if(d2>=R2)return;
+            const t=Math.max(-1,Math.min(1,uu/b.R));q.subVectors(v,c);
+            const fl=(1-d2/R2)**2,fr=Math.max(0,Math.min(1,(q.dot(b.D)/b.R+.1)/.4)),ob=1-.45*Math.max(t,0)+.6*Math.max(-t,0)*(1+t);
+            const out=Math.max(0,Math.min(1.3,q.dot(b.D)/(b.R*(b.back||.6)))),sg=ov*(1+.35*Math.max(0,s-1.5))*(b.sag||0)*b.R*fl*wr*out*Math.max(.3,Math.min(1,.75-.5*t));
+            v.addScaledVector(q,(s-1)*fl*fr*wr*ob);if(sg>0)v.addScaledVector(b.U,-sg);});}
+        acc.set(0,0,0);let ws=0;for(let k=0;k<4;k++){const w=sw.getComponent(i,k);if(!w)continue;t.copy(v).applyMatrix4(Ms[si.getComponent(i,k)]);acc.addScaledVector(t,w);ws+=w;}
+        if(ws>0)acc.multiplyScalar(1/ws);else acc.copy(v);if(acc.y<lo)lo=acc.y;if(acc.y>hi)hi=acc.y;acc.applyMatrix4(inv);pa.setXYZ(i,acc.x,acc.y,acc.z);}
+      pa.needsUpdate=true;g.computeBoundingSphere();g.computeBoundingBox();m.boundingSphere=null;m.boundingBox=null;
+      m.skeleton.calculateInverses();m.bindMatrix.copy(m.matrixWorld);m.bindMatrixInverse.copy(inv);}
+    if(hi>lo)f.height=hi-lo;};
   /* ===== 物体（glb）を1つ作る。d={id,name,pos,rot,scl}。中心を位置の点にする（inner の中で中心を原点へ） ===== */
   async function makeObj(d){const g=await loadObj(d.id);const raw=cloneSkel(g.scene);
     raw.traverse(n=>{if(n.isMesh)n.frustumCulled=false;});raw.updateMatrixWorld(true);
@@ -228,8 +364,24 @@ export async function open3D(o){o=o||{};
     const mx=Math.max(sz.x,sz.y,sz.z)||1,k=(mx>20||mx<.02)?1/mx:1;
     raw.position.sub(c);const inner=new THREE.Group();inner.add(raw);inner.scale.setScalar(k);const G=new THREE.Group();G.add(inner);
     const v3=(a,z)=>Array.isArray(a)&&a.length===3?a.map(Number):[z,z,z];
-    return{id:d.id,name:d.name||'物体',G,size:sz.clone().multiplyScalar(k),fit:k!==1,pos:v3(d.pos,0),rot:v3(d.rot,0),scl:v3(d.scl,1)};}
-  const poseObj=o=>{o.G.position.fromArray(o.pos);o.G.rotation.set(o.rot[0]*D2R,o.rot[1]*D2R,o.rot[2]*D2R);o.G.scale.fromArray(o.scl.map(v=>v||.001));o.G.updateMatrixWorld(true);};
+    const o={id:d.id,name:d.name||'物体',G,size:sz.clone().multiplyScalar(k),fit:k!==1,pos:v3(d.pos,0),rot:v3(d.rot,0),scl:v3(d.scl,1)};
+    o.att=attOf(d.att,d._fb||0);if(o.att){o._wp=o.pos.slice();o._wr=o.rot.slice();}/* 付け方（骨の中の位置・向き）が先に効くように */
+    return o;}
+  /* ===== 体に付けた物体（v106） =====
+     o.att={fig:人物, b:骨, lp:骨の中の位置（人物の大きさ 1 のとき）, lq:骨の中の向き}。保存は {f:人物の番号, b, p:[x,y,z], q:[x,y,z,w]}。
+     毎回、骨の今の位置・向きから物体の位置・角度（o.pos・o.rot）を出す。o.pos・o.rot が前に出した値と違うとき（矢印・輪・数字で動かしたとき）は、
+     動かしたあとの位置・向きから、付け方を作り直す（どの動かし方でも、そのまま使える） */
+  const attOf=(a,fb)=>{if(!a||!ATTN[a.b])return null;const fig=S.figs[(fb||0)+(+a.f||0)];if(!fig||!fig.bones[a.b])return null;
+    return{fig,b:a.b,lp:Array.isArray(a.p)?V().fromArray(a.p.map(Number)):null,lq:Array.isArray(a.q)?Q().fromArray(a.q.map(Number)).normalize():null};};
+  const attData=o=>{const a=o.att;if(!a||!a.lp||!S.figs.includes(a.fig))return null;return{f:S.figs.indexOf(a.fig),b:a.b,p:a.lp.toArray().map(r4),q:a.lq.toArray().map(v=>+v.toFixed(5))};};
+  const boneTR=(f,b)=>{const bn=f.bones[b];if(!bn)return null;bn.updateWorldMatrix(true,false);const p=V(),q=Q(),s=V();bn.matrixWorld.decompose(p,q,s);return{p,q,s:(Math.abs(s.x)+Math.abs(s.y)+Math.abs(s.z))/3||1};};
+  const attSync=o=>{const a=o.att;if(!a)return;if(!S.figs.includes(a.fig)){o.att=null;return;}const T=boneTR(a.fig,a.b);if(!T){o.att=null;return;}
+    const same=a.lp&&a.lq&&o._wp&&o._wr&&o.pos.every((v,i)=>v===o._wp[i])&&o.rot.every((v,i)=>v===o._wr[i]);
+    if(!same){const wq=Q().setFromEuler(new THREE.Euler(o.rot[0]*D2R,o.rot[1]*D2R,o.rot[2]*D2R,'XYZ')),iq=T.q.clone().invert();
+      a.lp=V().fromArray(o.pos).sub(T.p).applyQuaternion(iq).multiplyScalar(1/T.s);a.lq=iq.multiply(wq);}
+    const wp=a.lp.clone().multiplyScalar(T.s).applyQuaternion(T.q).add(T.p),e=new THREE.Euler().setFromQuaternion(T.q.clone().multiply(a.lq),'XYZ');
+    o.pos=[wp.x,wp.y,wp.z];o.rot=[e.x/D2R,e.y/D2R,e.z/D2R];o._wp=o.pos.slice();o._wr=o.rot.slice();};
+  const poseObj=o=>{attSync(o);o.G.position.fromArray(o.pos);o.G.rotation.set(o.rot[0]*D2R,o.rot[1]*D2R,o.rot[2]*D2R);o.G.scale.fromArray(o.scl.map(v=>v||.001));o.G.updateMatrixWorld(true);};
   const objGround=o=>{poseObj(o);const b=new THREE.Box3().setFromObject(o.G);if(!b.isEmpty())o.pos[1]=r4(o.pos[1]-b.min.y);};
   const O=()=>S.osel==null?null:S.objs[S.osel]||null;
   const removeObj=o=>scene.remove(o.G);
@@ -239,9 +391,9 @@ export async function open3D(o){o=o||{};
     if(miss)toast3(miss+'個の物体が見つかりませんでした（この端末に取り込まれていない glb です）');drawObjs();};
   /* 戻すとき：同じ物体の並びなら数字だけ写す */
   const syncObjs=async(list,osel)=>{list=list||[];const same=list.length===S.objs.length&&list.every((d,i)=>d.id===S.objs[i].id);
-    if(!same)await setObjs(list);else list.forEach((d,i)=>{const o=S.objs[i];o.pos=d.pos.slice();o.rot=d.rot.slice();o.scl=d.scl.slice();});
+    if(!same)await setObjs(list);else list.forEach((d,i)=>{const o=S.objs[i];o.pos=d.pos.slice();o.rot=d.rot.slice();o.scl=d.scl.slice();o.att=attOf(d.att,0);if(o.att){o._wp=o.pos.slice();o._wr=o.rot.slice();}});
     S.osel=osel!=null&&S.objs[osel]?osel:null;drawObjs();};
-  const objData=o=>({id:o.id,name:o.name,pos:o.pos.map(r4),rot:o.rot.map(v=>Math.round(v*10)/10),scl:o.scl.map(v=>+v.toFixed(3))});
+  const objData=o=>{const a=attData(o);return{id:o.id,name:o.name,pos:o.pos.map(r4),rot:o.rot.map(v=>Math.round(v*10)/10),scl:o.scl.map(v=>+v.toFixed(3)),...(a?{att:a}:{})};};
   const eachV=(f,step,fn)=>{const v=V();for(const m of f.meshes){const n=m.geometry.attributes.position.count;for(let i=0;i<n;i+=step){m.getVertexPosition(i,v);v.applyMatrix4(m.matrixWorld);fn(v);}}};
   /* 地面につける：体のいちばん低い所を床（高さ0）に */
   const toGround=f=>{pose(f);let lo=1e9;eachV(f,3,v=>{if(v.y<lo)lo=v.y;});if(lo<1e8)f.pos[1]=+(f.pos[1]-lo).toFixed(4);};
@@ -322,13 +474,14 @@ export async function open3D(o){o=o||{};
   const setView=k=>{if(!S.figs.length)return;const t=frameCam(cam,S.figs,k);ctl.target.copy(t);ctl.update();draw();};
 
   /* ===== 戻す（直近5回まで） ===== */
-  const snapData=()=>({figs:S.figs.map(f=>({model:f.model,ang:JSON.parse(JSON.stringify(f.ang)),pos:f.pos.slice(),scale:f.scale,scl:f.scl.slice(),tags:f.tags||''})),cur:S.cur,
-    objs:S.objs.map(o=>({id:o.id,name:o.name,pos:o.pos.slice(),rot:o.rot.slice(),scl:o.scl.slice()})),osel:S.osel});
+  const snapData=()=>({figs:S.figs.map(f=>({model:f.model,ang:JSON.parse(JSON.stringify(f.ang)),pos:f.pos.slice(),scale:f.scale,scl:f.scl.slice(),tags:f.tags||'',body:Object.assign({},f.body)})),cur:S.cur,
+    objs:S.objs.map(o=>{const a=attData(o);return{id:o.id,name:o.name,pos:o.pos.slice(),rot:o.rot.slice(),scl:o.scl.slice(),...(a?{att:a}:{})};}),osel:S.osel});
   const snap=()=>{S.undo.push(snapData());if(S.undo.length>UNDO)S.undo.shift();drawUndo();};
   const drawUndo=()=>{const n=S.undo.length;$('.p3un').textContent=n?`（${n}）`:'';$('[data-a="undo"]').disabled=!n;};
   const restore=async d=>{const same=d.figs.length===S.figs.length&&d.figs.every((x,i)=>x.model===S.figs[i].model);
-    if(!same){const c={p:cam.position.toArray(),t:ctl.target.toArray()};await loadPose({figs:d.figs.map(x=>({model:x.model,a:x.ang,pos:x.pos,scale:x.scale,scl:x.scl,tags:x.tags})),cam:c},true);}
-    else d.figs.forEach((x,i)=>{const f=S.figs[i];for(const b in f.ang)f.ang[b]=(x.ang[b]||[0,0,0]).slice();f.pos=x.pos.slice();f.scale=x.scale;f.scl=(x.scl||[1,1,1]).slice();f.tags=x.tags||'';});
+    if(!same){const c={p:cam.position.toArray(),t:ctl.target.toArray()};await loadPose({figs:d.figs.map(x=>({model:x.model,a:x.ang,pos:x.pos,scale:x.scale,scl:x.scl,tags:x.tags,body:x.body})),cam:c},true);}
+    else d.figs.forEach((x,i)=>{const f=S.figs[i];for(const b in f.ang)f.ang[b]=(x.ang[b]||[0,0,0]).slice();f.pos=x.pos.slice();f.scale=x.scale;f.scl=(x.scl||[1,1,1]).slice();f.tags=x.tags||'';
+      const nb=bodyClean(x.body);if(JSON.stringify(nb)!==JSON.stringify(bodyClean(f.body))){f.body=nb;applyBody(f);}});
     await syncObjs(d.objs,d.osel);
     S.cur=Math.min(d.cur||0,S.figs.length-1);selJoint(S.sel);drawFigs();draw();};
 
@@ -343,17 +496,23 @@ export async function open3D(o){o=o||{};
     $$('[data-fig]').forEach(b=>b.onclick=()=>{S.cur=+b.dataset.fig;S.osel=null;selJoint(null);drawObjs();});
     $$('[data-model]').forEach(b=>b.onclick=()=>changeModel(b.dataset.model));
     $$('[data-fa]').forEach(b=>b.onclick=()=>({add:act.addFig,del:act.delFig,swap:act.swapFig})[b.dataset.fa]());
-    $('.p3sz').textContent=f?Math.round(f.scale*100)+'%':'';drawPos();};
+    $('.p3sz').textContent=f?Math.round(f.scale*100)+'%':'';drawPos();drawBody();};
+  /* 体型の欄に、選んでいる人物の値を出す（なぞっているバー・入力中の欄はそのまま） */
+  const drawBody=()=>{const f=F();if(!f)return;const B=f.body||{};$('.p3bh').textContent=`体型（人物${S.cur+1}・${MODELS[f.model]}）`;
+    $$('[data-bk]').forEach(r=>{const v=Math.round((B[r.dataset.bk]||1)*100);if(!r._s)r.value=v;r.closest('.p3br').classList.toggle('on',v!==100);});
+    $$('[data-bn]').forEach(i=>{if(document.activeElement!==i)i.value=Math.round((B[i.dataset.bn]||1)*100);});
+    BODY.forEach(([,L],gi)=>{const n=L.filter(r=>B[r[0]]).length;$(`[data-bgs="${gi}"]`).textContent=n?`（${n}か所 変更）`:'';});
+    $('.p3bcp').hidden=S.figs.length<2;};
   /* 数字の欄と、となりのシークバー（i._rg）に値を出す */
   const putV=(i,v)=>{if(document.activeElement!==i)i.value=v;if(i._rg&&!i._rg._s)i._rg.value=v;};
   const drawPos=()=>{const f=F();if(!f)return;$$('[data-pv]').forEach(i=>putV(i,Math.round(f.pos[+i.dataset.pv]*100)));
     $$('[data-fv]').forEach(i=>putV(i,Math.round(f.scl[+i.dataset.fv]*100)));};
-  const removeFig=f=>{scene.remove(f.G);for(const m of Object.values(f.marks))markers.remove(m);};
+  const removeFig=f=>{scene.remove(f.G);for(const m of Object.values(f.marks))markers.remove(m);if(f.mesh0)for(const d of f.mesh0)d.m.geometry.dispose();};
   const addFig=async d=>{const f=await makeFig(d.model||'female');if(d.a)for(const[b,v]of Object.entries(d.a))if(f.ang[b])f.ang[b]=v.slice(0,3);
-    const p=d.pos;f.pos=!p?[0,0,0]:p.length===2?[p[0],0,p[1]]:p.slice(0,3);f.scale=d.scale||1;if(Array.isArray(d.scl)&&d.scl.length===3)f.scl=d.scl.map(Number);f.tags=d.tags||'';if(!p||p.length===2)toGround(f);scene.add(f.G);S.figs.push(f);return f;};
+    const p=d.pos;f.pos=!p?[0,0,0]:p.length===2?[p[0],0,p[1]]:p.slice(0,3);f.scale=d.scale||1;if(Array.isArray(d.scl)&&d.scl.length===3)f.scl=d.scl.map(Number);f.tags=d.tags||'';f.body=bodyClean(d.body);applyBody(f);if(!p||p.length===2)toGround(f);scene.add(f.G);S.figs.push(f);return f;};
   const changeModel=async m=>{const f=F();if(!f||f.model===m)return;msg.hidden=false;msg.textContent='人形を読み込んでいます…';let n;
     try{n=await makeFig(m);}catch(e){msg.hidden=true;toast3('人形を読み込めませんでした');return;}
-    snap();n.ang=JSON.parse(JSON.stringify(f.ang));n.pos=f.pos.slice();n.scale=f.scale;n.scl=f.scl.slice();n.tags=f.tags;removeFig(f);scene.add(n.G);S.figs[S.cur]=n;msg.hidden=true;selJoint(null);drawFigs();draw();};
+    snap();n.ang=JSON.parse(JSON.stringify(f.ang));n.pos=f.pos.slice();n.scale=f.scale;n.scl=f.scl.slice();n.tags=f.tags;n.body=Object.assign({},f.body);applyBody(n);for(const x of S.objs)if(x.att&&x.att.fig===f)x.att.fig=n;/* 体に付けた物体は、新しい人形に付けかえる */removeFig(f);scene.add(n.G);S.figs[S.cur]=n;msg.hidden=true;selJoint(null);drawFigs();draw();};
   /* ポーズを丸ごと読みこむ（keep が true なら、戻すの記録は消さない） */
   const loadPose=async(ps,keep)=>{msg.hidden=false;msg.textContent='人形を読み込んでいます…';
     for(const f of S.figs)removeFig(f);S.figs=[];S.cur=0;if(!keep){S.undo=[];drawUndo();}
@@ -371,18 +530,18 @@ export async function open3D(o){o=o||{};
   /* 保存したポーズ ps を、今の人物・物体に足す（v98）。人物は2人まで（入らない人物は飛ばす）。
      保存したときの並び方を保ったまま、全体を今の人物（人物1）の横へずらす。戻り値：飛ばした人物の数 */
   const p3=p=>!p?[0,0,0]:p.length===2?[p[0],0,p[1]]:p.slice(0,3);
-  const addPose=async ps=>{const fs=(ps&&ps.figs)||[],os=(ps&&ps.objs)||[],room=Math.max(0,2-S.figs.length),take=fs.slice(0,room);
+  const addPose=async ps=>{const fs=(ps&&ps.figs)||[],os=(ps&&ps.objs)||[],room=Math.max(0,2-S.figs.length),take=fs.slice(0,room),fb=S.figs.length;/* fb：体に付けた物体の人物の番号を、足した人物にずらす */
     const a=S.figs[0],src=fs.length?p3(fs[0].pos):os.length?os[0].pos.slice():[0,0,0];
     let off=[0,0,0];if(a){const gap=a.height*a.scale*.5+(fs.length?0:.3),side=a.frame.lf.clone().multiplyScalar(-gap);off=[a.pos[0]+side.x-src[0],0,a.pos[2]+side.z-src[2]];}
     msg.hidden=false;msg.textContent='人形を読み込んでいます…';let first=-1;
     try{for(const d of take){const q=p3(d.pos),f=await addFig(Object.assign({},d,{pos:[r4(q[0]+off[0]),q[1],r4(q[2]+off[2])]}));if(!d.pos||d.pos.length===2)toGround(f);if(first<0)first=S.figs.indexOf(f);}}
     catch(e){toast3('人形を読み込めませんでした');}
-    let miss=0;for(const d of os){try{const o=await makeObj(Object.assign({},d,{pos:[r4(d.pos[0]+off[0]),d.pos[1],r4(d.pos[2]+off[2])]}));scene.add(o.G);S.objs.push(o);}catch(e){miss++;}}
+    let miss=0;for(const d of os){try{const o=await makeObj(Object.assign({},d,{_fb:fb,att:d.att&&d.att.f<take.length?d.att:null,pos:[r4(d.pos[0]+off[0]),d.pos[1],r4(d.pos[2]+off[2])]}));scene.add(o.G);S.objs.push(o);}catch(e){miss++;}}
     if(miss)toast3(miss+'個の物体が見つかりませんでした（この端末に取り込まれていない glb です）');
     msg.hidden=true;if(first>=0)S.cur=first;S.osel=null;selJoint(null);drawFigs();drawObjs();render();for(const f of S.figs)overLim(f);return fs.length-take.length;};
   /* 深度ポーズとして保存するときに渡す情報。tags は人物1、tags2 は人物2 のタグ、n は人数 */
   const metaOut=()=>({name:(S.meta&&S.meta.name)||'',cat:(S.meta&&S.meta.cat)||'',tags:(S.figs[0]&&S.figs[0].tags)||'',tags2:(S.figs[1]&&S.figs[1].tags)||'',n:S.figs.length});
-  const poseData=()=>({figs:S.figs.map(f=>{const a={};for(const[b,v]of Object.entries(f.ang))if(v.some(x=>x))a[b]=v.map(x=>Math.round(x*10)/10);return{model:f.model,a,pos:f.pos.map(x=>+x.toFixed(4)),scale:+f.scale.toFixed(3),...(f.scl.some(v=>v!==1)?{scl:f.scl.map(v=>+v.toFixed(3))}:{}),...(f.tags?{tags:f.tags}:{})};}),
+  const poseData=()=>({figs:S.figs.map(f=>{const a={};for(const[b,v]of Object.entries(f.ang))if(v.some(x=>x))a[b]=v.map(x=>Math.round(x*10)/10);return{model:f.model,a,pos:f.pos.map(x=>+x.toFixed(4)),scale:+f.scale.toFixed(3),...(f.scl.some(v=>v!==1)?{scl:f.scl.map(v=>+v.toFixed(3))}:{}),...(f.tags?{tags:f.tags}:{}),...(Object.keys(bodyClean(f.body)).length?{body:bodyClean(f.body)}:{})};}),
     cam:{p:cam.position.toArray().map(v=>+v.toFixed(4)),t:ctl.target.toArray().map(v=>+v.toFixed(4))},...(S.objs.length?{objs:S.objs.map(objData)}:{})});
 
   /* ===== 物体の画面 ===== */
@@ -394,7 +553,13 @@ export async function open3D(o){o=o||{};
     if(so&&S.sel)selJoint(null);
     const was=!$('.p3oe').hidden;$('.p3oe').hidden=!so;el.classList.toggle('p3om',!!so);
     if(so){$('.p3on').textContent='物体：'+so.name;if(!was||S._olast!==S.osel)el.scrollTop=0;}S._olast=S.osel;
-    drawFigs();drawOAx();drawObjVals();draw();};
+    drawFigs();drawOAx();drawObjVals();drawAtt();draw();};
+  /* 体に付ける欄：人物ごとの部位を選ぶ。付いているときは、その部位を選んでおく */
+  const drawAtt=()=>{const o=O();if(!o)return;const a=o.att&&S.figs.includes(o.att.fig)?o.att:null,sel=$('.p3asel'),fi=a?S.figs.indexOf(a.fig):S.cur;
+    const cur=a?fi+'|'+a.b:(sel.value&&S.figs[+sel.value.split('|')[0]]?sel.value:fi+'|hand_r');
+    sel.innerHTML=S.figs.map((f,i)=>`<optgroup label="人物${i+1}（${MODELS[f.model]}）">${ATT.map(([b,l])=>`<option value="${i}|${b}">人物${i+1}・${l}</option>`).join('')}</optgroup>`).join('');sel.value=cur;
+    $('.p3adt').hidden=!a;$('.p3ast').innerHTML=a?`<b>人物${fi+1}の${ATTN[a.b]}に付いています。</b>ポーズを変えても一緒に動きます。位置・角度を動かすと、付け方も一緒に変わります。`
+      :'まだ体に付いていません。部位を選んで「部位の所へ移して付ける」を押すと、その部位の所へ移って付きます（そのあと矢印・輪で位置と向きを合わせます）。';};
   const drawOAx=()=>{$$('[data-oa="ax"]').forEach(b=>b.classList.toggle('on',+b.dataset.k===S.oax));};
   const drawObjVals=()=>{const o=O();if(!o)return;$$('[data-ov]').forEach(i=>{const k=i.dataset.ov,v=o[{p:'pos',r:'rot',s:'scl'}[k]][+i.dataset.oi];putV(i,OK[k].show(v));});};
   const KEY={p:'pos',r:'rot',s:'scl'};
@@ -415,6 +580,10 @@ export async function open3D(o){o=o||{};
     if(ds.ok){snap();const k=ds.ok,i=+ds.oi;setOV(o,k,i,o[KEY[k]][i]+(+ds.d)*OK[k].st);draw();return;}
     if(!ds.oa)return;
     if(ds.oa==='sAll'){snap();const m=+ds.d>0?1.1:1/1.1;for(let i=0;i<3;i++)setOV(o,'s',i,o.scl[i]*m);draw();}
+    else if(ds.oa==='att'||ds.oa==='attSnap'){const[fi,b]=$('.p3asel').value.split('|'),fig=S.figs[+fi];if(!fig||!fig.bones[b])return;snap();poseAll();
+      if(ds.oa==='attSnap'){const T=boneTR(fig,b);o.pos=[r4(T.p.x),r4(T.p.y),r4(T.p.z)];}
+      o.att={fig,b,lp:null,lq:null};o._wp=null;draw();drawAtt();toast3(`「${o.name}」を人物${+fi+1}の${ATTN[b]}に付けました。ポーズを変えても一緒に動きます`);}
+    else if(ds.oa==='detach'){if(!o.att)return;snap();o.att=null;drawAtt();draw();toast3('体から外しました（今の場所に置いたままです）');}
     else if(ds.oa==='ground'){snap();objGround(o);draw();toast3('物体のいちばん低い所を地面につけました');}
     else if(ds.oa==='rot0'){snap();o.rot=[0,0,0];draw();}
     else if(ds.oa==='scl0'){snap();o.scl=[1,1,1];draw();}
@@ -537,6 +706,47 @@ export async function open3D(o){o=o||{};
         else if(key==='fv'){const f=F();if(f)setScl(f,i,v/100);}
         else{const o=O(),k=ds.ov;if(o){setOV(o,k,i,OK[k].read(v));draw();}}};
       rg.onchange=()=>{rg._s=0;draw();};});}
+  /* ===== 体型の欄（v105） =====
+     体型を変えたら、足もと（いちばん低い所）の高さが変わらないように上下の位置を合わせる */
+  const setBodyAll=(f,b)=>{const lo=lowY(f);f.body=bodyClean(b);applyBody(f);const lo2=lowY(f);if(lo<1e8&&lo2<1e8)f.pos[1]=r4(f.pos[1]+lo-lo2);draw();};
+  const setBody=(f,k,v)=>setBodyAll(f,Object.assign({},f.body,{[k]:v}));
+  $$('[data-bk]').forEach(rg=>{rg.oninput=()=>{const f=F();if(!f)return;if(!rg._s){snap();rg._s=1;}const v=+rg.value;
+      const num=rg.nextElementSibling;if(num)num.value=v;setBody(f,rg.dataset.bk,v/100);drawBody();};
+    rg.onchange=()=>{rg._s=0;drawBody();};});
+  $$('[data-bn]').forEach(i=>i.onchange=()=>{const f=F();if(!f)return;const v=parseFloat(i.value);if(!isFinite(v))return drawBody();snap();setBody(f,i.dataset.bn,v/100);i.blur();drawBody();});
+  /* 保存した体型の入れ物（index.html から blib をもらう。なければこの端末の localStorage） */
+  const BL=o.blib||{list:()=>{try{return JSON.parse(localStorage.getItem('p3bodies')||'[]');}catch(_){return[];}},
+    save:it=>{const L=BL.list().filter(x=>x.id!==it.id);L.unshift(it);try{localStorage.setItem('p3bodies',JSON.stringify(L));}catch(_){toast3('保存できませんでした');}},
+    del:id=>{try{localStorage.setItem('p3bodies',JSON.stringify(BL.list().filter(x=>x.id!==id)));}catch(_){}}};
+  const useBody=(b,name)=>{const f=F();if(!f)return;snap();setBodyAll(f,b);drawBody();toast3(`人物${S.cur+1}を「${name}」の体型にしました`);};
+  /* ===== 体型・持ち物のセット（v106）：{id,name,body,model,items?:[{id,name,scl,b,p,q}],def?:1|2} =====
+     items：人物の体に付けた物体（b 部位の骨、p・q 骨の中の位置・向き）。items がない古いセットは体型だけ */
+  const itemsOf=f=>{poseAll();return S.objs.filter(x=>x.att&&x.att.fig===f&&x.att.lp).map(x=>({id:x.id,name:x.name,scl:x.scl.map(v=>+v.toFixed(3)),b:x.att.b,p:x.att.lp.toArray().map(r4),q:x.att.lq.toArray().map(v=>+v.toFixed(5))}));};
+  /* 人物 f に付いている物体を外して、items を付ける */
+  const putItems=async(f,items)=>{const old=S.objs.filter(x=>x.att&&x.att.fig===f);old.forEach(removeObj);S.objs=S.objs.filter(x=>!old.includes(x));S.osel=null;let miss=0;
+    for(const it of items||[]){if(!f.bones[it.b])continue;try{const ob=await makeObj({id:it.id,name:it.name,scl:it.scl});
+        ob.att={fig:f,b:it.b,lp:V().fromArray(it.p.map(Number)),lq:Q().fromArray(it.q.map(Number)).normalize()};ob._wp=ob.pos.slice();ob._wr=ob.rot.slice();scene.add(ob.G);S.objs.push(ob);}catch(e){miss++;}}
+    if(miss)toast3(miss+'個の物体が見つかりませんでした（この端末に取り込まれていない glb です）');drawObjs();draw();};
+  const useSet=async(it,f)=>{if(!f)return;snap();setBodyAll(f,it.body||{});if(Array.isArray(it.items))await putItems(f,it.items);drawBody();draw();};
+  const itemSum=it=>Array.isArray(it.items)&&it.items.length?'<br>付けた物：'+it.items.map(x=>esc(x.name)+'（'+(ATTN[x.b]||x.b)+'）').join('・'):'';
+  const drawBLib=()=>{const L=BL.list()||[],f=F();$('.p3blh').textContent=`体型・持ち物のセット（人物${S.cur+1}）`;
+    $('.p3blist').innerHTML=L.length?L.map(it=>`<div class="p3it p3oit"><div><b>${it.def?`<span class="p3bdf">☆ 最初の人物${it.def}</span>`:''}${esc(it.name)}</b><small>${MODELS[it.model]?MODELS[it.model]+'・':''}${esc(bodySum(it.body))}${itemSum(it)}</small>
+      <div class="p3row"><button type="button" class="btn sm" data-bput="${it.id}">人物${S.cur+1}に当てる</button><button type="button" class="btn ghost sm${it.def===1?' on':''}" data-bdef="${it.id}" data-n="1">☆ 最初の人物1</button><button type="button" class="btn ghost sm${it.def===2?' on':''}" data-bdef="${it.id}" data-n="2">☆ 最初の人物2</button>
+      <button type="button" class="btn ghost sm" data-bover="${it.id}">上書き</button><button type="button" class="btn ghost sm" data-bren="${it.id}">名前を変える</button><button type="button" class="btn ghost sm" data-bdel="${it.id}">消す</button></div></div></div>`).join('')
+      :'<p class="p3hint" style="padding:0 10px">まだありません。上の「今の人物を保存」で保存できます。</p>';
+    el.querySelectorAll('[data-bdef]').forEach(b=>b.onclick=()=>{const n=+b.dataset.n,it=L.find(x=>x.id===b.dataset.bdef);if(!it)return;const on=it.def!==n;
+      for(const x of L)if(x.def===n&&x!==it){const y=Object.assign({},x);delete y.def;BL.save(y);}
+      const y=Object.assign({},it);if(on)y.def=n;else delete y.def;BL.save(y);drawBLib();
+      toast3(on?`「${it.name}」を、最初の人物${n}に使います`:`最初の人物${n}に使うのをやめました`);});
+    $('.p3bpre').innerHTML=BODY_PRE.map((it,i)=>`<div class="p3it p3oit"><div><b>${esc(it.name)}</b><small>${esc(bodySum(it.body))}</small><div class="p3row"><button type="button" class="btn sm" data-bpre="${i}">人物${S.cur+1}に当てる</button></div></div></div>`).join('');
+    const find=b=>L.find(x=>x.id===b.dataset.bput||x.id===b.dataset.bover||x.id===b.dataset.bren||x.id===b.dataset.bdel);
+    el.querySelectorAll('[data-bput]').forEach(b=>b.onclick=async()=>{const it=find(b);if(!it)return;$('.p3blib').hidden=true;await useSet(it,F());toast3(`人物${S.cur+1}に「${it.name}」を当てました`);});
+    el.querySelectorAll('[data-bpre]').forEach(b=>b.onclick=()=>{const it=BODY_PRE[+b.dataset.bpre];if(!it)return;$('.p3blib').hidden=true;useBody(it.body,it.name);});
+    el.querySelectorAll('[data-bover]').forEach(b=>b.onclick=()=>{const it=find(b);if(!it||!f||!confirm(`「${it.name}」を、人物${S.cur+1}の今の体型${$('.p3bwi').checked?'と付けた物':''}で上書きしますか？`))return;
+      const y=Object.assign({},it,{body:bodyClean(f.body),model:f.model,updated:Date.now()});if($('.p3bwi').checked)y.items=itemsOf(f);else delete y.items;BL.save(y);drawBLib();toast3('「'+it.name+'」を上書きしました');});
+    el.querySelectorAll('[data-bren]').forEach(b=>b.onclick=()=>{const it=find(b);if(!it)return;const nm=prompt('体型の名前',it.name);if(!nm||!nm.trim())return;BL.save(Object.assign({},it,{name:nm.trim()}));drawBLib();});
+    el.querySelectorAll('[data-bdel]').forEach(b=>b.onclick=()=>{const it=find(b);if(!it||!confirm('「'+it.name+'」を消しますか？'))return;BL.del(it.id);drawBLib();});};
+  $('.p3bnm').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();act.blibSave();}});
   $$('[data-size]').forEach(b=>b.onclick=()=>{const f=F();if(!f)return;snap();f.scale=Math.max(.6,Math.min(1.4,Math.round((f.scale+(+b.dataset.size)*.05)*100)/100));drawFigs();draw();});
   $$('[data-mv]').forEach(b=>b.onclick=()=>{const f=F();if(!f)return;snap();const i=+b.dataset.mv;f.pos[i]=+(f.pos[i]+(+b.dataset.d)*.05).toFixed(4);draw();});
   $$('[data-pv]').forEach(inp=>inp.onchange=()=>{const f=F();if(!f)return;const v=parseFloat(inp.value);if(!isFinite(v))return drawPos();snap();f.pos[+inp.dataset.pv]=v/100;draw();});
@@ -554,13 +764,24 @@ export async function open3D(o){o=o||{};
     ground:()=>{const f=F();if(!f)return;snap();toGround(f);draw();toast3('体のいちばん低い所を地面につけました');},
     addFig:async()=>{if(S.figs.length>=2)return;msg.hidden=false;msg.textContent='人形を読み込んでいます…';
       try{const a=S.figs[0];const gap=a?a.height*a.scale*.5:0;const side=a?a.frame.lf.clone().multiplyScalar(-gap):V();snap();
-        const f=await addFig({model:a&&a.model==='female'?'male':'female'});f.pos[0]=+((a?a.pos[0]:0)+side.x).toFixed(4);f.pos[2]=+((a?a.pos[2]:0)+side.z).toFixed(4);S.cur=S.figs.indexOf(f);}catch(e){toast3('人形を読み込めませんでした');}
+        /* 「☆ 最初の人物2」のセットがあれば、その人形・体型・付けた物で足す（v106） */
+        const d2=(BL.list()||[]).find(x=>x.def===2);
+        const f=await addFig({model:d2&&MODELS[d2.model]?d2.model:a&&a.model==='female'?'male':'female',body:d2?d2.body:null});f.pos[0]=+((a?a.pos[0]:0)+side.x).toFixed(4);f.pos[2]=+((a?a.pos[2]:0)+side.z).toFixed(4);S.cur=S.figs.indexOf(f);
+        if(d2&&Array.isArray(d2.items)&&d2.items.length){pose(f);await putItems(f,d2.items);}if(d2)toast3(`「${d2.name}」で人物2を足しました`);}catch(e){toast3('人形を読み込めませんでした');}
       msg.hidden=true;selJoint(null);drawFigs();render();setView('front');},
     delFig:()=>{if(S.figs.length<2)return;snap();removeFig(F());S.figs.splice(S.cur,1);S.cur=0;selJoint(null);drawFigs();draw();},
     lib:()=>{$('.p3lib').hidden=false;drawLib();},
     libClose:()=>{$('.p3lib').hidden=true;},
     objLib:()=>{$('.p3olib').hidden=false;drawOLib();},
     objLibClose:()=>{$('.p3olib').hidden=true;},
+    /* 体型（v105） */
+    blib:()=>{$('.p3blib').hidden=false;drawBLib();},
+    blibClose:()=>{$('.p3blib').hidden=true;},
+    blibSave:()=>{const f=F();if(!f)return;const L=BL.list()||[],nm=$('.p3bnm').value.trim()||('セット '+(L.length+1)),wi=$('.p3bwi').checked,items=wi?itemsOf(f):null;
+      BL.save({id:'b'+Date.now().toString(36)+Math.random().toString(36).slice(2,6),name:nm,body:bodyClean(f.body),model:f.model,...(wi?{items}:{}),created:Date.now()});
+      $('.p3bnm').value='';$('.p3bnm').blur();drawBLib();toast3('「'+nm+'」を保存しました'+(items&&items.length?`（付けた物 ${items.length}個）`:''));},
+    bodyReset:()=>{const f=F();if(!f)return;if(!Object.keys(f.body||{}).length)return toast3('もうふつうの体型です');snap();setBodyAll(f,{});drawBody();toast3(`人物${S.cur+1}の体型をふつうに戻しました`);},
+    bodyCopy:()=>{const f=F(),g=S.figs[1-S.cur];if(!f||!g)return;snap();setBodyAll(g,f.body);drawBody();toast3(`人物${S.cur+1}の体型を、人物${2-S.cur}にも写しました`);},
     libSave:()=>{if(!o.lib)return;const nm=$('.p3nm').value.trim()||('ポーズ '+((o.lib.list()||[]).length+1));const th=thumb();o.lib.save({id:Date.now().toString(36)+Math.random().toString(36).slice(2,6),name:nm,pose:poseData(),thumb:th,meta:S.meta||null,created:Date.now()});$('.p3nm').value='';drawLib();toast3('「'+nm+'」を保存しました');},
     save:async()=>{const b=await depthBlob(OW,OH);if(!b)return;o.onSave&&o.onSave(b,poseData(),metaOut());history.back();},
     swapFig:()=>{if(S.figs.length<2)return;snap();S.figs.reverse();S.cur=1-S.cur;selJoint(null);drawFigs();draw();toast3('人物1と人物2を入れかえました');},
@@ -575,7 +796,7 @@ export async function open3D(o){o=o||{};
   /* 古い保存（タグが meta にだけある1人のポーズ）は、人物1のタグとして読む */
   const poseOf=it=>{const ps=JSON.parse(JSON.stringify(it.pose||{}));const fs=ps.figs||[];if(fs.length===1&&!fs[0].tags&&it.meta&&it.meta.tags)fs[0].tags=it.meta.tags;return ps;};
   const fmtPose=it=>{const fs=(it.pose&&it.pose.figs)||[],os=(it.pose&&it.pose.objs)||[];
-    return fs.map(f=>MODELS[f.model]||'人物').join('＋')+(os.length?'＋'+os.map(x=>x.name||'物体').join('・'):'')+(fs.some(f=>f.tags)?'<br>タグ：'+fs.map((f,i)=>f.tags?`人物${i+1} ${esc(f.tags)}`:'').filter(Boolean).join(' ／ '):'');};
+    return fs.map(f=>(MODELS[f.model]||'人物')+(f.body&&Object.keys(f.body).length?'（体型あり）':'')).join('＋')+(os.length?'＋'+os.map(x=>x.name||'物体').join('・'):'')+(fs.some(f=>f.tags)?'<br>タグ：'+fs.map((f,i)=>f.tags?`人物${i+1} ${esc(f.tags)}`:'').filter(Boolean).join(' ／ '):'');};
   const drawLib=()=>{const L=(o.lib&&o.lib.list())||[];const box=$('.p3list');drawLTags();
     box.innerHTML=L.length?L.map(it=>{const n=((it.pose&&it.pose.figs)||[]).length;return `<div class="p3it">${it.thumb?`<img src="${it.thumb}" alt="">`:'<span class="p3noimg"></span>'}<div><b>${esc(it.name)}</b><small>${fmtPose(it)}</small>
       <div class="p3row"><button type="button" class="btn sm" data-ladd="${it.id}">足す</button><button type="button" class="btn ghost sm" data-lu="${it.id}">入れかえる</button>${n===1?`<button type="button" class="btn ghost sm" data-lone="${it.id}">形だけ当てる</button>`:''}<button type="button" class="btn ghost sm" data-ld="${it.id}">消す</button></div></div></div>`;}).join('')
@@ -618,5 +839,9 @@ export async function open3D(o){o=o||{};
   window.__p3dClose=()=>{window.__p3dClose=null;cancelAnimationFrame(raf);ctl.dispose();renderer.dispose();window.removeEventListener('resize',size);el.remove();};
   el.__api={draw,setView,loadPose,cam,pickAt,scr,thumb:()=>thumb(),toGround:()=>{for(const f of S.figs)toGround(f);draw();}};/* 確かめるとき用 */
   window.addEventListener('resize',size);size();drawUndo();drawObjs();
-  await loadPose(o.pose||null);size();
+  /* 新しく開いたとき：「☆ 最初の人物1」のセットがあれば、その人形・体型・付けた物ではじめる（v106） */
+  const d1=!o.pose&&(BL.list()||[]).find(x=>x.def===1);
+  await loadPose(o.pose||(d1?{figs:[{model:MODELS[d1.model]?d1.model:'female',body:d1.body}]}:null));
+  if(d1&&S.figs[0]){if(Array.isArray(d1.items)&&d1.items.length){pose(S.figs[0]);await putItems(S.figs[0],d1.items);}toast3(`「${d1.name}」ではじめました`);}
+  size();
 }

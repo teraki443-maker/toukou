@@ -548,8 +548,33 @@ details.nh .nhb .sec{border:0;padding:0;background:none;box-shadow:none}
 .p3st b{min-width:3em;text-align:center;color:var(--ink)}
 .p3gr{display:flex;align-items:center;gap:6px;font-size:13px}
 .p3ang{font-size:12px;color:var(--sub)}
-.p3lib,.p3olib{position:fixed;inset:0;z-index:61;background:rgba(0,0,0,.45);display:flex;align-items:flex-end}
-.p3lib[hidden],.p3olib[hidden]{display:none}
+.p3lib,.p3olib,.p3blib{position:fixed;inset:0;z-index:61;background:rgba(0,0,0,.45);display:flex;align-items:flex-end}
+.p3lib[hidden],.p3olib[hidden],.p3blib[hidden]{display:none}
+/* 体型（v105） */
+.p3body{margin-top:8px;border:1px solid var(--line);border-radius:10px;padding:8px;background:var(--card)}
+.p3bact button{min-height:48px}
+.p3bg{border-top:1px solid var(--line);margin-top:6px}
+.p3bg>summary{min-height:48px;display:flex;align-items:center;gap:6px;font-size:13px;font-weight:700;cursor:pointer;list-style:none;-webkit-tap-highlight-color:transparent}
+.p3bg>summary::-webkit-details-marker{display:none}
+.p3bg>summary::before{content:'▸';display:inline-block;transition:transform .2s ease}
+.p3bg[open]>summary::before{transform:rotate(90deg)}
+.p3bg>summary small{font-weight:400;color:#c25e00;font-size:11px}
+.p3bg[open]>.p3br{animation:p3fade .22s ease-out}
+@keyframes p3fade{from{opacity:0;transform:translateY(-4px)}}
+.p3pr.p3br>span{width:7.6em}
+.p3pr.p3br.on>span{color:#c25e00;font-weight:700}
+.p3pr.p3br input.p3rg{height:48px}
+.p3pr.p3br input[type=number]{height:48px}
+.p3blist,.p3bpre{padding:4px 10px}
+.p3blib .p3libin{padding-bottom:max(20px,env(safe-area-inset-bottom));animation:p3up .25s ease-out}
+.p3blib .btn.sm,.p3blib .p3it button{min-height:48px}
+@keyframes p3up{from{transform:translateY(30px);opacity:0}}
+/* 体に付ける・セット（v106） */
+.p3asel{width:100%;min-height:48px;margin-top:6px;border:1px solid var(--line2);border-radius:8px;padding:0 8px;font-size:15px;background:var(--card);color:var(--ink)}
+.p3arow button{min-height:48px}
+.p3adt[hidden]{display:none}
+.p3bdf{display:inline-block;margin-right:6px;padding:1px 8px;border-radius:999px;background:#ff8a00;color:#fff;font-size:11px;font-weight:700;vertical-align:middle}
+.p3blib .btn.ghost.on{background:#ff8a00;border-color:#ff8a00;color:#fff}
 .p3libin{background:var(--bg);width:100%;max-height:85vh;overflow:auto;border-radius:14px 14px 0 0;padding:0 0 20px}
 .p3nm{flex:1;min-width:0;border:1px solid var(--line2);border-radius:8px;padding:7px 8px;font-size:14px;background:var(--card);color:var(--ink)}
 .p3list{padding:4px 10px}
@@ -582,6 +607,7 @@ details.nh .nhb .sec{border:0;padding:0;background:none;box-shadow:none}
 .p3pr input.p3rg{flex:1;min-width:0;height:40px;border:0;padding:0;margin:0;background:transparent;-webkit-appearance:none;appearance:none;touch-action:pan-y;cursor:pointer}
 .p3rg::-webkit-slider-runnable-track{height:6px;border-radius:3px;background:var(--line2)}.p3rg::-webkit-slider-thumb{-webkit-appearance:none;width:28px;height:28px;margin-top:-11px;border-radius:50%;background:#4c5fd5;border:3px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,.35)}
 .p3rg::-moz-range-track{height:6px;border-radius:3px;background:var(--line2)}.p3rg::-moz-range-thumb{width:22px;height:22px;border-radius:50%;background:#4c5fd5;border:3px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,.35)}
+@media (max-width:480px){.p3pr.p3br>span{width:6.4em}}
 @media (max-width:480px){.p3pr{gap:4px}.p3pr>span{width:4.4em;font-size:12px}.p3pr>span small{white-space:nowrap;display:inline-block}.p3pr input[type=number]{flex-basis:50px}.p3pr button{width:34px}}.p3pr input[type=number]{flex:0 0 62px;padding:0 4px}.p3pr button{width:38px}
 .p3row button.p3nl.on{background:#ff8a00;border-color:#ff8a00;color:#fff}
 .p3figs .p3fo{border-color:#ff8a00;color:#c25e00}.p3figs .p3fo.on{background:#ff8a00;border-color:#ff8a00;color:#fff}
@@ -665,7 +691,7 @@ const FMT={
 
 /* ========== データベース（IndexedDB） ========== */
 let db=null;
-const APP_VER='v104';/* sw.js の VERSION と同じにする */
+const APP_VER='v107';/* sw.js の VERSION と同じにする */
 const STORES=['parts','scenes','works','images','meta','fonts','stamps'];
 function openDB(){return new Promise((res,rej)=>{const r=indexedDB.open('manga4koma',3);r.onupgradeneeded=()=>{const d=r.result;for(const s of STORES)if(!d.objectStoreNames.contains(s))d.createObjectStore(s,{keyPath:'id'});};r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error);});}
 function tx(store,mode,fn){return new Promise((res,rej)=>{if(!db)return res(undefined);const t=db.transaction(store,mode);const req=fn(t.objectStore(store));let out;if(req)req.onsuccess=()=>{out=req.result;};t.oncomplete=()=>res(out);t.onerror=()=>rej(t.error);t.onabort=()=>rej(t.error);});}
@@ -4526,7 +4552,9 @@ function dpListWire(){
 async function dpOpen3D(src){let m;try{m=await import('./pose3d.js');}catch(e){toast('3Dの画面を開けませんでした（はじめはネットにつないで開いてください）');return;}
   /* 保存したポーズの入れ物（S.meta.p3dPoses。新しい順） */
   const lib={list:()=>S.meta.p3dPoses||[],save:it=>{S.meta.p3dPoses=[it,...(S.meta.p3dPoses||[]).filter(x=>x.id!==it.id)];dbPut('meta',S.meta);},del:id=>{S.meta.p3dPoses=(S.meta.p3dPoses||[]).filter(x=>x.id!==id);dbPut('meta',S.meta);}};
-  m.open3D({lib,pose:src&&src.dp&&src.dp.pose3d||null,onSave:async(blob,pose,meta)=>{const r=await dpNorm(blob);
+  /* 保存した体型の入れ物（v105。S.meta.p3dBodies。新しい順。バックアップにも入る）。上書きのときは、もとの並びの場所のまま */
+  const blib={list:()=>S.meta.p3dBodies||[],save:it=>{const L=S.meta.p3dBodies||[],i=L.findIndex(x=>x.id===it.id);S.meta.p3dBodies=i>=0?L.map(x=>x.id===it.id?it:x):[it,...L];dbPut('meta',S.meta);},del:id=>{S.meta.p3dBodies=(S.meta.p3dBodies||[]).filter(x=>x.id!==id);dbPut('meta',S.meta);}};
+  m.open3D({lib,blib,pose:src&&src.dp&&src.dp.pose3d||null,onSave:async(blob,pose,meta)=>{const r=await dpNorm(blob);
     /* 直したとき：タグは、部品の欄が空のときだけ 3D の画面のタグを入れる（部品の画面で直したタグを消さない） */
     if(src){const p=P_(src.id);if(!p)return;p.img=r.blob;p.dp=Object.assign({},p.dp||{},{bg:r.bg,h:r.h,cut:[],pose3d:pose,n:(meta&&meta.n)||1});
       if(meta&&!p.tags&&meta.tags)p.tags=meta.tags;if(meta&&!p.dp.tags2&&meta.tags2)p.dp.tags2=meta.tags2;await saveNow('parts',p);for(const k in dpLCache)if(k.startsWith(p.id+':'))delete dpLCache[k];toast('3Dのポーズで画像を作り直しました');render(true);return;}
