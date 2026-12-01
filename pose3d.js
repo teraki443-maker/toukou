@@ -29,6 +29,9 @@
        こうすると、ポーズを付けても形がくずれず、深度の画像にもそのまま写る。体型は人物ごと・ポーズといっしょに保存され、体型だけを名前を付けて保存・呼び出しもできる（o.blib）。
    ・体に付ける物体（v106）：物体を人物の部位（ATT の骨）に付けると、ポーズを変えても一緒に動く（o.att。attSync）。保存は objs[i].att={f,b,p,q}。
        体型・持ち物のセット：体型＋その人物に付けた物体（items）を名前を付けて保存・呼び出し（o.blib）。def=1・2 のセットは、新しく開いたとき・2人目を足したときに、はじめから使う。
+   ・下絵（v109）：3Dの画面の後ろに画像を出して、見ながらポーズを合わせる（「🖼 下絵」）。貼り付け（PC は Ctrl＋V も）か写真を選ぶ。
+       canvas の CSS の背景に出すので、深度の画像・PNG・保存したポーズの小さい絵には入らない。濃さ・大きさ・位置・左右反転を変えられる。
+       下絵は保存しない（REF。アプリを閉じるまで、3Dの画面を開き直しても残る）。
    ・v104：最初からあるポーズに「横向き寝・頬杖」を足した（脚をそろえて、体ぜんぶを床に）。
    ・v103：最初からあるポーズを4つ足した（タグ付き。呼び出すと選んでいる人物のタグに入る）。ひじの左右を ±45° に。
      「🔓 角度の制限をなくす」ボタン（S.nolim）。ふつうの範囲を超える角度のポーズを呼び出すと、制限を自動でなくす（overLim）。
@@ -135,6 +138,8 @@ const OK={p:{lab:'位置',u:'cm',st:.05,show:v=>Math.round(v*100),read:v=>v/100}
 const r4=v=>+(+v).toFixed(4);
 const wrapDeg=v=>{v=((v+180)%360+360)%360-180;return v===-180?180:v;};
 
+/* 下絵（v109）。url：画像、urlF：左右反転したもの、w・h：画像の大きさ、op：濃さ（%）、sc：大きさ（%、画面に収まる大きさが100）、x・y：位置（%、右・上が＋）、flip：左右反転 */
+const REF={url:'',urlF:'',w:0,h:0,op:60,sc:100,x:0,y:0,flip:false};
 export async function open3D(o){o=o||{};
   document.querySelectorAll('#p3d').forEach(x=>x.remove());
   const el=document.createElement('div');el.id='p3d';
@@ -143,8 +148,17 @@ export async function open3D(o){o=o||{};
     <div class="p3stage"><canvas class="p3cv"></canvas><div class="p3msg">人形を読み込んでいます…</div>
       <div class="p3view">${[['front','正面'],['side','横'],['back','後ろ'],['above','上から'],['below','下から']].map(([k,l])=>`<button type="button" data-view="${k}">${l}</button>`).join('')}</div>
       <div class="p3zoom"><button type="button" data-zoom="-1" aria-label="小さく">－</button><button type="button" data-zoom="1" aria-label="大きく">＋</button></div>
-      <button type="button" class="p3look" data-a="look">深度で見る</button></div>
+      <button type="button" class="p3look" data-a="look">深度で見る</button><button type="button" class="p3refb" data-a="ref">🖼 下絵</button></div>
     <div class="p3tool">
+      <!-- 下絵（v109）：3Dの画面の後ろに出す画像。「🖼 下絵」で開く -->
+      <div class="p3ref" hidden><div class="p3oh"><b>下絵（3Dの後ろに出す画像）</b><button type="button" data-a="refClose" class="p3oc">✓ 閉じる</button></div>
+        <div class="p3row"><button type="button" class="btn sm" data-a="refPaste">📋 貼り付け</button><label class="btn sm ghost">写真を選ぶ<input type="file" accept="image/*" hidden class="p3rin"></label><button type="button" data-a="refOff" class="p3rof">下絵を外す</button></div>
+        <div class="p3rpb" contenteditable="true" hidden aria-label="ここに画像を貼り付け"></div>
+        <div class="p3rset">
+          ${[['op','濃さ',10,100],['sc','大きさ',20,300],['x','左右',-100,100],['y','上下',-100,100]].map(([k,l,mn,mx])=>`<div class="p3pr p3br"><span>${l}<small>（%）</small></span><input type="range" class="p3rg" min="${mn}" max="${mx}" step="1" data-rk="${k}" aria-label="下絵の${l}"><input type="number" inputmode="numeric" step="1" data-rn="${k}" aria-label="下絵の${l}（%）"></div>`).join('')}
+          <div class="p3row"><label style="display:inline-flex;align-items:center;gap:6px;font-size:13px;margin-right:6px"><input type="checkbox" class="p3rfl" style="width:20px;height:20px;margin:0">左右反転</label><button type="button" data-a="refReset">位置・大きさを戻す</button></div>
+        </div>
+        <p class="p3hint" style="margin:4px 0 0">写真やイラストを3Dの後ろに出して、見ながらポーズを合わせられます。<b>深度の画像・PNG には入りません</b>。カメラを回しても下絵は動きません。PCでは Ctrl＋V でも貼り付けられます。下絵は保存されず、アプリを閉じるまで残ります。</p></div>
       <div class="p3figs"></div>
       <div class="p3joint"><span class="p3jn">関節：<b>（体の点をタップ）</b></span> <span class="p3ang"></span>
         <div class="p3leg"><span style="color:${hex(AXC[0])}">● 前後</span><span style="color:${hex(AXC[1])}">● 左右</span><span style="color:${hex(AXC[2])}">● ひねり</span><span>輪を指でなぞると回ります</span></div>
@@ -235,7 +249,29 @@ export async function open3D(o){o=o||{};
   const size=()=>{const w=stage.clientWidth,h=Math.round(w*OH/OW);const mh=Math.max(240,Math.round(window.innerHeight*.5));const ww=h>mh?Math.round(mh*OW/OH):w,hh=Math.min(h,mh);
     cv.style.width=ww+'px';cv.style.height=hh+'px';renderer.setSize(ww,hh,false);cam.aspect=OW/OH;cam.updateProjectionMatrix();
     /* 3Dの画面は、いつもいちばん上の帯のすぐ下に止める（下のメニューを操作しながら、画面の変わり方を見られる。v101） */
-    stage.style.top=$('.p3top').offsetHeight+'px';draw();};
+    stage.style.top=$('.p3top').offsetHeight+'px';draw();refApply();};
+  /* 下絵を canvas の背景に出す（白い面の上に画像、その上に「濃さ」の分だけ白をかぶせる） */
+  function refApply(){
+    const has=!!REF.url;$('.p3rset').hidden=!has;$('.p3rof').hidden=!has;$('.p3refb').classList.toggle('on',has);
+    for(const k of['op','sc','x','y']){const r=el.querySelector(`[data-rk="${k}"]`),n=el.querySelector(`[data-rn="${k}"]`);if(r&&document.activeElement!==r)r.value=REF[k];if(n&&document.activeElement!==n)n.value=REF[k];}
+    $('.p3rfl').checked=REF.flip;
+    const c=cv.style;if(!has){c.backgroundImage=c.backgroundSize=c.backgroundPosition=c.backgroundRepeat=c.backgroundColor='';return;}
+    const W=cv.clientWidth,H=cv.clientHeight;if(!W||!H||!REF.w)return;
+    const k=Math.min(W/REF.w,H/REF.h)*REF.sc/100,iw=REF.w*k,ih=REF.h*k,px=(W-iw)/2+REF.x*W/100,py=(H-ih)/2-REF.y*H/100,a=(1-REF.op/100).toFixed(2);
+    c.backgroundColor='#fff';c.backgroundRepeat='no-repeat';
+    c.backgroundImage=`linear-gradient(rgba(255,255,255,${a}),rgba(255,255,255,${a})),url("${REF.flip?REF.urlF:REF.url}")`;
+    c.backgroundSize=`100% 100%,${iw}px ${ih}px`;c.backgroundPosition=`0 0,${px}px ${py}px`;
+  }
+  /* 画像（Blob）を下絵にする。左右反転のものも作っておく */
+  const refLoad=blob=>new Promise(res=>{const u=URL.createObjectURL(blob),im=new Image();
+    im.onload=()=>{const c2=document.createElement('canvas');c2.width=im.naturalWidth;c2.height=im.naturalHeight;const g=c2.getContext('2d');g.translate(c2.width,0);g.scale(-1,1);g.drawImage(im,0,0);
+      c2.toBlob(b=>{if(REF.url)URL.revokeObjectURL(REF.url);if(REF.urlF&&REF.urlF!==REF.url)URL.revokeObjectURL(REF.urlF);
+        Object.assign(REF,{url:u,urlF:b?URL.createObjectURL(b):u,w:im.naturalWidth,h:im.naturalHeight});$('.p3ref').hidden=false;$('.p3rpb').hidden=true;refApply();toast3('下絵を出しました');res(true);},'image/png');};
+    im.onerror=()=>{URL.revokeObjectURL(u);toast3('この画像は読み込めませんでした');res(false);};im.src=u;});
+  const imgOf=dt=>[...((dt&&dt.items)||[])].filter(i=>i.kind==='file'&&/^image\//.test(i.type)).map(i=>i.getAsFile()).filter(Boolean)[0];
+  /* 3Dの画面を開いている間の貼り付け（PC の Ctrl＋V・下の枠への貼り付け）は、下絵に使う（シーンの画像には入れない） */
+  const onPaste=e=>{if(!document.body.contains(el))return;const f=imgOf(e.clipboardData);if(!f)return;e.preventDefault();e.stopImmediatePropagation();refLoad(f);};
+  window.addEventListener('paste',onPaste,true);
 
   /* ===== 人形を1体作る ===== */
   async function makeFig(model){const g=await loadModel(model);const obj=cloneSkel(g.scene);const G=new THREE.Group();
@@ -753,6 +789,12 @@ export async function open3D(o){o=o||{};
   const act={
     close:()=>history.back(),
     undo:()=>{const d=S.undo.pop();drawUndo();if(d)restore(d);},
+    ref:()=>{const r=$('.p3ref');r.hidden=!r.hidden;if(!r.hidden)r.scrollIntoView({block:'nearest'});refApply();},
+    refClose:()=>{$('.p3ref').hidden=true;$('.p3rpb').hidden=true;},
+    refPaste:async()=>{try{if(!navigator.clipboard||!navigator.clipboard.read)throw 0;for(const it of await navigator.clipboard.read()){const t=it.types.find(x=>/^image\//.test(x));if(t){await refLoad(await it.getType(t));return;}}toast3('コピーした画像がありません。画像をコピーしてから押してください');}
+      catch(_){const b=$('.p3rpb');b.hidden=false;b.textContent='';b.focus();toast3('出てきた枠を長押しして「貼り付け」を選んでください');}},
+    refOff:()=>{if(REF.url)URL.revokeObjectURL(REF.url);if(REF.urlF&&REF.urlF!==REF.url)URL.revokeObjectURL(REF.urlF);REF.url=REF.urlF='';REF.w=REF.h=0;refApply();},
+    refReset:()=>{Object.assign(REF,{sc:100,x:0,y:0});refApply();},
     look:()=>{S.depthView=!S.depthView;$('[data-a="look"]').textContent=S.depthView?'人形で見る':'深度で見る';draw();},
     resetJ:()=>{const f=F();if(!f||!S.sel)return;snap();f.ang[S.sel]=[0,0,0];showAng();draw();},
     /* 角度の制限をなくす・戻す（v103）。もう一度押すと、ふつうの範囲＋10° で止める形に戻る（今の角度はそのまま） */
@@ -787,6 +829,12 @@ export async function open3D(o){o=o||{};
     swapFig:()=>{if(S.figs.length<2)return;snap();S.figs.reverse();S.cur=1-S.cur;selJoint(null);drawFigs();draw();toast3('人物1と人物2を入れかえました');},
     png:async()=>{const b=await depthBlob(OW,OH);if(!b)return;const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download='depth3d_'+Date.now()+'.png';document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove();},4000);}};
   $$('[data-a]').forEach(b=>{if(act[b.dataset.a])b.onclick=act[b.dataset.a];});
+  /* 下絵の設定 */
+  $('.p3rin').onchange=e=>{const f=e.target.files[0];e.target.value='';if(f)refLoad(f);};
+  $('.p3rpb').addEventListener('input',e=>{e.target.textContent='';});
+  $$('[data-rk],[data-rn]').forEach(inp=>inp.addEventListener('input',()=>{const k=inp.dataset.rk||inp.dataset.rn,v=parseFloat(inp.value);if(!isFinite(v))return;
+    const lim={op:[10,100],sc:[20,300],x:[-100,100],y:[-100,100]}[k];REF[k]=Math.max(lim[0],Math.min(lim[1],Math.round(v)));refApply();}));
+  $('.p3rfl').onchange=e=>{REF.flip=e.target.checked;refApply();};
   {const c=$('.p3sep');c.checked=sepOn;c.onchange=()=>{sepOn=c.checked;try{localStorage.setItem('p3sep',sepOn?'1':'0');}catch(_){}for(const k in PRE_IMG)delete PRE_IMG[k];draw();};}
   /* 保存したポーズの一覧 */
   /* 人物ごとのタグの欄（今の人物の順。入れるとすぐ人物に覚える） */
@@ -836,7 +884,7 @@ export async function open3D(o){o=o||{};
     g.putImageData(d,0,0);return k;};
   const depthBlob=(W,H)=>{const k=depthCanvas(W,H);return k?new Promise(r=>k.toBlob(r,'image/png')):Promise.resolve(null);};
   const thumb=(figs,c2)=>{const k=depthCanvas(120,137,figs,c2);if(!k)return null;const t=document.createElement('canvas');t.width=120;t.height=137;const g=t.getContext('2d');g.fillStyle='#000';g.fillRect(0,0,120,137);g.drawImage(k,0,0);return t.toDataURL('image/jpeg',.8);};
-  window.__p3dClose=()=>{window.__p3dClose=null;cancelAnimationFrame(raf);ctl.dispose();renderer.dispose();window.removeEventListener('resize',size);el.remove();};
+  window.__p3dClose=()=>{window.__p3dClose=null;window.removeEventListener('paste',onPaste,true);cancelAnimationFrame(raf);ctl.dispose();renderer.dispose();window.removeEventListener('resize',size);el.remove();};
   el.__api={draw,setView,loadPose,cam,pickAt,scr,thumb:()=>thumb(),toGround:()=>{for(const f of S.figs)toGround(f);draw();}};/* 確かめるとき用 */
   window.addEventListener('resize',size);size();drawUndo();drawObjs();
   /* 新しく開いたとき：「☆ 最初の人物1」のセットがあれば、その人形・体型・付けた物ではじめる（v106） */

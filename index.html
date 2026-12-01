@@ -536,6 +536,27 @@ details.nh .nhb .sec{border:0;padding:0;background:none;box-shadow:none}
 .p3zoom{position:absolute;right:6px;bottom:6px;display:flex;gap:4px}
 .p3zoom button,.p3look{border:0;border-radius:8px;background:rgba(0,0,0,.6);color:#fff;min-width:38px;height:34px;font-size:15px}
 .p3look{position:absolute;right:6px;top:6px;font-size:12px;padding:0 10px}
+/* 下絵（v109）：3Dの画面の左下のボタンと、道具の欄の設定 */
+.p3refb{position:absolute;left:6px;bottom:6px;border:0;border-radius:8px;background:rgba(0,0,0,.6);color:#fff;height:34px;font-size:12px;padding:0 10px}
+.p3refb.on{background:#ff8a00}
+.p3ref{border:2px solid #ff8a00;border-radius:12px;padding:10px;margin-bottom:10px;background:var(--card)}
+.p3ref[hidden],.p3rset[hidden],.p3rof[hidden],.p3rpb[hidden]{display:none}
+.p3rpb{min-height:56px;border:2px dashed var(--line3);border-radius:10px;margin:6px 0;padding:8px;font-size:12px;color:var(--sub)}
+.p3rpb:empty::before{content:'ここを長押しして「貼り付け」を選んでください'}
+/* 画像集（v109） */
+.galtop{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 10px}
+.galtop button{border:1px solid var(--line2);background:var(--card);border-radius:999px;padding:5px 12px;font-size:13px}
+.galtop button.on{background:var(--acc);border-color:var(--acc);color:#fff}
+.galh{display:flex;align-items:baseline;gap:8px;margin:14px 0 6px}.galh b{font-size:15px}.galh small{color:var(--sub);font-size:12px}
+.gal{display:grid;grid-template-columns:repeat(auto-fill,minmax(104px,1fr));gap:6px}
+.gal button{position:relative;border:1px solid var(--line);border-radius:10px;background:var(--card);padding:0;overflow:hidden;text-align:left;min-width:0}
+.gal img{display:block;width:100%;aspect-ratio:1;object-fit:cover;background:var(--soft)}
+.gal .gn{display:block;font-size:11px;line-height:1.35;padding:4px 6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--sub)}
+.gal .gu{position:absolute;left:4px;top:4px;background:var(--warn);color:#fff;font-size:10px;font-weight:700;border-radius:6px;padding:1px 6px}
+.gal .gc{position:absolute;right:4px;top:4px;width:24px;height:24px;border-radius:50%;border:2px solid #fff;background:rgba(0,0,0,.35);box-shadow:0 0 0 1px rgba(0,0,0,.2)}
+.gal button.sel{outline:3px solid var(--acc);outline-offset:-3px}.gal button.sel .gc{background:var(--acc)}
+.gal button.sel .gc::after{content:'✓';display:block;color:#fff;font-size:14px;font-weight:700;text-align:center;line-height:20px}
+.galbig{display:block;max-width:100%;max-height:55vh;margin:0 auto 10px;border-radius:10px;background:var(--soft)}
 .p3tool{padding:8px 10px 24px}
 .p3mode{display:flex;gap:6px}.p3mode button{flex:1;padding:8px 4px;border-radius:10px;font-size:13px}
 .p3joint{margin-top:8px;border:1px solid var(--line);border-radius:10px;padding:8px;background:var(--card)}
@@ -699,7 +720,7 @@ const FMT={
 
 /* ========== データベース（IndexedDB） ========== */
 let db=null;
-const APP_VER='v108';/* sw.js の VERSION と同じにする */
+const APP_VER='v109';/* sw.js の VERSION と同じにする */
 const STORES=['parts','scenes','works','images','meta','fonts','stamps'];
 function openDB(){return new Promise((res,rej)=>{const r=indexedDB.open('manga4koma',3);r.onupgradeneeded=()=>{const d=r.result;for(const s of STORES)if(!d.objectStoreNames.contains(s))d.createObjectStore(s,{keyPath:'id'});};r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error);});}
 function tx(store,mode,fn){return new Promise((res,rej)=>{if(!db)return res(undefined);const t=db.transaction(store,mode);const req=fn(t.objectStore(store));let out;if(req)req.onsuccess=()=>{out=req.result;};t.oncomplete=()=>res(out);t.onerror=()=>rej(t.error);t.onabort=()=>rej(t.error);});}
@@ -1156,7 +1177,7 @@ $$('#tabs button').forEach(b=>b.onclick=()=>setTab(b.dataset.tab));
 function setHead(t){$('#ttl').textContent=t;$('#back').hidden=stack.length<=1;}
 function render(keep){
   const y=keep?scrollY:0;const c=cur();document.body.classList.remove('editing','typing');
-  ({works:vWorks,work:vWork,comic:vComic,scenes:vScenes,scene:vScene,parts:vParts,plist:vPList,settings:vSettings})[c.v](c);
+  ({works:vWorks,work:vWork,comic:vComic,scenes:vScenes,scene:vScene,parts:vParts,plist:vPList,settings:vSettings,gallery:vGallery})[c.v](c);
   $$('#tabs button').forEach(b=>b.classList.toggle('on',b.dataset.tab===tab));
   hydrate(view);
   scrollTo(0,y);
@@ -2214,9 +2235,96 @@ function vParts(){
   /* 部品の種類を1画面に並べ、押すとその種類の一覧へ */
   setHead('部品');
   view.innerHTML=`${mergeBanner()}<p class="hint" style="margin:0 0 10px">種類を選ぶと、その部品の一覧が出ます。</p>
+  <div class="pcat" style="margin-bottom:8px"><button data-g="1" style="--c:#868e96"><b>🖼 画像集</b><span class="n" id="galN">…</span><small>アプリに入っている画像をすべて見る・消す</small></button></div>
   <div class="pcat">${PT_ORDER.map(t=>{const n=S.parts.filter(p=>p.type===t).length;return `<button data-t="${t}" style="--c:${CATC[t]}"><b>${pic(t)}${PT[t].label}</b><span class="n">${n}</span><small>${esc(PT[t].namePh.replace(/^例：/,'例：'))}</small></button>`;}).join('')}</div>`;
-  $$('.pcat button',view).forEach(b=>b.onclick=()=>{partTab=b.dataset.t;go('plist',{t:b.dataset.t});});
+  $$('.pcat button[data-t]',view).forEach(b=>b.onclick=()=>{partTab=b.dataset.t;go('plist',{t:b.dataset.t});});
+  $('[data-g]',view).onclick=()=>go('gallery',{f:'all'});
+  galItems().then(L=>{const n=$('#galN');if(n)n.textContent=L.length;});
   mergeWire();
+}
+/* ========== 画像集（v109） ==========
+   部品の画面の「🖼 画像集」。アプリに入っている画像をすべて並べて、見る・消す。
+   ・シーンの画像（images。シーンの images から使う）：消すと、使っているシーンからも外す（シーンの画面の「削除」と同じ）。
+     どのシーンにも入っていない画像は「未使用」。まとめて消せる。「選んで消す」で何枚かを選んで消せる。
+   ・部品の見本画像・深度ポーズ（部品の img）：見本は外せる。深度ポーズは画像が部品そのものなので、部品の画面で消す。
+   ・セリフ画像（stamps）：セリフ画像の画面で消す（コマに置いたものも外れる）。
+   ・自動同期をしていれば、消したものはほかの端末からも消え、ドライブの古いファイルも1日以内にごみ箱へ移る */
+async function galItems(){
+  const use=new Map();for(const s of S.scenes)for(const id of s.images||[]){if(!use.has(id))use.set(id,[]);use.get(id).push(s);}
+  const L=[];
+  for(const r of await dbAll('images'))L.push({k:'scene',id:r.id,name:r.name||'',size:((r.blob&&r.blob.size)||0)+((r.thumb&&r.thumb.size)||0),scenes:use.get(r.id)||[]});
+  L.sort((a,b)=>a.id<b.id?1:a.id>b.id?-1:0);/* id は作った日時から作るので、新しい順 */
+  for(const p of[...S.parts].sort((a,b)=>(b.updated||0)-(a.updated||0)))if(p.img)L.push({k:'part',id:p.id,name:p.name||'名前なし',size:p.img.size||0,part:p});
+  for(const st of STAMPS)L.push({k:'stamp',id:st.id,name:st.name||'',size:(st.blob&&st.blob.size)||0,stamp:st});
+  return L;
+}
+const galSz=n=>n<1048576?Math.max(1,Math.round(n/1024))+' KB':(n/1048576).toFixed(1)+' MB';
+const GAL_F=[['all','すべて'],['scene','シーンの画像'],['unused','未使用'],['part','部品の見本・深度'],['stamp','セリフ画像']];
+let galSel=null;/* 選んで消すときの Set（null なら選ばない） */
+const galRe=()=>{const c=cur();if(c&&c.v==='gallery')c.y=scrollY;render(true);};/* 書き直しても、見ていた位置のまま */
+async function vGallery(c){
+  setHead('画像集');const f=c.f||'all';
+  if(!$('.gal',view))view.innerHTML='<p class="hint">画像を読み込んでいます…</p>';
+  const L=await galItems();if(cur()!==c)return;
+  const show=L.filter(x=>f==='all'||x.k===f||(f==='unused'&&x.k==='scene'&&!x.scenes.length));
+  const unused=L.filter(x=>x.k==='scene'&&!x.scenes.length);
+  const tot=L.reduce((a,x)=>a+x.size,0);
+  const cell=x=>{const src=x.k==='part'?`src="${partImgUrl(x.part)}"`:x.k==='stamp'?`src="${stampSrc(x.stamp)}"`:`data-img="${x.id}"`;
+    const cap=x.k==='scene'?(x.scenes.length?esc(x.scenes.map(s=>s.title||'名前なし').join('・')):'どのシーンにも入っていない'):esc(x.name);
+    return `<button data-gk="${x.k}" data-gid="${x.id}" class="${galSel&&galSel.has(x.id)?'sel':''}"><img ${src} alt="" loading="lazy">${x.k==='scene'&&!x.scenes.length?'<span class="gu">未使用</span>':''}${galSel&&x.k==='scene'?'<span class="gc"></span>':''}<span class="gn">${cap}</span></button>`;};
+  const sec=(k,t)=>{const a=show.filter(x=>x.k===k);if(!a.length)return'';return `<div class="galh"><b>${t}</b><small>${a.length} 枚・${galSz(a.reduce((s,x)=>s+x.size,0))}</small></div><div class="gal">${a.map(cell).join('')}</div>`;};
+  view.innerHTML=`<p class="hint" style="margin:0 0 10px">アプリに入っている画像は <b>${L.length} 枚</b>（約 ${galSz(tot)}）です。画像を押すと、大きく見たり消したりできます。</p>
+  <div class="galtop">${GAL_F.map(([k,l])=>`<button data-gf="${k}" class="${f===k?'on':''}">${l}${k==='unused'?`（${unused.length}）`:''}</button>`).join('')}</div>
+  ${unused.length&&(f==='all'||f==='unused'||f==='scene')?`<div class="row"><button class="btn danger sm" id="galUnused">未使用の画像 ${unused.length} 枚をまとめて消す</button></div>`:''}
+  ${f==='all'||f==='scene'||f==='unused'?`<div class="row"><button class="btn ghost sm" id="galPick">${galSel?'選ぶのをやめる':'選んで消す'}</button>${galSel?`<span class="hint">シーンの画像を押して選びます（${galSel.size} 枚）</span>`:''}</div>`:''}
+  ${sec('scene',f==='unused'?'未使用の画像':'シーンの画像')}${sec('part','部品の見本・深度ポーズ')}${sec('stamp','セリフ画像')}
+  ${show.length?'':'<div class="empty"><b>画像はありません</b></div>'}
+  ${galSel&&galSel.size?`<button class="fab" id="galDelSel" style="background:var(--warn)">選んだ ${galSel.size} 枚を消す</button>`:''}`;
+  $$('[data-gf]',view).forEach(b=>b.onclick=()=>{c.f=b.dataset.gf;render();});
+  const u=$('#galUnused');if(u)u.onclick=async()=>{if(!confirm(`どのシーンにも入っていない画像 ${unused.length} 枚を消しますか？\n元に戻せません。`))return;await galDelete(unused.map(x=>x.id));toast(unused.length+' 枚を消しました');galRe();};
+  const pk=$('#galPick');if(pk)pk.onclick=()=>{galSel=galSel?null:new Set();galRe();};
+  const ds=$('#galDelSel');if(ds)ds.onclick=async()=>{const ids=[...galSel];const n=L.filter(x=>ids.includes(x.id)).reduce((a,x)=>a+x.scenes.length,0);
+    if(!confirm(`選んだ ${ids.length} 枚を消しますか？${n?`\n使っているシーン（のべ ${n}）からも外れます。`:''}\n元に戻せません。`))return;await galDelete(ids);galSel=null;toast(ids.length+' 枚を消しました');galRe();};
+  $$('.gal button',view).forEach(b=>b.onclick=()=>{const x=L.find(y=>y.id===b.dataset.gid&&y.k===b.dataset.gk);if(!x)return;
+    if(galSel&&x.k==='scene'){galSel.has(x.id)?galSel.delete(x.id):galSel.add(x.id);galRe();return;}
+    openGalItem(x);});
+  hydrate(view);if(c.y!=null){scrollTo(0,c.y);c.y=null;}
+}
+/* シーンの画像を消す（使っているシーンからも外す） */
+async function galDelete(ids){
+  const set=new Set(ids);
+  for(const s of S.scenes){if(!(s.images||[]).some(id=>set.has(id)))continue;s.images=s.images.filter(id=>!set.has(id));if(s.imgMeta)for(const id of ids)delete s.imgMeta[id];await saveNow('scenes',s);}
+  for(const id of ids){await dbDel('images',id);for(const k of[id+':t',id+':f'])if(urlCache[k]){URL.revokeObjectURL(urlCache[k]);delete urlCache[k];}}
+}
+function openGalItem(x){
+  const back=()=>{closeSheet();galRe();};
+  if(x.k==='scene'){
+    openSheet(`<h2>シーンの画像</h2><img class="galbig" data-img="${x.id}" data-full="1" alt="">
+    <p class="hint" style="margin:0 0 8px">${esc(x.name||'')}　${galSz(x.size)}</p>
+    <div class="f"><span>使っているシーン</span>${x.scenes.length?x.scenes.map(s=>`<button class="btn ghost sm" data-gs="${s.id}" style="margin:0 6px 6px 0">${esc(s.title||'名前なし')}</button>`).join(''):'<p class="hint">どのシーンにも入っていません。</p>'}</div>
+    <div class="row"><button class="btn ghost" id="gSave">端末に保存</button><button class="btn danger" id="gDel">この画像を消す</button></div>
+    <div class="row"><button class="btn ghost wide" id="gClose">閉じる</button></div>`);
+    $$('[data-gs]').forEach(b=>b.onclick=()=>{closeSheet();go('scene',{id:b.dataset.gs});});
+    $('#gSave').onclick=async()=>{const r=await dbGet('images',x.id);if(!r)return;const a=document.createElement('a');a.href=URL.createObjectURL(r.blob);a.download=r.name||('image-'+x.id+'.png');document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove();},4000);};
+    $('#gDel').onclick=async()=>{if(!confirm(`この画像を消しますか？${x.scenes.length?`\n使っているシーン（${x.scenes.length}）からも外れます。`:''}\n元に戻せません。`))return;await galDelete([x.id]);toast('画像を消しました');back();};
+  }else if(x.k==='part'){
+    const p=x.part,depth=p.type==='depth';
+    openSheet(`<h2>${depth?'深度ポーズ':'部品の見本画像'}</h2><img class="galbig" src="${partImgUrl(p)}" alt="">
+    <p class="hint" style="margin:0 0 8px">部品：<b>${esc(p.name||'名前なし')}</b>（${esc((PT[p.type]&&PT[p.type].label)||p.type)}）　${galSz(x.size)}</p>
+    ${depth?'<p class="hint">深度ポーズは、画像が部品そのものです。消すときは「部品を開く」から部品ごと削除してください。</p>':''}
+    <div class="row"><button class="btn ghost" id="gPart">部品を開く</button>${depth?'':'<button class="btn danger" id="gPDel">見本の画像を外す</button>'}</div>
+    <div class="row"><button class="btn ghost wide" id="gClose">閉じる</button></div>`);
+    $('#gPart').onclick=()=>{closeSheet();openPart(p.id,null,()=>render(true));};
+    const d=$('#gPDel');if(d)d.onclick=async()=>{if(!confirm('この部品の見本の画像を外しますか？（部品は残ります）'))return;p.img=null;await saveNow('parts',p);toast('見本の画像を外しました');back();};
+  }else{
+    openSheet(`<h2>セリフ画像</h2><img class="galbig" src="${stampSrc(x.stamp)}" alt="" style="background:repeating-conic-gradient(#dfe3ea 0 25%,#fff 0 50%) 0 0/16px 16px">
+    <p class="hint" style="margin:0 0 8px">${esc(x.name)}　${galSz(x.size)}</p>
+    <p class="hint">セリフ画像は、セリフ画像の画面で消します（コマに置いたものも外れます）。</p>
+    <div class="row"><button class="btn ghost" id="gSt">セリフ画像の画面を開く</button></div>
+    <div class="row"><button class="btn ghost wide" id="gClose">閉じる</button></div>`);
+    $('#gSt').onclick=()=>openStamps(null);
+  }
+  $('#gClose').onclick=back;
 }
 function vPList(c){
   const t=c.t||partTab;partTab=t;const T=PT[t];
@@ -2697,9 +2805,9 @@ function openSyncHelp(){
 }
 /* 画像などの中身：書き出したファイルでは base64 の文字、自動同期では「取ってくる関数」、Blob のときはそのまま */
 const blobOf=async v=>v==null?null:(v instanceof Blob)?v:(typeof v==='function')?await v():await unb64(v);
-/* 吹き出しのセット（bsets）・3Dの体型（p3dBodies）：一覧ごと、直した日時（bsetsT・p3dBodiesT）の新しい方を残す。
+/* 吹き出しのセット（bsets）・3Dの体型（p3dBodies）・3Dの保存したポーズ（p3dPoses）：一覧ごと、直した日時（bsetsT・p3dBodiesT）の新しい方を残す。
    日時が同じ（どちらも直していない）ときは、中身が同じものを1つにまとめて合わせる */
-const LIST_KEYS=[['bsets','bsetsT'],['p3dBodies','p3dBodiesT']];
+const LIST_KEYS=[['bsets','bsetsT'],['p3dBodies','p3dBodiesT'],['p3dPoses','p3dPosesT']];/* p3dPoses：3Dの「📂 ポーズ」で保存したポーズ（v109 から同期） */
 function listSig(x){const c=Object.assign({},x,{id:0,created:0,updated:0});if(Array.isArray(c.bubbles))c.bubbles=c.bubbles.map(b=>Object.assign({},b,{id:0}));return JSON.stringify(c);}
 function mergeList(dm,key,tkey,replace){
   const L=dm&&dm[key];if(!Array.isArray(L))return false;
@@ -4942,7 +5050,7 @@ function dpListWire(){
    保存すると、深度の画像（背景は透明）とポーズ（p.dp.pose3d）を部品にしまう。新しく作ったときは、そのあと部品の画面を開いて名前などを入れる */
 async function dpOpen3D(src){let m;try{m=await import('./pose3d.js');}catch(e){toast('3Dの画面を開けませんでした（はじめはネットにつないで開いてください）');return;}
   /* 保存したポーズの入れ物（S.meta.p3dPoses。新しい順） */
-  const lib={list:()=>S.meta.p3dPoses||[],save:it=>{S.meta.p3dPoses=[it,...(S.meta.p3dPoses||[]).filter(x=>x.id!==it.id)];dbPut('meta',S.meta);},del:id=>{S.meta.p3dPoses=(S.meta.p3dPoses||[]).filter(x=>x.id!==id);dbPut('meta',S.meta);}};
+  const lib={list:()=>S.meta.p3dPoses||[],save:it=>{S.meta.p3dPoses=[it,...(S.meta.p3dPoses||[]).filter(x=>x.id!==it.id)];S.meta.p3dPosesT=Date.now();dbPut('meta',S.meta);},del:id=>{S.meta.p3dPoses=(S.meta.p3dPoses||[]).filter(x=>x.id!==id);S.meta.p3dPosesT=Date.now();dbPut('meta',S.meta);}};
   /* 保存した体型の入れ物（v105。S.meta.p3dBodies。新しい順。バックアップにも入る）。上書きのときは、もとの並びの場所のまま */
   const blib={list:()=>S.meta.p3dBodies||[],save:it=>{const L=S.meta.p3dBodies||[],i=L.findIndex(x=>x.id===it.id);S.meta.p3dBodies=i>=0?L.map(x=>x.id===it.id?it:x):[it,...L];S.meta.p3dBodiesT=Date.now();dbPut('meta',S.meta);},del:id=>{S.meta.p3dBodies=(S.meta.p3dBodies||[]).filter(x=>x.id!==id);S.meta.p3dBodiesT=Date.now();dbPut('meta',S.meta);}};
   m.open3D({lib,blib,pose:src&&src.dp&&src.dp.pose3d||null,onSave:async(blob,pose,meta)=>{const r=await dpNorm(blob);
