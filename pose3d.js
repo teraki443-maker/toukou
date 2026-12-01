@@ -601,7 +601,7 @@ export async function open3D(o){o=o||{};
     box.querySelectorAll('[data-oren]').forEach(b=>b.onclick=async()=>{const it=find(b.dataset.oren);if(!it)return;const nm=prompt('物体の名前',it.name);if(!nm||!nm.trim())return;
       it.name=nm.trim();await ODB.rename(it);for(const o of S.objs)if(o.id===it.id)o.name=it.name;drawObjs();drawOLib();});
     box.querySelectorAll('[data-odel]').forEach(b=>b.onclick=async()=>{const it=find(b.dataset.odel);if(!it||!confirm('「'+it.name+'」をこの端末から消しますか？\n（今置いている物体はそのまま残りますが、保存したポーズで呼び出せなくなります）'))return;
-      await ODB.del(it.id);drawOLib();});};
+      await ODB.del(it.id);if(window.markDeleted)window.markDeleted(it.id);/* 自動同期でほかの端末からも消す */drawOLib();});};
   $('.p3oin').onchange=async e=>{const fs=[...e.target.files];e.target.value='';let n=0,last=null;
     for(const f of fs){try{const buf=await f.arrayBuffer();const head=new TextDecoder().decode(new Uint8Array(buf,0,Math.min(4,buf.byteLength)));if(head!=='glTF'){toast3('「'+f.name+'」は glb ではありません');continue;}
         await parseGlb(buf.slice(0));const m={id:'g'+Date.now().toString(36)+Math.random().toString(36).slice(2,6),name:f.name.replace(/\.glb$/i,''),size:buf.byteLength,created:Date.now()};

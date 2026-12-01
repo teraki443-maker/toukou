@@ -15,7 +15,8 @@
   ・部品（人物・服装・ポーズ表情・背景・画風・LoRA）を登録し、組み合わせてシーン（1コマ）を作る
   ・シーンから PixAI 用のプロンプトを組み立ててコピーする
   ・シーンを4つ選んで起承転結の作品にする
-  ・データはこの端末のブラウザの中（IndexedDB）だけに保存。外部のサービスは使わない
+  ・データはこの端末のブラウザの中（IndexedDB）に保存
+  ・「自動同期」を設定すると、自分の Googleドライブ（ユーザーが作った Apps Script）を通して、ほかの端末と自動で合わせる（「自動同期」の欄）
   ・設定の「バックアップを書き出す」で、全データを1つのファイルにして保存できる
   ・スマホとPCで使うときは、書き出したファイルを相手の端末で「読み込む（合わせる）」。
     同じものは直した日時の新しい方を残し、消したものは S.meta.deleted（id と消した日時）で相手にも伝える
@@ -35,6 +36,13 @@ button{font:inherit;color:inherit;cursor:pointer}
 header{position:sticky;top:0;z-index:10;background:var(--card);border-bottom:1px solid var(--line);display:flex;align-items:center;gap:6px;height:52px;padding:0 12px}
 header h1{font-size:17px;margin:0;flex:1;min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
 #back{border:0;background:none;color:var(--acc);padding:8px 8px 8px 0;font-weight:600;white-space:nowrap}
+/* 自動同期のようす（ヘッダーの右の雲）：緑の点＝同期済み、青＝同期中、赤＝できなかった、灰色＝オフライン・待ち */
+#syncBtn{position:relative;border:0;background:none;padding:8px 2px 8px 8px;color:var(--sub);display:flex;align-items:center}
+#syncBtn[hidden]{display:none}#syncBtn svg{width:26px;height:26px;display:block}
+#syncBtn::after{content:'';position:absolute;right:0;bottom:9px;width:9px;height:9px;border-radius:50%;background:var(--line3);border:2px solid var(--card)}
+#syncBtn[data-st=ok]::after{background:#2f9e44}#syncBtn[data-st=err]::after{background:var(--warn)}
+#syncBtn[data-st=run]::after{background:var(--acc);animation:sypulse 1s ease-in-out infinite}#syncBtn[data-st=run] svg{color:var(--acc)}
+@keyframes sypulse{50%{opacity:.25}}
 main{padding:14px 16px calc(150px + env(safe-area-inset-bottom))}
 nav#tabs{position:fixed;bottom:0;left:50%;transform:translateX(-50%);width:100%;max-width:640px;background:var(--card);border-top:1px solid var(--line);display:flex;padding-bottom:env(safe-area-inset-bottom);z-index:20}
 nav#tabs button{flex:1;border:0;background:none;padding:7px 0 8px;font-size:11px;color:var(--sub);display:flex;flex-direction:column;align-items:center;gap:1px}
@@ -633,7 +641,7 @@ details.nh .nhb .sec{border:0;padding:0;background:none;box-shadow:none}
 </head>
 <body>
 <div id="app">
-  <header><button id="back" hidden>‹ 戻る</button><h1 id="ttl">投稿</h1></header>
+  <header><button id="back" hidden>‹ 戻る</button><h1 id="ttl">投稿</h1><button id="syncBtn" hidden aria-label="自動同期のようす"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7 18h10a4 4 0 0 0 .6-7.95A6 6 0 0 0 6.2 9.1 4.5 4.5 0 0 0 7 18z"/></svg></button></header>
   <main id="view"></main>
 </div>
 <nav id="tabs">
@@ -691,14 +699,14 @@ const FMT={
 
 /* ========== データベース（IndexedDB） ========== */
 let db=null;
-const APP_VER='v107';/* sw.js の VERSION と同じにする */
+const APP_VER='v108';/* sw.js の VERSION と同じにする */
 const STORES=['parts','scenes','works','images','meta','fonts','stamps'];
 function openDB(){return new Promise((res,rej)=>{const r=indexedDB.open('manga4koma',3);r.onupgradeneeded=()=>{const d=r.result;for(const s of STORES)if(!d.objectStoreNames.contains(s))d.createObjectStore(s,{keyPath:'id'});};r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error);});}
 function tx(store,mode,fn){return new Promise((res,rej)=>{if(!db)return res(undefined);const t=db.transaction(store,mode);const req=fn(t.objectStore(store));let out;if(req)req.onsuccess=()=>{out=req.result;};t.oncomplete=()=>res(out);t.onerror=()=>rej(t.error);t.onabort=()=>rej(t.error);});}
 const dbAll=s=>tx(s,'readonly',st=>st.getAll()).then(r=>r||[]);
 const dbGet=(s,id)=>tx(s,'readonly',st=>st.get(id));
-const dbPut=(s,v)=>tx(s,'readwrite',st=>st.put(v));
-const dbDel=(s,id)=>tx(s,'readwrite',st=>st.delete(id));
+const dbPut=(s,v)=>{syTouch(s,v);return tx(s,'readwrite',st=>st.put(v));};/* syTouch：自動同期の合図 */
+const dbDel=(s,id)=>{syTouch(s,null);return tx(s,'readwrite',st=>st.delete(id));};
 
 const S={parts:[],scenes:[],works:[],meta:{id:'settings',loraInPrompt:false,lastBackup:0}};
 /* ===== 部品の派生 =====
@@ -1143,6 +1151,7 @@ addEventListener('popstate',()=>{
 });
 function setTab(t){flush();const extra=stack.length-1;tab=t;stack=[{v:t}];if(extra>0){ignorePop++;history.go(-extra);}render();}
 $('#back').onclick=goBack;
+$('#syncBtn').onclick=()=>{if(SY.state==='err'||SY.state==='offline'){SY.canon=null;syncSoon(0);}setTab('settings');};
 $$('#tabs button').forEach(b=>b.onclick=()=>setTab(b.dataset.tab));
 function setHead(t){$('#ttl').textContent=t;$('#back').hidden=stack.length<=1;}
 function render(keep){
@@ -1214,7 +1223,7 @@ function defaultStyle(){const st=S.parts.filter(p=>p.type==='style');return st.l
 function vWorks(){
   setHead('4コマ作品');
   const list=[...S.works].sort((a,b)=>(b.updated||0)-(a.updated||0));
-  const needBackup=(S.scenes.length||S.works.length)&&(Date.now()-(S.meta.lastBackup||0)>14*864e5);
+  const needBackup=(S.scenes.length||S.works.length)&&(Date.now()-(S.meta.lastBackup||0)>14*864e5)&&!(SY.on&&Date.now()-(SY.last||0)<14*864e5);/* 自動同期できていればドライブにあるので出さない */
   view.innerHTML=`
   ${needBackup?`<div class="banner">${S.meta.lastBackup?'前のバックアップから2週間以上たっています。':'まだバックアップをしていません。'}「保存・設定」からバックアップを書き出しておくと安心です。</div>`:''}
   ${list.length?`<div class="wlist">${list.map(w=>`
@@ -1738,7 +1747,7 @@ function openStamps(onPick){
     if(!confirm(n?`「${r.name}」は ${n} か所のコマに置いてあります。削除すると、コマからも消えます。削除しますか？`:`「${r.name}」を削除しますか？`))return;
     await dbDel('stamps',id);markDeleted(id);STAMPS=STAMPS.filter(x=>x.id!==id);delete stampImg[id];if(stampUrl[id]){URL.revokeObjectURL(stampUrl[id]);delete stampUrl[id];}
     for(const w of S.works){let ch=false;for(const c of w.comps||[]){if(!c||!c.bubbles)continue;const before=c.bubbles.length;c.bubbles=c.bubbles.filter(x=>!(x.type==='img'&&x.stamp===id));if(c.bubbles.length!==before)ch=true;}if(ch)await saveNow('works',w);}
-    if(Array.isArray(S.meta.bsets)){S.meta.bsets=S.meta.bsets.map(s=>Object.assign(s,{bubbles:s.bubbles.filter(x=>!(x.type==='img'&&x.stamp===id))})).filter(s=>s.bubbles.length);dbPut('meta',S.meta);}
+    if(Array.isArray(S.meta.bsets)){S.meta.bsets=S.meta.bsets.map(s=>Object.assign(s,{bubbles:s.bubbles.filter(x=>!(x.type==='img'&&x.stamp===id))})).filter(s=>s.bubbles.length);S.meta.bsetsT=Date.now();dbPut('meta',S.meta);}
     if(onPick&&typeof cSel!=='undefined')cSel=null;openStamps(onPick);});
   $('#stClose').onclick=()=>{closeSheet();if(onPick&&stampRedraw)render(true);};
 }
@@ -1942,7 +1951,7 @@ function defaultSets(){
   ];
 }
 function getSets(){if(!Array.isArray(S.meta.bsets)){S.meta.bsets=defaultSets();dbPut('meta',S.meta);}return S.meta.bsets;}
-function saveSets(){dbPut('meta',S.meta);}
+function saveSets(){S.meta.bsetsT=Date.now();dbPut('meta',S.meta);}/* bsetsT：自動同期・読み込みで新しい方を残すための日時 */
 /* 見本：大きめに描いてから、吹き出しのところだけを切り出して見せる */
 function drawSetPreview(cv,set){
   const[EW,EH]=expWH();const H0=700,W0=Math.round(H0*EW/EH);
@@ -2484,8 +2493,16 @@ function vSettings(){
     <div class="stat"><div><b>${S.works.length}</b><small>作品</small></div><div><b>${S.scenes.length}</b><small>シーン</small></div><div><b>${S.parts.length}</b><small>部品</small></div><div><b id="imgN">…</b><small>画像</small></div></div>
     <p class="hint" id="usage"></p>
   </div>
+  <div class="sec" id="sySec"><h2>自動同期（Googleドライブ）</h2>
+    ${SY.on?`<p class="hint" id="syStat" style="margin:0 0 10px">${syText(true)}</p>
+    <div class="row"><button class="btn" id="syNow">今すぐ同期</button><button class="btn ghost" id="syShare">ほかの端末をつなぐ</button></div>
+    <div class="row"><button class="btn danger sm" id="syOffB">同期をやめる</button></div>
+    <span class="hint">開いたとき・編集したとき・アプリに戻ったときに、自動でドライブと合わせます。ヘッダーの右の雲の点が緑なら同期済みです。</span>`
+    :`<p class="hint" style="margin:0 0 10px">スマホとPCのデータを、自分の Googleドライブを使って自動で合わせます。ファイルの書き出し・読み込みで受け渡す必要がなくなります。</p>
+    <div class="row"><button class="btn" id="sySet">自動同期を設定する</button></div>`}
+  </div>
   <div class="sec"><h2>バックアップ・スマホとPCで使う</h2>
-    <p class="hint" style="margin:0 0 10px">データは、この端末のブラウザの中だけにあります。ブラウザのデータを消すと消えるので、ときどき書き出して保存してください。機種変更のときも、このファイルで戻せます。<br>前回の書き出し（画像入り）：${S.meta.lastBackup?fmtDate(S.meta.lastBackup):'まだありません'}</p>
+    <p class="hint" style="margin:0 0 10px">${SY.on?'自動同期で、Googleドライブにも同じデータがあります。念のため、ときどき書き出しておくと安心です。':'データは、この端末のブラウザの中だけにあります。ブラウザのデータを消すと消えるので、ときどき書き出して保存してください。'}機種変更のときも、このファイルで戻せます。<br>前回の書き出し（画像入り）：${S.meta.lastBackup?fmtDate(S.meta.lastBackup):'まだありません'}</p>
     <div class="row"><button class="btn" id="exp">書き出す</button><label class="btn ghost">読み込む（合わせる）<input type="file" accept=".json,.txt,application/json,text/plain" hidden id="impAdd"></label></div>
     <div class="row"><button class="btn ghost sm" id="syncHelp">スマホとPCで使うときの手順</button><label class="btn danger sm">読み込む（置き換え）<input type="file" accept=".json,.txt,application/json,text/plain" hidden id="impRep"></label></div>
     <span class="hint">「合わせる」は今のデータを残したまま加えます。同じシーン・作品・部品は、直した日時の新しい方を残します。相手の端末で消したものは、こちらでも消えます。「置き換え」は今のデータを消してから読み込みます。</span>
@@ -2514,12 +2531,16 @@ function vSettings(){
   </div>
   <div class="sec"><h2>サンプル</h2><p class="hint" style="margin:0 0 10px">使い方を試すための部品・シーン・作品を足します（今のデータは消えません）。</p><button class="btn ghost" id="sample">サンプルを入れる</button></div>
   <p class="hint" style="text-align:center;margin:4px 0 0">アプリの版：${APP_VER}</p>
-  <p class="hint">投稿（4コマ漫画づくりのアプリ）。外部のサービスにはつながず、この端末の中だけで動きます。スマホとPCの受け渡しは、書き出したファイルで行います。</p>`;
+  <p class="hint">投稿（4コマ漫画づくりのアプリ）。データはこの端末の中に保存します。自動同期を設定したときだけ、自分の Googleドライブ（自分で作った Apps Script）につなぎます。</p>`;
   dbAll('images').then(a=>{$('#imgN').textContent=a.length;});
   if(navigator.storage&&navigator.storage.estimate)navigator.storage.estimate().then(e=>{$('#usage').textContent=`使っている容量：約 ${(e.usage/1048576).toFixed(1)} MB`;});
   if(navigator.storage&&navigator.storage.persisted)navigator.storage.persisted().then(v=>{$('#pst').textContent=v?'いまは「消されにくい」状態です。':'いまは通常の状態です。';});
   $('#exp').onclick=openExport;
   $('#syncHelp').onclick=openSyncHelp;
+  if($('#sySet'))$('#sySet').onclick=openSyncSetup;
+  if($('#syNow'))$('#syNow').onclick=()=>{SY.canon=null;syShow('run');syncNow();};
+  if($('#syShare'))$('#syShare').onclick=openSyncShare;
+  if($('#syOffB'))$('#syOffB').onclick=syOff;
   $('#impAdd').onchange=e=>{const f=e.target.files[0];if(f)importAll(f,false);e.target.value='';};
   $('#impRep').onchange=e=>{const f=e.target.files[0];if(f)importAll(f,true);e.target.value='';};
   $('#persist').onclick=async()=>{if(!(navigator.storage&&navigator.storage.persist))return toast('このブラウザでは使えません');const ok=await navigator.storage.persist();$('#pst').textContent=ok?'「消されにくい」状態になりました。':'ブラウザに断られました。ホーム画面に追加してから、もう一度押してください。';};
@@ -2654,7 +2675,7 @@ function openExport(){
 function openSyncHelp(){
   const step=(n,t,body)=>`<div class="hstep"><div class="hnum">${n}</div><div class="hbody"><b>${t}</b>${body}</div></div>`;
   openSheet(`<h2>スマホとPCで使うとき</h2>
-  <p class="hint" style="margin:-6px 0 14px">データは自動ではつながりません。<b>作業する端末を替えるときに、ファイルを1回受け渡します</b>。Googleドライブを使うと楽です。</p>
+  <p class="hint" style="margin:-6px 0 14px"><b>「自動同期」を設定すると、この受け渡しはいりません</b>（保存・設定のいちばん上）。設定しないときは、作業する端末を替えるときに、ファイルを1回受け渡します。</p>
   <div class="hsec"><h3>スマホ → PC</h3>
   ${step(1,'スマホで書き出す','<p>「保存・設定」→「<b>書き出す</b>」→ 準備ができたら「<b>共有する</b>」→「<b>ドライブ</b>」→「保存」。</p>')}
   ${step(2,'PCで取り込む','<p>PCで drive.google.com を開き、<code>toukou-…</code> のファイルをダウンロードします。このアプリの「保存・設定」→「<b>読み込む（合わせる）</b>」で、そのファイルを選びます。</p>')}
@@ -2674,66 +2695,435 @@ function openSyncHelp(){
   <div class="row"><button class="btn wide" id="shClose">閉じる</button></div>`);
   $('#shClose').onclick=closeSheet;
 }
-/* ===== 読み込み =====
+/* 画像などの中身：書き出したファイルでは base64 の文字、自動同期では「取ってくる関数」、Blob のときはそのまま */
+const blobOf=async v=>v==null?null:(v instanceof Blob)?v:(typeof v==='function')?await v():await unb64(v);
+/* 吹き出しのセット（bsets）・3Dの体型（p3dBodies）：一覧ごと、直した日時（bsetsT・p3dBodiesT）の新しい方を残す。
+   日時が同じ（どちらも直していない）ときは、中身が同じものを1つにまとめて合わせる */
+const LIST_KEYS=[['bsets','bsetsT'],['p3dBodies','p3dBodiesT']];
+function listSig(x){const c=Object.assign({},x,{id:0,created:0,updated:0});if(Array.isArray(c.bubbles))c.bubbles=c.bubbles.map(b=>Object.assign({},b,{id:0}));return JSON.stringify(c);}
+function mergeList(dm,key,tkey,replace){
+  const L=dm&&dm[key];if(!Array.isArray(L))return false;
+  if(replace){S.meta[key]=L;S.meta[tkey]=dm[tkey]||0;return true;}
+  const loc=Array.isArray(S.meta[key])?S.meta[key]:null,lt=S.meta[tkey]||0,rt=dm[tkey]||0;
+  if(!loc||rt>lt){S.meta[key]=L;S.meta[tkey]=rt;return true;}
+  if(rt<lt)return false;
+  const ls=new Set(loc.map(listSig)),rs=new Set(L.map(listSig));
+  if(ls.size===rs.size&&[...ls].every(s=>rs.has(s))){if(JSON.stringify(loc)===JSON.stringify(L))return false;S.meta[key]=L;return true;}
+  S.meta[key]=[...loc,...L.filter(x=>!ls.has(listSig(x)))];S.meta[tkey]=Date.now();return true;
+}
+/* ===== 合わせる（読み込みと自動同期で共通） =====
    replace=false（合わせる）：同じ id は updated（直した日時）の新しい方を残す。消した記録（meta.deleted）もお互いに反映する
-   replace=true（置き換え）：今のデータを消してから、ファイルの内容をそのまま入れる */
+   replace=true（置き換え）：今のデータを消してから、ファイルの内容をそのまま入れる
+   中身を取れなかった画像・部品は飛ばす（cnt.miss。自動同期なら次の同期でもう一度取る） */
+async function mergeIn(data,replace){
+  const cnt={add:0,upd:0,keep:0,del:0,img:0,glb:0,etc:0,miss:0};
+  flush();
+  const inDel=(data.meta&&data.meta.deleted)||{};
+  const tomb=replace?Object.assign({},inDel):Object.assign({},S.meta.deleted||{});
+  if(!replace)for(const id in inDel)if(!(tomb[id]>=inDel[id]))tomb[id]=inDel[id];
+  if(replace)for(const st of['parts','scenes','works','images','fonts','stamps'])await tx(st,'readwrite',x=>x.clear());
+  const haveImg=new Set(replace?[]:(await tx('images','readonly',x=>x.getAllKeys())||[]));
+  const haveFont=new Set(replace?[]:(await tx('fonts','readonly',x=>x.getAllKeys())||[]));
+  for(const r of data.images||[]){if(haveImg.has(r.id))continue;
+    try{await dbPut('images',{id:r.id,name:r.name,type:r.type,blob:await blobOf(r.data),thumb:r.thumb?await blobOf(r.thumb):null});cnt.img++;}catch(_){cnt.miss++;}}
+  const haveSt=new Set(replace?[]:(await tx('stamps','readonly',x=>x.getAllKeys())||[]));
+  for(const r of data.stamps||[]){if(haveSt.has(r.id)||(!replace&&tomb[r.id]))continue;
+    try{await dbPut('stamps',{id:r.id,name:r.name,w:r.w,h:r.h,created:r.created,blob:await blobOf(r.data)});cnt.etc++;}catch(_){cnt.miss++;}}
+  /* 3Dの物体（glb）：合わせる → まだない id だけ足す（相手で消したものは足さない・こちらでも消す）。置き換え → ファイルに glb の欄があれば（画像入りの書き出し）、今の glb を消して入れかえる */
+  if(Array.isArray(data.glbs)&&replace)await g3run(['list','data'],'readwrite',(l,d)=>{l.clear();d.clear();});
+  const haveG=new Set(replace?[]:(await g3run(['list'],'readonly',l=>l.getAllKeys()).catch(()=>[])||[]));
+  for(const r of data.glbs||[]){if(!r||!r.id||!r.data||haveG.has(r.id)||(!replace&&tomb[r.id]))continue;
+    try{const buf=await (await blobOf(r.data)).arrayBuffer();
+      await g3run(['list','data'],'readwrite',(l,d)=>{l.put({id:r.id,name:r.name||'物体',size:r.size||buf.byteLength,created:r.created||Date.now()});d.put({id:r.id,buf});});cnt.glb++;}catch(_){cnt.miss++;}}
+  if(!replace)for(const id of haveG)if(inDel[id]){await g3run(['list','data'],'readwrite',(l,d)=>{l.delete(id);d.delete(id);}).catch(()=>{});cnt.del++;}
+  for(const r of data.fonts||[]){if(haveFont.has(r.id)||(!replace&&tomb[r.id]))continue;
+    try{await dbPut('fonts',{id:r.id,name:r.name,file:r.file,size:r.size,created:r.created,blob:await blobOf(r.data)});cnt.etc++;}catch(_){cnt.miss++;}}
+  for(const[key,tkey]of LIST_KEYS)if(mergeList(data.meta,key,tkey,replace))cnt.etc++;
+  if(data.meta){for(const k of['jpFont','expSize','expType','fmt','loraInPrompt'])if(data.meta[k]!==undefined&&(replace||S.meta[k]===undefined))S.meta[k]=data.meta[k];}
+  const freeImgs=[];
+  for(const k of['parts','scenes','works']){
+    const dec=async o=>{if(k==='parts'&&o.img&&!(o.img instanceof Blob))o.img=await blobOf(o.img);};
+    const nm=x=>JSON.stringify(x.img?Object.assign({},x,{img:x.img.size||1}):x);
+    for(const o of data[k]||[]){
+      const ou=o.updated||0;
+      if(replace){try{await dec(o);}catch(_){cnt.miss++;continue;}await dbPut(k,o);cnt.add++;continue;}
+      if(tomb[o.id]&&tomb[o.id]>=ou)continue;
+      const cur=byId(k,o.id),cu=cur?(cur.updated||0):-1;
+      if(cur&&cu>ou){cnt.keep++;continue;}
+      if(cur&&cu===ou&&cu>0)continue;
+      try{await dec(o);}catch(_){cnt.miss++;continue;}
+      if(cur&&cu===ou&&nm(cur)===nm(o))continue;
+      await dbPut(k,o);cur?cnt.upd++:cnt.add++;
+    }
+    if(!replace)for(const cur of S[k]){const t=inDel[cur.id];if(t&&t>=(cur.updated||0)){await dbDel(k,cur.id);cnt.del++;if(k==='scenes')freeImgs.push(...(cur.images||[]));}}
+  }
+  if(!replace)for(const id of haveFont)if(inDel[id]){await dbDel('fonts',id);cnt.del++;if(S.meta.jpFont===id)S.meta.jpFont='';}
+  if(!replace)for(const id of haveSt)if(inDel[id]){await dbDel('stamps',id);cnt.del++;}
+  const old=Date.now()-180*864e5;for(const id in tomb)if(tomb[id]<old)delete tomb[id];
+  S.meta.deleted=tomb;await dbPut('meta',S.meta);
+  cnt.changed=!!(replace||cnt.add||cnt.upd||cnt.del||cnt.img||cnt.glb||cnt.etc);
+  if(cnt.changed){
+    for(const k in urlCache){URL.revokeObjectURL(urlCache[k]);delete urlCache[k];}
+    await loadAll();for(const id of freeImgs)await deleteImageIfUnused(id);
+    for(const k in imgCache)delete imgCache[k];for(const k in stampImg)delete stampImg[k];for(const k in stampCv)delete stampCv[k];await loadStamps().catch(()=>{});await loadFonts().catch(()=>{});
+  }
+  return cnt;
+}
+/* ===== 読み込み（書き出したファイルから） ===== */
 async function importAll(file,replace){
   let data;try{data=JSON.parse(await file.text());}catch(e){return toast('読み込めないファイルです');}
   if(!data||data.app!=='4koma-kobo')return toast('このアプリのバックアップではありません');
   if(replace&&!confirm('今のデータをすべて消して、ファイルの内容に置き換えます。よろしいですか？'))return;
   toast('読み込んでいます…');
-  const cnt={add:0,upd:0,keep:0,del:0,img:0,glb:0};
   try{
-    flush();
-    const inDel=(data.meta&&data.meta.deleted)||{};
-    const tomb=replace?Object.assign({},inDel):Object.assign({},S.meta.deleted||{});
-    if(!replace)for(const id in inDel)if(!(tomb[id]>=inDel[id]))tomb[id]=inDel[id];
-    if(replace)for(const st of['parts','scenes','works','images','fonts','stamps'])await tx(st,'readwrite',x=>x.clear());
-    const haveImg=new Set(replace?[]:(await tx('images','readonly',x=>x.getAllKeys())||[]));
-    const haveFont=new Set(replace?[]:(await tx('fonts','readonly',x=>x.getAllKeys())||[]));
-    for(const r of data.images||[]){if(haveImg.has(r.id))continue;await dbPut('images',{id:r.id,name:r.name,type:r.type,blob:await unb64(r.data),thumb:r.thumb?await unb64(r.thumb):null});cnt.img++;}
-    const haveSt=new Set(replace?[]:(await tx('stamps','readonly',x=>x.getAllKeys())||[]));
-    for(const r of data.stamps||[]){if(haveSt.has(r.id)||(!replace&&tomb[r.id]))continue;await dbPut('stamps',{id:r.id,name:r.name,w:r.w,h:r.h,created:r.created,blob:await unb64(r.data)});}
-    /* 3Dの物体（glb）：合わせる → まだない id だけ足す。置き換え → ファイルに glb の欄があれば（画像入りの書き出し）、今の glb を消して入れかえる */
-    if(Array.isArray(data.glbs)){
-      if(replace)await g3run(['list','data'],'readwrite',(l,d)=>{l.clear();d.clear();});
-      const haveG=new Set(replace?[]:(await g3run(['list'],'readonly',l=>l.getAllKeys())||[]));
-      for(const r of data.glbs){if(!r||!r.id||!r.data||haveG.has(r.id))continue;const buf=await (await unb64(r.data)).arrayBuffer();
-        await g3run(['list','data'],'readwrite',(l,d)=>{l.put({id:r.id,name:r.name||'物体',size:r.size||buf.byteLength,created:r.created||Date.now()});d.put({id:r.id,buf});});cnt.glb++;}}
-    for(const r of data.fonts||[]){if(haveFont.has(r.id)||(!replace&&tomb[r.id]))continue;await dbPut('fonts',{id:r.id,name:r.name,file:r.file,size:r.size,created:r.created,blob:await unb64(r.data)});}
-    if(data.meta&&Array.isArray(data.meta.bsets)){const have=new Set((S.meta.bsets||[]).map(s=>s.id));S.meta.bsets=replace?data.meta.bsets:[...(S.meta.bsets||[]),...data.meta.bsets.filter(s=>!have.has(s.id))];}
-    if(data.meta){for(const k of['jpFont','expSize','expType','fmt','loraInPrompt'])if(data.meta[k]!==undefined&&(replace||S.meta[k]===undefined))S.meta[k]=data.meta[k];}
-    const freeImgs=[];
-    for(const k of['parts','scenes','works']){
-      for(const o of data[k]||[]){
-        if(k==='parts'&&typeof o.img==='string')o.img=await unb64(o.img);
-        const ou=o.updated||0;
-        if(replace){await dbPut(k,o);cnt.add++;continue;}
-        if(tomb[o.id]&&tomb[o.id]>=ou)continue;
-        const cur=byId(k,o.id),cu=cur?(cur.updated||0):-1;
-        if(cur&&cu>ou){cnt.keep++;continue;}
-        const nm=x=>JSON.stringify(x.img?Object.assign({},x,{img:x.img.size||1}):x);
-        if(cur&&cu===ou&&(cu>0||nm(cur)===nm(o)))continue;
-        await dbPut(k,o);cur?cnt.upd++:cnt.add++;
-      }
-      if(!replace)for(const cur of S[k]){const t=inDel[cur.id];if(t&&t>=(cur.updated||0)){await dbDel(k,cur.id);cnt.del++;if(k==='scenes')freeImgs.push(...(cur.images||[]));}}
-    }
-    if(!replace)for(const id of haveFont)if(inDel[id]){await dbDel('fonts',id);if(S.meta.jpFont===id)S.meta.jpFont='';}
-    if(!replace)for(const id of haveSt)if(inDel[id])await dbDel('stamps',id);
-    const old=Date.now()-180*864e5;for(const id in tomb)if(tomb[id]<old)delete tomb[id];
-    S.meta.deleted=tomb;await dbPut('meta',S.meta);
-    for(const k in urlCache){URL.revokeObjectURL(urlCache[k]);delete urlCache[k];}
-    await loadAll();for(const id of freeImgs)await deleteImageIfUnused(id);
-    for(const k in imgCache)delete imgCache[k];for(const k in stampImg)delete stampImg[k];for(const k in stampCv)delete stampCv[k];await loadStamps().catch(()=>{});await loadFonts().catch(()=>{});
+    SY.applying=true;let cnt;try{cnt=await mergeIn(data,replace);}finally{SY.applying=false;}
+    syncSoon(1500);
     if(replace){toast('読み込みました');render();return;}
     render();
     openSheet(`<h2>読み込みました</h2>
     <p class="hint" style="margin:-6px 0 12px">ファイル：${esc(file.name)}${data.exported?`（${fmtDate(Date.parse(data.exported))} に書き出したもの${data.textOnly?'・文字だけ':''}）`:''}</p>
     <div class="stat"><div><b>${cnt.add}</b><small>新しく足した</small></div><div><b>${cnt.upd}</b><small>新しい方に更新</small></div><div><b>${cnt.keep}</b><small>こちらが新しいので残した</small></div><div><b>${cnt.del}</b><small>相手で消したので消した</small></div></div>
-    <p class="hint">画像：${cnt.img} 枚を足しました。${cnt.glb?`3Dの物体（glb）：${cnt.glb} 個を足しました。`:''}数はシーン・作品・部品を合わせたものです。</p>
+    <p class="hint">画像：${cnt.img} 枚を足しました。${cnt.glb?`3Dの物体（glb）：${cnt.glb} 個を足しました。`:''}数はシーン・作品・部品を合わせたものです。${cnt.miss?`読み込めなかったものが ${cnt.miss} 個ありました。`:''}</p>
     <div class="row"><button class="btn wide" id="imClose">閉じる</button></div>`);
     $('#imClose').onclick=closeSheet;
   }catch(e){toast('読み込みの途中で失敗しました');}
+}
+
+/* ========== 自動同期（Googleドライブ・Apps Script） ==========
+   ・Googleドライブの「toukou-sync」フォルダに、ユーザーの Apps Script（下の SY_GAS）を通して保存する。
+     data.json：部品・シーン・作品・消した記録・吹き出しのセット・体型と、画像などのファイルの一覧（files）
+     i-<id>：画像　f-<id>：字体　s-<id>：セリフ画像　g-<id>：3Dの物体（glb）　p-<部品のid>-<直した日時>：部品の見本画像
+   ・同期のしかた：data.json を取る → 「合わせる」と同じ決まりでこの端末に入れる → この端末にしかない画像などを送る → data.json を送る。
+     ほかの端末が先に data.json を書いていたら（ver が違う）、もう一度やり直す。
+   ・いつ同期するか：開いたとき・編集して4秒たったとき・アプリに戻ったとき・ネットがつながったとき・開いている間は90秒ごと。
+     入力中や、下から出る画面・3Dの画面を開いているときは、ほかの端末の変更を入れるのを待つ（画面が書きかわらないように）。
+   ・URL と合言葉は、この端末の IndexedDB（meta の id:'sync'）にしまう。書き出すファイルには入らない。 */
+var SY={on:false,url:'',key:'',state:'off',msg:'',last:0,ver:'',remote:null,rcanon:null,canon:null,cleanAt:0,running:false,again:false,applying:false,t:null,fail:0};
+const SY_PREFIX='toukou-sync:';
+const SY_GAS=`/* 投稿アプリの自動同期（Googleドライブ）
+   このコードは「投稿」アプリの「保存・設定」→「自動同期」で作ったものです。
+   KEY（合言葉）を知っている人だけが読み書きできます。KEY は人に見せないでください。
+   データはマイドライブの「toukou-sync」フォルダに入ります。 */
+var KEY = '__KEY__';
+var FOLDER = 'toukou-sync';
+var DATA = 'data.json';
+
+function doGet() { return out_({ ok: true, app: 'toukou-sync' }); }
+
+function doPost(e) {
+  var q;
+  try { q = JSON.parse(e.postData.contents); } catch (err) { return out_({ error: 'bad' }); }
+  if (!q || q.key !== KEY) return out_({ error: 'key' });
+  try {
+    var f = folder_(), P = PropertiesService.getScriptProperties();
+    if (q.op === 'ping') return out_({ ok: true });
+    if (q.op === 'getData') {
+      var ver = P.getProperty('ver') || '';
+      if (q.since && q.since === ver) return out_({ same: true, ver: ver });
+      var x = one_(f, DATA);
+      return out_({ text: x ? x.getBlob().getDataAsString('UTF-8') : null, ver: x ? ver : '' });
+    }
+    if (q.op === 'putData') {
+      var lock = LockService.getScriptLock(); lock.waitLock(30000);
+      try {
+        var x2 = one_(f, DATA), cur = x2 ? (P.getProperty('ver') || '') : '';
+        if ((q.base || '') !== cur) return out_({ conflict: true, ver: cur });
+        if (x2 && q.text.length < 9000000) x2.setContent(q.text);
+        else { if (x2) x2.setTrashed(true); f.createFile(Utilities.newBlob(q.text, 'application/json', DATA)); }
+        var nv = String(Date.now()) + Math.random().toString(36).slice(2, 6);
+        P.setProperty('ver', nv);
+        return out_({ ok: true, ver: nv });
+      } finally { lock.releaseLock(); }
+    }
+    if (q.op === 'has') {
+      var have = [];
+      (q.names || []).forEach(function (n) { if (one_(f, n)) have.push(n); });
+      return out_({ have: have });
+    }
+    if (q.op === 'get') {
+      var files = {};
+      (q.names || []).forEach(function (n) { var y = one_(f, n); if (y) files[n] = Utilities.base64Encode(y.getBlob().getBytes()); });
+      return out_({ files: files });
+    }
+    if (q.op === 'put') {
+      (q.files || []).forEach(function (it) {
+        var old = one_(f, it.name); if (old) old.setTrashed(true);
+        f.createFile(Utilities.newBlob(Utilities.base64Decode(it.b64), it.type || 'application/octet-stream', it.name));
+      });
+      return out_({ ok: true });
+    }
+    if (q.op === 'clean') {
+      var keep = {}; (q.keep || []).forEach(function (n) { keep[n] = 1; }); keep[DATA] = 1;
+      var it2 = f.getFiles(), n = 0, limit = Date.now() - 3600000;
+      while (it2.hasNext()) { var z = it2.next(); if (!keep[z.getName()] && z.getLastUpdated().getTime() < limit) { z.setTrashed(true); n++; } }
+      return out_({ ok: true, trashed: n });
+    }
+    return out_({ error: 'op' });
+  } catch (err) { return out_({ error: 'server', msg: String(err) }); }
+}
+
+function folder_() {
+  var P = PropertiesService.getScriptProperties(), id = P.getProperty('folder');
+  if (id) { try { var d = DriveApp.getFolderById(id); if (!d.isTrashed()) return d; } catch (err) {} }
+  var it = DriveApp.getRootFolder().getFoldersByName(FOLDER), f = null;
+  while (it.hasNext()) { var c = it.next(); if (!c.isTrashed()) { f = c; break; } }
+  if (!f) f = DriveApp.getRootFolder().createFolder(FOLDER);
+  P.setProperty('folder', f.getId());
+  return f;
+}
+function one_(f, name) { var it = f.getFilesByName(name); while (it.hasNext()) { var x = it.next(); if (!x.isTrashed()) return x; } return null; }
+function out_(o) { return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON); }
+`;
+async function syLoadCfg(){const c=await dbGet('meta','sync').catch(()=>null)||{};Object.assign(SY,{on:!!c.on,url:c.url||'',key:c.key||'',last:c.last||0,cleanAt:c.cleanAt||0,newKey:c.newKey||''});SY.state=SY.on?'wait':'off';syShow();}
+function sySaveCfg(){return tx('meta','readwrite',st=>st.put({id:'sync',on:SY.on,url:SY.url,key:SY.key,last:SY.last,cleanAt:SY.cleanAt,newKey:SY.newKey||''}));}
+/* データが変わったら少しあとで同期する（dbPut・dbDel から呼ばれる） */
+function syTouch(s,v){if(typeof SY==='undefined'||!SY.on||SY.applying)return;if(s==='meta'&&v&&v.id==='sync')return;syncSoon(4000);}
+function syncSoon(ms){if(!SY.on)return;clearTimeout(SY.t);SY.t=setTimeout(syncNow,ms==null?300:ms);}
+/* 入力中や、画面の上に別の画面を開いているとき（ほかの端末の変更を入れると、画面が書きかわってしまう） */
+function syUiBusy(){
+  if(pending.size)return true;
+  if($('#sheet').classList.contains('open')||document.getElementById('opt')||document.getElementById('p3d'))return true;
+  const a=document.activeElement;return !!(a&&a!==document.body&&(a.isContentEditable||/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)));
+}
+async function syApi(op,body){
+  const r=await fetch(SY.url,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify(Object.assign({key:SY.key,op},body||{})),redirect:'follow',cache:'no-store'});
+  if(!r.ok)throw Object.assign(new Error('http'),{code:'http',status:r.status});
+  let j;try{j=await r.json();}catch(_){throw Object.assign(new Error('notjson'),{code:'notjson'});}
+  if(j.error)throw Object.assign(new Error(j.error),{code:j.error,detail:j.msg||''});
+  return j;
+}
+const syB64=async b=>{const d=await b64(b);return d.slice(d.indexOf(',')+1);};
+const syUnB64=(s,type)=>unb64(`data:${type||'application/octet-stream'};base64,${s}`);
+const syBytes=n=>n<1048576?Math.max(1,Math.round(n/1024))+' KB':(n/1048576).toFixed(1)+' MB';
+/* 比べるための形（画像などは名前だけ） */
+function syCanon(o){if(!o)return'';const f=o.files||{};return JSON.stringify([o.meta,o.parts,o.scenes,o.works,['images','fonts','stamps','glbs'].map(k=>(f[k]||[]).map(x=>x.id).sort())]);}
+const syPartName=p=>`p-${p.id}-${p.updated||0}`;
+/* この端末のデータから data.json を作る。ドライブの方が新しいもの（取れなかったものなど）は、ドライブの方を残す */
+async function syBuild(remote){
+  flush();
+  const R=remote||{},rf=R.files||{},tomb=S.meta.deleted||{};
+  const recs={};
+  for(const k of['parts','scenes','works']){
+    const loc=new Map(S[k].map(o=>[o.id,o]));
+    const out=S[k].map(o=>k==='parts'&&o.img?Object.assign({},o,{img:{sync:syPartName(o),size:o.img.size||0}}):o);
+    for(const o of R[k]||[]){const l=loc.get(o.id);if(tomb[o.id]&&tomb[o.id]>=(o.updated||0))continue;
+      if(!l){out.push(o);continue;}
+      if((o.updated||0)>(l.updated||0))out[out.findIndex(x=>x.id===o.id)]=o;}
+    recs[k]=out;
+  }
+  const used=new Set();for(const s of recs.scenes)for(const id of s.images||[])used.add(id);
+  const ups=[];
+  const files={};
+  const pick=(k,pre,locs,meta,keep)=>{const m=new Map();
+    for(const r of rf[k]||[])if(keep(r.id))m.set(r.id,r);
+    for(const r of locs)if(keep(r.id)){m.set(r.id,meta(r));if(!(rf[k]||[]).some(x=>x.id===r.id))ups.push({name:pre+r.id,k,id:r.id,size:meta(r).size||0});}
+    files[k]=[...m.values()].sort((a,b)=>a.id<b.id?-1:a.id>b.id?1:0);};
+  pick('images','i-',await dbAll('images'),r=>({id:r.id,name:r.name,type:r.type,size:(r.blob&&r.blob.size)||r.size||0}),id=>used.has(id));
+  pick('fonts','f-',await dbAll('fonts'),r=>({id:r.id,name:r.name,file:r.file,size:(r.blob&&r.blob.size)||r.size||0,created:r.created}),id=>!tomb[id]);
+  pick('stamps','s-',await dbAll('stamps'),r=>({id:r.id,name:r.name,w:r.w,h:r.h,created:r.created,size:(r.blob&&r.blob.size)||r.size||0}),id=>!tomb[id]);
+  pick('glbs','g-',await g3run(['list'],'readonly',l=>l.getAll()).catch(()=>[])||[],r=>({id:r.id,name:r.name,size:r.size||0,created:r.created}),id=>!tomb[id]);
+  /* 部品の見本画像：ドライブの data.json にない名前なら送る */
+  const rNames=new Set((R.parts||[]).filter(p=>p.img&&p.img.sync).map(p=>p.img.sync));
+  for(const p of S.parts)if(p.img&&!rNames.has(syPartName(p))&&recs.parts.some(x=>x.id===p.id&&x.updated===p.updated))ups.push({name:syPartName(p),k:'part',id:p.id,size:p.img.size||0});
+  const meta={deleted:Object.assign({},tomb)};for(const[a,b]of LIST_KEYS){if(S.meta[a]!==undefined)meta[a]=S.meta[a];if(S.meta[b]!==undefined)meta[b]=S.meta[b];}
+  return{obj:{app:'toukou-sync',v:1,meta,parts:recs.parts,scenes:recs.scenes,works:recs.works,files},ups};
+}
+/* 送る：まだドライブにないものだけ。1回に約4MBまで */
+async function syUpload(ups){
+  if(!ups.length)return;
+  const have=new Set();
+  for(let i=0;i<ups.length;i+=200)(await syApi('has',{names:ups.slice(i,i+200).map(u=>u.name)})).have.forEach(n=>have.add(n));
+  const todo=ups.filter(u=>!have.has(u.name));if(!todo.length)return;
+  const total=todo.reduce((a,u)=>a+u.size,0);let done=0,batch=[],bsz=0;
+  const get=async u=>{
+    if(u.k==='images'){const r=await dbGet('images',u.id);return r&&{b:r.blob,type:r.type||(r.blob&&r.blob.type)};}
+    if(u.k==='fonts'){const r=await dbGet('fonts',u.id);return r&&{b:r.blob,type:'application/octet-stream'};}
+    if(u.k==='stamps'){const r=await dbGet('stamps',u.id);return r&&{b:r.blob,type:(r.blob&&r.blob.type)||'image/png'};}
+    if(u.k==='glbs'){const r=await g3run(['data'],'readonly',d=>d.get(u.id)).catch(()=>null);return r&&r.buf&&{b:new Blob([r.buf]),type:'model/gltf-binary'};}
+    if(u.k==='part'){const p=S.parts.find(x=>x.id===u.id);return p&&p.img&&{b:p.img,type:p.img.type||'image/png'};}
+  };
+  const send=async()=>{if(!batch.length)return;await syApi('put',{files:batch});batch=[];bsz=0;syShow('run',`送っています ${Math.min(99,Math.round(done/Math.max(1,total)*100))}%（${syBytes(total)}）`);};
+  syShow('run',`送っています 0%（${syBytes(total)}）`);
+  for(const u of todo){const x=await get(u);if(!x||!x.b)continue;
+    if(bsz&&bsz+x.b.size>4e6)await send();
+    batch.push({name:u.name,type:x.type,b64:await syB64(x.b)});bsz+=x.b.size;done+=x.b.size;}
+  await send();
+}
+/* 取る：ドライブの data.json を、この端末に合わせる */
+async function syPull(remote){
+  const rf=remote.files||{},tomb=Object.assign({},S.meta.deleted||{},(remote.meta&&remote.meta.deleted)||{});
+  /* はじめてつないだ端末：最初から入っている部品（カメラ位置など）と同じものがドライブにあれば、この端末の方を消して二重にしない
+     （まだドライブにない・作ってから直していない・どのシーンでも使っていない部品だけ） */
+  if(SY.first){const rIds=new Set((remote.parts||[]).map(p=>p.id)),sig=p=>[p.type,p.name,p.tags,p.memo||''].join('');
+    const rSig=new Set((remote.parts||[]).filter(p=>!(tomb[p.id]>=(p.updated||0))).map(sig)),usedTxt=JSON.stringify(S.scenes)+JSON.stringify(S.works);
+    for(const p of[...S.parts])if(!rIds.has(p.id)&&Math.abs((p.updated||0)-(p.created||0))<2000&&rSig.has(sig(p))&&!usedTxt.includes(p.id)){await dbDel('parts',p.id);S.parts=S.parts.filter(x=>x!==p);}}
+  const haveImg=new Set(await tx('images','readonly',x=>x.getAllKeys())||[]);
+  const haveFont=new Set(await tx('fonts','readonly',x=>x.getAllKeys())||[]);
+  const haveSt=new Set(await tx('stamps','readonly',x=>x.getAllKeys())||[]);
+  const haveG=new Set(await g3run(['list'],'readonly',l=>l.getAllKeys()).catch(()=>[])||[]);
+  const used=new Set();for(const s of[...S.scenes,...(remote.scenes||[])])if(!(tomb[s.id]>=(s.updated||0)))for(const id of s.images||[])used.add(id);
+  const need=[];/* {name,size,type} */
+  const images=(rf.images||[]).filter(r=>!haveImg.has(r.id)&&used.has(r.id));
+  const fonts=(rf.fonts||[]).filter(r=>!haveFont.has(r.id)&&!tomb[r.id]);
+  const stamps=(rf.stamps||[]).filter(r=>!haveSt.has(r.id)&&!tomb[r.id]);
+  const glbs=(rf.glbs||[]).filter(r=>!haveG.has(r.id)&&!tomb[r.id]);
+  images.forEach(r=>need.push({name:'i-'+r.id,size:r.size||0}));fonts.forEach(r=>need.push({name:'f-'+r.id,size:r.size||0}));
+  stamps.forEach(r=>need.push({name:'s-'+r.id,size:r.size||0}));glbs.forEach(r=>need.push({name:'g-'+r.id,size:r.size||0}));
+  const parts=(remote.parts||[]).map(p=>Object.assign({},p));
+  for(const p of parts){if(!p.img||!p.img.sync)continue;const l=S.parts.find(x=>x.id===p.id);
+    if(!(tomb[p.id]>=(p.updated||0))&&(!l||(l.updated||0)<(p.updated||0)))need.push({name:p.img.sync,size:p.img.size||0});}
+  /* まとめて取る（1回に約4MBまで） */
+  const got=new Map(),total=need.reduce((a,n)=>a+n.size,0);let done=0;
+  if(need.length)syShow('run',`受け取っています 0%（${syBytes(total)}）`);
+  for(let i=0;i<need.length;){const names=[];let sz=0;
+    while(i<need.length&&(!names.length||sz+need[i].size<=4e6)){names.push(need[i].name);sz+=need[i].size;i++;}
+    try{const r=await syApi('get',{names});for(const n in r.files)got.set(n,r.files[n]);}catch(e){if(e.code==='key')throw e;}
+    done+=sz;syShow('run',`受け取っています ${Math.min(99,Math.round(done/Math.max(1,total)*100))}%（${syBytes(total)}）`);}
+  const from=(name,type)=>async()=>{const s=got.get(name);if(s==null)throw new Error('miss');return syUnB64(s,type);};
+  const data={app:'4koma-kobo',meta:remote.meta||{},parts,scenes:remote.scenes||[],works:remote.works||[],
+    images:images.map(r=>{const f=from('i-'+r.id,r.type);let mem=null;const full=()=>mem||(mem=f());return{id:r.id,name:r.name,type:r.type,data:full,thumb:async()=>makeThumb(await full(),480)};}),
+    fonts:fonts.map(r=>({id:r.id,name:r.name,file:r.file,size:r.size,created:r.created,data:from('f-'+r.id)})),
+    stamps:stamps.map(r=>({id:r.id,name:r.name,w:r.w,h:r.h,created:r.created,data:from('s-'+r.id,'image/png')})),
+    glbs:glbs.map(r=>({id:r.id,name:r.name,size:r.size,created:r.created,data:from('g-'+r.id,'model/gltf-binary')}))};
+  for(const p of parts)if(p.img&&p.img.sync)p.img=from(p.img.sync,'image/png');
+  SY.applying=true;let cnt;try{cnt=await mergeIn(data,false);}finally{SY.applying=false;}
+  return cnt;
+}
+async function syncNow(){
+  clearTimeout(SY.t);
+  if(!SY.on||!db)return;
+  if(SY.running){SY.again=true;return;}
+  if(!navigator.onLine){syShow('offline');return;}
+  SY.running=true;let changed=false,deferred=false,missed=false;
+  try{
+    for(let t=0;t<4;t++){
+      const r=await syApi('getData',SY.canon!=null&&SY.remote?{since:SY.ver}:{});
+      if(!r.same){
+        const remote=r.text?JSON.parse(r.text):null;
+        if(remote&&remote.app!=='toukou-sync')throw Object.assign(new Error('format'),{code:'format'});
+        if(remote&&syCanon(remote)!==SY.canon){
+          if(syUiBusy()){deferred=true;break;}/* 入力中などは、ほかの端末の変更をあとで入れる */
+          syShow('run');
+          const cnt=await syPull(remote);if(cnt.changed)changed=true;
+          if(cnt.miss)missed=true;
+        }
+        SY.remote=remote;SY.rcanon=syCanon(remote);
+      }
+      SY.ver=r.ver||'';
+      const{obj,ups}=await syBuild(SY.remote);
+      const canon=syCanon(obj);
+      if(canon===SY.rcanon){SY.canon=canon;break;}
+      syShow('run');
+      await syUpload(ups);
+      const w=await syApi('putData',{text:JSON.stringify(obj),base:SY.ver});
+      if(w.conflict){SY.canon=null;SY.remote=null;continue;}/* ほかの端末が先に書いた → やり直す */
+      SY.ver=w.ver;SY.remote=obj;SY.rcanon=canon;SY.canon=canon;break;
+    }
+    if(missed)SY.canon=null;/* 取れなかったものは、次の同期でもう一度取る */
+    if(deferred){syShow('wait');syncSoon(5000);}
+    else{
+      SY.last=Date.now();SY.fail=0;SY.first=false;
+      if(Date.now()-SY.cleanAt>864e5&&SY.remote){/* 1日に1回、使わなくなったファイルをドライブのごみ箱へ */
+        const f=SY.remote.files||{},keep=[];
+        for(const[k,p]of[['images','i-'],['fonts','f-'],['stamps','s-'],['glbs','g-']])for(const x of f[k]||[])keep.push(p+x.id);
+        for(const p of SY.remote.parts||[])if(p.img&&p.img.sync)keep.push(p.img.sync);
+        await syApi('clean',{keep}).then(()=>{SY.cleanAt=Date.now();}).catch(()=>{});
+      }
+      await sySaveCfg();syShow('ok');
+    }
+  }catch(e){
+    SY.fail++;
+    const m={key:'合言葉が違います。つなぐコードを入れ直してください',notjson:'Apps Script の URL か「アクセスできるユーザー」の設定が違います',http:'Apps Script につながりませんでした',format:'ドライブのデータの形が違います',server:'Apps Script でエラーが出ました'}[e.code]||(navigator.onLine?'つながりませんでした':'');
+    if(!navigator.onLine)syShow('offline');else syShow('err',m+(e.detail?`（${e.detail}）`:''));
+    if(e.code!=='key'&&e.code!=='notjson')syncSoon(Math.min(300000,15000*SY.fail));
+  }finally{
+    SY.running=false;
+    if(changed){if(!syUiBusy())render(true);toast('ほかの端末の変更を入れました');}
+    if(SY.again){SY.again=false;syncSoon(500);}
+  }
+}
+/* 同期のようす：ヘッダーの雲のボタンと、保存・設定の欄 */
+function syShow(state,msg){
+  if(state){SY.state=state;SY.msg=msg||'';}
+  const b=$('#syncBtn');if(b){b.hidden=!SY.on;b.dataset.st=SY.state;b.title=syText();}
+  const t=$('#syStat');if(t)t.innerHTML=syText(true);
+}
+function syText(long){
+  const d=new Date(SY.last),z=n=>String(n).padStart(2,'0'),last=SY.last?`（前回：${d.getMonth()+1}/${d.getDate()} ${d.getHours()}:${z(d.getMinutes())}）`:'';
+  switch(SY.state){
+    case 'ok':return '同期しました'+last;
+    case 'run':return SY.msg||'同期しています…';
+    case 'wait':return '同期を待っています'+(long?'（入力が終わると同期します）':'');
+    case 'offline':return 'オフラインです。つながったら同期します'+(long?last:'');
+    case 'err':return '同期できませんでした：'+esc(SY.msg||'')+(long?last:'');
+    default:return '自動同期はオフです';
+  }
+}
+setInterval(()=>{if(SY.on&&!document.hidden)syncSoon(0);},90000);
+document.addEventListener('visibilitychange',()=>{if(!SY.on)return;if(document.hidden){if(pending.size){flush();syncSoon(0);}}else syncSoon(300);});
+addEventListener('online',()=>syncSoon(300));
+addEventListener('offline',()=>{if(SY.on)syShow('offline');});
+/* つなぐコード：Apps Script の URL と合言葉を1つの文字にしたもの（ほかの端末に渡す） */
+const syCode=()=>SY_PREFIX+btoa(JSON.stringify({u:SY.url,k:SY.key}));
+function syParse(s){s=String(s||'').trim();const i=s.indexOf(SY_PREFIX);if(i<0)return null;try{const o=JSON.parse(atob(s.slice(i+SY_PREFIX.length).replace(/[^A-Za-z0-9+/=]/g,'')));return o&&o.u&&o.k?{url:o.u,key:o.k}:null;}catch(_){return null;}}
+function syNewKey(){const a=new Uint8Array(24);crypto.getRandomValues(a);return btoa(String.fromCharCode(...a)).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');}
+async function syConnect(url,key){
+  url=String(url||'').trim();
+  if(!/^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec/.test(url)&&!/^http:\/\/(localhost|127\.0\.0\.1):\d+\/exec$/.test(url))/* localhost は試験用 */{toast('Apps Script のウェブアプリの URL（https://script.google.com/macros/s/…/exec）を入れてください');return false;}
+  const keep={url:SY.url,key:SY.key};SY.url=url;SY.key=key;
+  try{await syApi('ping');}catch(e){SY.url=keep.url;SY.key=keep.key;
+    toast(e.code==='key'?'合言葉が違います':e.code==='notjson'?'つながりましたが、設定が違います。「アクセスできるユーザー」を「全員」にしてください':'つながりませんでした。URL を確かめてください');return false;}
+  SY.on=true;SY.first=true;SY.canon=null;SY.remote=null;SY.ver='';SY.newKey='';await sySaveCfg();syShow('run','はじめての同期をしています…');syncSoon(0);return true;
+}
+async function syOff(){if(!confirm('自動同期をやめますか？\n（この端末とドライブのデータは、どちらも消えません）'))return;SY.on=false;SY.url='';SY.key='';SY.canon=null;SY.remote=null;clearTimeout(SY.t);await sySaveCfg();syShow('off');render(true);}
+const syCopy=async(t,ok)=>{try{await navigator.clipboard.writeText(t);toast(ok||'コピーしました');}catch(_){toast('コピーできませんでした。長押しで選んでコピーしてください');}};
+/* 設定のしかた（1台目：Apps Script を作る／2台目から：つなぐコードを入れる） */
+function openSyncSetup(){
+  const step=(n,t,body)=>`<div class="hstep"><div class="hnum">${n}</div><div class="hbody"><b>${t}</b>${body}</div></div>`;
+  openSheet(`<h2>自動同期の設定</h2>
+  <p class="hint" style="margin:-6px 0 14px">Googleドライブを使って、スマホとPCのデータを自動で合わせます。<b>1台目（PCがおすすめ）で準備</b>をして、<b>ほかの端末には「つなぐコード」</b>を入れます。</p>
+  <div class="hsec"><h3>2台目から（もう準備が済んでいるとき）</h3>
+  <p class="hint">1台目の「保存・設定」→「ほかの端末をつなぐ」で出る「つなぐコード」を貼り付けます。</p>
+  <div class="f"><textarea id="syCodeIn" rows="3" placeholder="toukou-sync:…"></textarea></div>
+  <div class="row"><button class="btn" id="syCodeGo">つなぐ</button></div></div>
+  <div class="hsec"><h3>1台目の準備（はじめて使うとき・約5分）</h3>
+  ${step(1,'コードをコピーする','<p>下のボタンで、Apps Script に貼るコードをコピーします（合言葉が入っています。人に見せないでください）。</p><div class="row"><button class="btn" id="syGasCopy">コードをコピー</button></div><details><summary class="hint">コードを見る</summary><textarea id="syGas" rows="6" readonly style="font:11px/1.4 monospace;width:100%"></textarea></details>')}
+  ${step(2,'Apps Script に貼る','<p><a href="https://script.google.com/home/projects/create" target="_blank" rel="noopener">script.google.com</a> を開き（新しいプロジェクトが開きます）、最初からある文字を全部消して、コピーしたコードを貼ります。左上の名前を「投稿の同期」などにして、💾（保存）を押します。</p>')}
+  ${step(3,'ウェブアプリとして公開する','<p>右上の「<b>デプロイ</b>」→「<b>新しいデプロイ</b>」→ 歯車 →「<b>ウェブアプリ</b>」。<br>「次のユーザーとして実行」は「<b>自分</b>」、「アクセスできるユーザー」は「<b>全員</b>」にして「デプロイ」。</p>')}
+  ${step(4,'許可する','<p>「アクセスを承認」→ 自分のアカウント →「このアプリは Google で確認されていません」と出たら「<b>詳細</b>」→「<b>（安全ではないページ）に移動</b>」→「<b>許可</b>」。自分で作ったものなので大丈夫です。</p>')}
+  ${step(5,'URL を入れる','<p>出てきた「<b>ウェブアプリ</b>」の URL（https://script.google.com/macros/s/…/exec）をコピーして、ここに貼ります。</p><div class="f"><input id="syUrl" placeholder="https://script.google.com/macros/s/…/exec" autocomplete="off"></div><div class="row"><button class="btn" id="syUrlGo">つなぐ</button></div>')}
+  </div>
+  <div class="hsec"><h3>知っておくこと</h3><dl class="hfaq">
+    <dt>データの置き場所</dt><dd>自分の Googleドライブの「toukou-sync」フォルダです。中のファイルは直さないでください。ドライブの容量を使います。</dd>
+    <dt>合言葉</dt><dd>つなぐコードと Apps Script のコードには合言葉が入っています。知っている人はデータを読み書きできるので、人に渡さないでください。</dd>
+    <dt>両方で同じものを直したとき</dt><dd>直した日時の新しい方が残ります（今までの「読み込む（合わせる）」と同じです）。</dd>
+  </dl></div>
+  <div class="row"><button class="btn ghost wide" id="sySetClose">閉じる</button></div>`);
+  if(!SY.newKey){SY.newKey=syNewKey();sySaveCfg();}
+  const code=SY_GAS.replace('__KEY__',SY.newKey);$('#syGas').value=code;
+  $('#syGasCopy').onclick=()=>syCopy(code,'コードをコピーしました。Apps Script に貼ってください');
+  $('#syUrlGo').onclick=async()=>{if(await syConnect($('#syUrl').value,SY.newKey)){closeSheet();render(true);toast('つなぎました。同期を始めます');}};
+  $('#syCodeGo').onclick=async()=>{const c=syParse($('#syCodeIn').value);if(!c)return toast('つなぐコードが読めません。「toukou-sync:」から全部貼ってください');if(await syConnect(c.url,c.key)){closeSheet();render(true);toast('つなぎました。同期を始めます');}};
+  $('#sySetClose').onclick=closeSheet;
+}
+/* ほかの端末をつなぐ：つなぐコードを出す */
+function openSyncShare(){
+  const code=syCode(),link=location.origin+location.pathname+'#'+encodeURIComponent(code);
+  openSheet(`<h2>ほかの端末をつなぐ</h2>
+  <p class="hint" style="margin:-6px 0 12px">下の「つなぐコード」を、ほかの端末のこのアプリで「保存・設定」→「自動同期を設定する」→「2台目から」に貼り付けます。<br>LINE の自分だけのトークや、自分あてのメールで送ると楽です。<b>人には渡さないでください</b>（データを読み書きできてしまいます）。</p>
+  <div class="f"><textarea rows="4" readonly style="font:12px/1.4 monospace;width:100%">${esc(code)}</textarea></div>
+  <div class="row"><button class="btn" id="shCode">コードをコピー</button><button class="btn ghost" id="shLink">リンクをコピー</button></div>
+  <p class="hint">「リンク」は、開くとそのままつなぐ画面になります（ホーム画面に追加したアプリではなく、ブラウザで開いたときに使えます）。</p>
+  <div class="row"><button class="btn ghost wide" id="shClose2">閉じる</button></div>`);
+  $('#shCode').onclick=()=>syCopy(code);$('#shLink').onclick=()=>syCopy(link);$('#shClose2').onclick=closeSheet;
+}
+/* リンク（#toukou-sync:…）で開いたとき */
+async function syFromHash(){
+  const h=decodeURIComponent(location.hash.slice(1)||'');const c=syParse(h);if(!c)return;
+  history.replaceState(history.state,'',location.pathname+location.search);
+  if(SY.on&&SY.url===c.url&&SY.key===c.key)return toast('この端末は、もうつながっています');
+  if(!confirm('このリンクで自動同期をつなぎますか？\n（この端末のデータは消えずに、ドライブのデータと合わさります）'))return;
+  if(await syConnect(c.url,c.key)){render(true);toast('つなぎました。同期を始めます');}
 }
 
 /* ========== サンプル ========== */
@@ -4271,6 +4661,7 @@ function openPoseEditor(sc,slotI,partId,onDone){
   try{db=await openDB();await loadAll();if(S.meta.pin){delete S.meta.pin;delete S.meta.lockAfter;dbPut('meta',S.meta);}/* v14 のパスワードは使わなくなった */await loadStamps().catch(()=>{});await loadFonts().catch(()=>{});}
   catch(e){db=null;view.innerHTML='<div class="banner">このブラウザではデータを保存できません（プライベートモードなど）。閉じると内容が消えます。</div>';}
   render();
+  if(db){await syLoadCfg().catch(()=>{});await syFromHash().catch(()=>{});syncSoon(800);}/* 自動同期 */
   if(db&&navigator.storage&&navigator.storage.persist)navigator.storage.persisted().then(v=>{if(!v)navigator.storage.persist().catch(()=>{});}).catch(()=>{});
 })();
 /* ========== 深度ポーズ（v83） ==========
@@ -4553,7 +4944,7 @@ async function dpOpen3D(src){let m;try{m=await import('./pose3d.js');}catch(e){t
   /* 保存したポーズの入れ物（S.meta.p3dPoses。新しい順） */
   const lib={list:()=>S.meta.p3dPoses||[],save:it=>{S.meta.p3dPoses=[it,...(S.meta.p3dPoses||[]).filter(x=>x.id!==it.id)];dbPut('meta',S.meta);},del:id=>{S.meta.p3dPoses=(S.meta.p3dPoses||[]).filter(x=>x.id!==id);dbPut('meta',S.meta);}};
   /* 保存した体型の入れ物（v105。S.meta.p3dBodies。新しい順。バックアップにも入る）。上書きのときは、もとの並びの場所のまま */
-  const blib={list:()=>S.meta.p3dBodies||[],save:it=>{const L=S.meta.p3dBodies||[],i=L.findIndex(x=>x.id===it.id);S.meta.p3dBodies=i>=0?L.map(x=>x.id===it.id?it:x):[it,...L];dbPut('meta',S.meta);},del:id=>{S.meta.p3dBodies=(S.meta.p3dBodies||[]).filter(x=>x.id!==id);dbPut('meta',S.meta);}};
+  const blib={list:()=>S.meta.p3dBodies||[],save:it=>{const L=S.meta.p3dBodies||[],i=L.findIndex(x=>x.id===it.id);S.meta.p3dBodies=i>=0?L.map(x=>x.id===it.id?it:x):[it,...L];S.meta.p3dBodiesT=Date.now();dbPut('meta',S.meta);},del:id=>{S.meta.p3dBodies=(S.meta.p3dBodies||[]).filter(x=>x.id!==id);S.meta.p3dBodiesT=Date.now();dbPut('meta',S.meta);}};
   m.open3D({lib,blib,pose:src&&src.dp&&src.dp.pose3d||null,onSave:async(blob,pose,meta)=>{const r=await dpNorm(blob);
     /* 直したとき：タグは、部品の欄が空のときだけ 3D の画面のタグを入れる（部品の画面で直したタグを消さない） */
     if(src){const p=P_(src.id);if(!p)return;p.img=r.blob;p.dp=Object.assign({},p.dp||{},{bg:r.bg,h:r.h,cut:[],pose3d:pose,n:(meta&&meta.n)||1});
