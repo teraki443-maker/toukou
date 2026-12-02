@@ -9,7 +9,9 @@
    ・人物は2人まで（figs）。人物ごとに 人形・関節の角度・位置（x,y,z、m）・大きさ。
      位置は数字か ▲▼ で動かし、「地面につける」で体のいちばん低い所を床（高さ0）に合わせる。
    ・変更は直近5回まで戻せる（undo）。
-   ・画面を長押し（0.45秒）してからなぞると、カメラが平行に動く（向きは変わらない）。
+   ・何もない所を長押し（0.45秒）してからなぞると、カメラが平行に動く（向きは変わらない）。
+   ・人物・物体を長押ししてからなぞると、その人物・物体ぜんたいが床の上で回る（v110。左右になぞる。人物は f.yaw（度）、物体は rot[1]）。
+     人物の向き yaw は G（位置・大きさ）の Y 軸の回転。保存するポーズの figs[i].yaw。関節の角度は変わらない。
    ・上半身（肩・二の腕・ひじ・手首）・下半身（もも・ひざ・足首）を、左右どちらかに合わせて対称にできる（角度の決まりが左右で鏡写しなので、角度をそのまま写す）。
    ・最初からあるポーズ（PRESETS）。呼び出すと、名前・タグ・カテゴリも覚え、保存するときに部品に入れる（onSave の3つめ）。
    ・深度の画像は、手前ほど白、奥ほど黒（背景は透明）。800×912 の PNG。
@@ -166,6 +168,7 @@ export async function open3D(o){o=o||{};
         <div class="p3sym"><span>左右対称</span><span class="p3sg">上半身<button type="button" data-sym="up" data-from="l">左→右</button><button type="button" data-sym="up" data-from="r">右→左</button></span><span class="p3sg">下半身<button type="button" data-sym="low" data-from="l">左→右</button><button type="button" data-sym="low" data-from="r">右→左</button></span></div></div>
       <div class="p3pos"><div class="p3ph"><b>人物の位置</b><span class="p3u">（cm）</span><span class="p3st">大きさ<button type="button" data-size="-1" aria-label="小さく">－</button><b class="p3sz"></b><button type="button" data-size="1" aria-label="大きく">＋</button></span></div>
         ${[['x','左右'],['y','上下'],['z','奥・手前']].map(([k,l],i)=>`<div class="p3pr"><span>${l}<small>（${k.toUpperCase()}）</small></span><button type="button" data-mv="${i}" data-d="-1" aria-label="${l}を減らす">▼</button><input type="number" inputmode="decimal" step="1" data-pv="${i}" aria-label="${l}（cm）"><button type="button" data-mv="${i}" data-d="1" aria-label="${l}を増やす">▲</button></div>`).join('')}
+        <div class="p3pr"><span>向き<small>（度）</small></span><button type="button" data-yaw="-1" aria-label="向きを右へ">▼</button><input type="number" inputmode="decimal" step="1" data-yv aria-label="向き（度）"><button type="button" data-yaw="1" aria-label="向きを左へ">▲</button></div>
         <div class="p3og">体の伸縮<small>（%）</small></div>
         ${[['横幅','（左右）'],['高さ','（上下）'],['厚み','（前後）']].map(([l,s],i)=>`<div class="p3pr"><span>${l}<small>${s}</small></span><button type="button" data-fk="${i}" data-d="-1" aria-label="${l}を減らす">▼</button><input type="number" inputmode="decimal" step="1" data-fv="${i}" aria-label="${l}（%）"><button type="button" data-fk="${i}" data-d="1" aria-label="${l}を増やす">▲</button></div>`).join('')}
         <div class="p3row"><button type="button" class="btn sm" data-a="ground">⬇ 地面につける</button><button type="button" data-a="sclReset">伸縮を戻す</button></div>
@@ -190,7 +193,7 @@ export async function open3D(o){o=o||{};
           <p class="p3hint p3ast" style="margin:4px 0 0"></p>
           <div class="p3row"><button type="button" class="btn sm" data-oa="ground">⬇ 地面につける</button><button type="button" data-oa="scl0">伸縮を戻す</button><button type="button" data-oa="dup">複製</button><button type="button" data-oa="del">この物体を外す</button></div>
           <p class="p3hint" style="margin:4px 0 0">物体のまわりの赤（X）・緑（Y）・青（Z）の輪を指でなぞると、その軸のまわりに回ります（軸は物体といっしょに傾きます）。－5°・＋5° は、選んだ色の軸で回します。▲▼ で 位置は 5cm、伸縮は 10% ずつ変わります。伸縮の「全体」は、形を変えずに大きさだけ変えます。</p></div>
-      <p class="p3hint">体の点をタップすると、その関節に輪が出ます。輪を指でなぞると回ります（ふつうに曲がる範囲より10°先で止まります）。左右は人形から見た左右です。何もない所をなぞるとカメラが回り、長押ししてからなぞるとカメラが平行に動きます。2本の指で拡大・移動です。人物や物体を<b>ダブルタップ</b>すると、赤（左右）・緑（上下）・青（奥と手前）の矢印が出て、矢印をなぞるとその向きに動きます（何もない所をタップすると終わります）。「左右対称」の「左→右」は、人形の左側の形を右側に写します。「↶ 戻す」で、直近5回までの変更を戻せます。</p>
+      <p class="p3hint">体の点をタップすると、その関節に輪が出ます。輪を指でなぞると回ります（ふつうに曲がる範囲より10°先で止まります）。左右は人形から見た左右です。何もない所をなぞるとカメラが回り、何もない所を長押ししてからなぞるとカメラが平行に動きます。<b>人物や物体を長押ししてから左右になぞると、その人物・物体ぜんたいが回ります</b>。2本の指で拡大・移動です。人物や物体を<b>ダブルタップ</b>すると、赤（左右）・緑（上下）・青（奥と手前）の矢印が出て、矢印をなぞるとその向きに動きます（何もない所をタップすると終わります）。「左右対称」の「左→右」は、人形の左側の形を右側に写します。「↶ 戻す」で、直近5回までの変更を戻せます。</p>
       <label class="p3sepl"><input type="checkbox" class="p3sep"> 重なった所の境目をはっきりさせる<small>手足が体の前にあるとき、奥側の縁を少し暗くして、AI が手足と体をくっつけたり、形を崩したりしにくくします。</small></label>
       <div class="p3row p3save"><button type="button" class="btn" data-a="save">深度ポーズとして保存</button><button type="button" class="btn ghost" data-a="png">PNG を保存</button></div>
     </div>
@@ -277,7 +280,7 @@ export async function open3D(o){o=o||{};
   async function makeFig(model){const g=await loadModel(model);const obj=cloneSkel(g.scene);const G=new THREE.Group();
     /* St：体の伸縮（v102）の行列を入れる入れ物。G（位置・大きさ）→ St（伸縮）→ 人形 */
     const St=new THREE.Group();St.matrixAutoUpdate=false;G.add(St);St.add(obj);
-    const f={model,G,St,obj,bones:{},rest:{},info:{},ang:{},pos:[0,0,0],scale:1,meshes:[],marks:{},tags:'',body:{}};/* tags：この人物のプロンプトのタグ（v98）。body：体型（v105） */
+    const f={model,G,St,obj,bones:{},rest:{},info:{},ang:{},pos:[0,0,0],yaw:0,scale:1,meshes:[],marks:{},tags:'',body:{}};/* tags：この人物のプロンプトのタグ（v98）。body：体型（v105） */
     obj.traverse(n=>{if(n.isBone){f.bones[n.name]=n;f.rest[n.name]=n.quaternion.clone();}if(n.isMesh){n.frustumCulled=false;n.material=new THREE.MeshStandardMaterial({color:0xcfcfcf,roughness:.75});if(n.isSkinnedMesh)f.meshes.push(n);}});
     G.updateMatrixWorld(true);
     const bb=new THREE.Box3().setFromObject(obj);f.height=bb.max.y-bb.min.y||1.7;
@@ -305,7 +308,7 @@ export async function open3D(o){o=o||{};
     bone.quaternion.copy(qp).multiply(qr);if(I.dn)bone.quaternion.multiply(Q().setFromAxisAngle(I.rL,I.dn*D2R));bone.quaternion.multiply(f.rest[b]).multiply(qt);};
   /* 姿勢・位置・大きさを当てる（骨の行列も今の姿勢にする。しないと体の形の計算が1回遅れる） */
   const pose=f=>{for(const b in f.info)applyBone(f,b);
-    f.G.position.set(f.pos[0],f.pos[1],f.pos[2]);f.G.scale.setScalar(f.scale);f.St.matrix.identity();
+    f.G.position.set(f.pos[0],f.pos[1],f.pos[2]);f.G.rotation.set(0,(f.yaw||0)*D2R,0);f.G.scale.setScalar(f.scale);f.St.matrix.identity();
     if(f.pqRestInv&&f.scl.some(v=>v!==1)){
       /* まず伸縮なしで姿勢を出し、腰の位置（G の中）と、休めの姿勢から腰がどれだけ回ったか（dq）を調べる */
       f.G.updateMatrixWorld(true);const pv=f.bones.pelvis,pl=f.G.worldToLocal(pv.getWorldPosition(V())),dq=pv.getWorldQuaternion(Q()).multiply(f.pqRestInv);
@@ -360,7 +363,7 @@ export async function open3D(o){o=o||{};
   /* 体型を当てる：休めの姿勢に戻し、骨を親から順に伸び縮みさせた先へ動かし、体の形を骨の重みで混ぜて作り直す。
      そのあと、今の骨の位置を「休めの形」として覚え直す（calculateInverses）。姿勢・位置は呼んだ側が pose(f) で付け直す */
   const applyBody=f=>{const B=bodyClean(f.body);f.body=B;if(!f.B0&&!Object.keys(B).length)return;
-    f.G.position.set(0,0,0);f.G.scale.setScalar(1);f.St.matrix.identity();f.St.matrixWorldNeedsUpdate=true;
+    f.G.position.set(0,0,0);f.G.rotation.set(0,0,0);f.G.scale.setScalar(1);f.St.matrix.identity();f.St.matrixWorldNeedsUpdate=true;
     for(const n in f.bones)f.bones[n].quaternion.copy(f.rest[n]);if(f.B0)for(const n in f.bones)f.bones[n].position.copy(f.B0[n].p);
     f.G.updateMatrixWorld(true);if(!f.B0)prepBody(f);
     const M={},I=new THREE.Matrix4();
@@ -510,13 +513,13 @@ export async function open3D(o){o=o||{};
   const setView=k=>{if(!S.figs.length)return;const t=frameCam(cam,S.figs,k);ctl.target.copy(t);ctl.update();draw();};
 
   /* ===== 戻す（直近5回まで） ===== */
-  const snapData=()=>({figs:S.figs.map(f=>({model:f.model,ang:JSON.parse(JSON.stringify(f.ang)),pos:f.pos.slice(),scale:f.scale,scl:f.scl.slice(),tags:f.tags||'',body:Object.assign({},f.body)})),cur:S.cur,
+  const snapData=()=>({figs:S.figs.map(f=>({model:f.model,ang:JSON.parse(JSON.stringify(f.ang)),pos:f.pos.slice(),yaw:f.yaw||0,scale:f.scale,scl:f.scl.slice(),tags:f.tags||'',body:Object.assign({},f.body)})),cur:S.cur,
     objs:S.objs.map(o=>{const a=attData(o);return{id:o.id,name:o.name,pos:o.pos.slice(),rot:o.rot.slice(),scl:o.scl.slice(),...(a?{att:a}:{})};}),osel:S.osel});
   const snap=()=>{S.undo.push(snapData());if(S.undo.length>UNDO)S.undo.shift();drawUndo();};
   const drawUndo=()=>{const n=S.undo.length;$('.p3un').textContent=n?`（${n}）`:'';$('[data-a="undo"]').disabled=!n;};
   const restore=async d=>{const same=d.figs.length===S.figs.length&&d.figs.every((x,i)=>x.model===S.figs[i].model);
-    if(!same){const c={p:cam.position.toArray(),t:ctl.target.toArray()};await loadPose({figs:d.figs.map(x=>({model:x.model,a:x.ang,pos:x.pos,scale:x.scale,scl:x.scl,tags:x.tags,body:x.body})),cam:c},true);}
-    else d.figs.forEach((x,i)=>{const f=S.figs[i];for(const b in f.ang)f.ang[b]=(x.ang[b]||[0,0,0]).slice();f.pos=x.pos.slice();f.scale=x.scale;f.scl=(x.scl||[1,1,1]).slice();f.tags=x.tags||'';
+    if(!same){const c={p:cam.position.toArray(),t:ctl.target.toArray()};await loadPose({figs:d.figs.map(x=>({model:x.model,a:x.ang,pos:x.pos,yaw:x.yaw,scale:x.scale,scl:x.scl,tags:x.tags,body:x.body})),cam:c},true);}
+    else d.figs.forEach((x,i)=>{const f=S.figs[i];for(const b in f.ang)f.ang[b]=(x.ang[b]||[0,0,0]).slice();f.pos=x.pos.slice();f.yaw=x.yaw||0;f.scale=x.scale;f.scl=(x.scl||[1,1,1]).slice();f.tags=x.tags||'';
       const nb=bodyClean(x.body);if(JSON.stringify(nb)!==JSON.stringify(bodyClean(f.body))){f.body=nb;applyBody(f);}});
     await syncObjs(d.objs,d.osel);
     S.cur=Math.min(d.cur||0,S.figs.length-1);selJoint(S.sel);drawFigs();draw();};
@@ -541,11 +544,11 @@ export async function open3D(o){o=o||{};
     $('.p3bcp').hidden=S.figs.length<2;};
   /* 数字の欄と、となりのシークバー（i._rg）に値を出す */
   const putV=(i,v)=>{if(document.activeElement!==i)i.value=v;if(i._rg&&!i._rg._s)i._rg.value=v;};
-  const drawPos=()=>{const f=F();if(!f)return;$$('[data-pv]').forEach(i=>putV(i,Math.round(f.pos[+i.dataset.pv]*100)));
+  const drawPos=()=>{const f=F();if(!f)return;$$('[data-pv]').forEach(i=>putV(i,Math.round(f.pos[+i.dataset.pv]*100)));$$('[data-yv]').forEach(i=>putV(i,Math.round(f.yaw||0)));
     $$('[data-fv]').forEach(i=>putV(i,Math.round(f.scl[+i.dataset.fv]*100)));};
   const removeFig=f=>{scene.remove(f.G);for(const m of Object.values(f.marks))markers.remove(m);if(f.mesh0)for(const d of f.mesh0)d.m.geometry.dispose();};
   const addFig=async d=>{const f=await makeFig(d.model||'female');if(d.a)for(const[b,v]of Object.entries(d.a))if(f.ang[b])f.ang[b]=v.slice(0,3);
-    const p=d.pos;f.pos=!p?[0,0,0]:p.length===2?[p[0],0,p[1]]:p.slice(0,3);f.scale=d.scale||1;if(Array.isArray(d.scl)&&d.scl.length===3)f.scl=d.scl.map(Number);f.tags=d.tags||'';f.body=bodyClean(d.body);applyBody(f);if(!p||p.length===2)toGround(f);scene.add(f.G);S.figs.push(f);return f;};
+    const p=d.pos;f.pos=!p?[0,0,0]:p.length===2?[p[0],0,p[1]]:p.slice(0,3);f.yaw=+d.yaw||0;f.scale=d.scale||1;if(Array.isArray(d.scl)&&d.scl.length===3)f.scl=d.scl.map(Number);f.tags=d.tags||'';f.body=bodyClean(d.body);applyBody(f);if(!p||p.length===2)toGround(f);scene.add(f.G);S.figs.push(f);return f;};
   const changeModel=async m=>{const f=F();if(!f||f.model===m)return;msg.hidden=false;msg.textContent='人形を読み込んでいます…';let n;
     try{n=await makeFig(m);}catch(e){msg.hidden=true;toast3('人形を読み込めませんでした');return;}
     snap();n.ang=JSON.parse(JSON.stringify(f.ang));n.pos=f.pos.slice();n.scale=f.scale;n.scl=f.scl.slice();n.tags=f.tags;n.body=Object.assign({},f.body);applyBody(n);for(const x of S.objs)if(x.att&&x.att.fig===f)x.att.fig=n;/* 体に付けた物体は、新しい人形に付けかえる */removeFig(f);scene.add(n.G);S.figs[S.cur]=n;msg.hidden=true;selJoint(null);drawFigs();draw();};
@@ -577,7 +580,7 @@ export async function open3D(o){o=o||{};
     msg.hidden=true;if(first>=0)S.cur=first;S.osel=null;selJoint(null);drawFigs();drawObjs();render();for(const f of S.figs)overLim(f);return fs.length-take.length;};
   /* 深度ポーズとして保存するときに渡す情報。tags は人物1、tags2 は人物2 のタグ、n は人数 */
   const metaOut=()=>({name:(S.meta&&S.meta.name)||'',cat:(S.meta&&S.meta.cat)||'',tags:(S.figs[0]&&S.figs[0].tags)||'',tags2:(S.figs[1]&&S.figs[1].tags)||'',n:S.figs.length});
-  const poseData=()=>({figs:S.figs.map(f=>{const a={};for(const[b,v]of Object.entries(f.ang))if(v.some(x=>x))a[b]=v.map(x=>Math.round(x*10)/10);return{model:f.model,a,pos:f.pos.map(x=>+x.toFixed(4)),scale:+f.scale.toFixed(3),...(f.scl.some(v=>v!==1)?{scl:f.scl.map(v=>+v.toFixed(3))}:{}),...(f.tags?{tags:f.tags}:{}),...(Object.keys(bodyClean(f.body)).length?{body:bodyClean(f.body)}:{})};}),
+  const poseData=()=>({figs:S.figs.map(f=>{const a={};for(const[b,v]of Object.entries(f.ang))if(v.some(x=>x))a[b]=v.map(x=>Math.round(x*10)/10);return{model:f.model,a,pos:f.pos.map(x=>+x.toFixed(4)),...(f.yaw?{yaw:+(+f.yaw).toFixed(1)}:{}),scale:+f.scale.toFixed(3),...(f.scl.some(v=>v!==1)?{scl:f.scl.map(v=>+v.toFixed(3))}:{}),...(f.tags?{tags:f.tags}:{}),...(Object.keys(bodyClean(f.body)).length?{body:bodyClean(f.body)}:{})};}),
     cam:{p:cam.position.toArray().map(v=>+v.toFixed(4)),t:ctl.target.toArray().map(v=>+v.toFixed(4))},...(S.objs.length?{objs:S.objs.map(objData)}:{})});
 
   /* ===== 物体の画面 ===== */
@@ -662,7 +665,7 @@ export async function open3D(o){o=o||{};
   const ray=new THREE.Raycaster(),ndc=new THREE.Vector2();
   const scrAng=(e,c)=>Math.atan2(-(e.clientY-c.y),e.clientX-c.x);
   const ctr=()=>{const r=cv.getBoundingClientRect(),p=gizmo.position.clone().project(cam);return{x:r.left+(p.x+1)/2*r.width,y:r.top+(1-p.y)/2*r.height};};
-  let rd=null,pd=null,pan=null,nPtr=0,mvd=null,lastTap=null;
+  let rd=null,pd=null,pan=null,spin=null,spinTold=false,nPtr=0,mvd=null,lastTap=null;/* spin：長押しで人物・物体ぜんたいを回している {id,t,i} */
   const scr=p=>{const r=cv.getBoundingClientRect(),q=p.clone().project(cam);return{x:r.left+(q.x+1)/2*r.width,y:r.top+(1-q.y)/2*r.height};};
   const rayAt=e=>{const r=cv.getBoundingClientRect();ndc.set((e.clientX-r.left)/r.width*2-1,-(e.clientY-r.top)/r.height*2+1);ray.setFromCamera(ndc,cam);};
   /* 指の下の人物・物体（いちばん手前）。なければ null */
@@ -672,11 +675,17 @@ export async function open3D(o){o=o||{};
   const panBy=(dx,dy)=>{const h=cv.getBoundingClientRect().height||1,dist=cam.position.distanceTo(ctl.target),k=2*dist*Math.tan(cam.fov*D2R/2)/h;
     const rgt=new THREE.Vector3().setFromMatrixColumn(cam.matrixWorld,0),upv=new THREE.Vector3().setFromMatrixColumn(cam.matrixWorld,1);
     const off=rgt.multiplyScalar(-dx*k).add(upv.multiplyScalar(dy*k));cam.position.add(off);ctl.target.add(off);ctl.update();draw();};
-  const endPan=()=>{if(pd&&pd.lp)clearTimeout(pd.lp);if(pan){pan=null;ctl.enabled=true;cv.classList.remove('p3pan');}};
+  const endPan=()=>{if(pd&&pd.lp)clearTimeout(pd.lp);if(pan){pan=null;ctl.enabled=true;cv.classList.remove('p3pan');}if(spin){spin=null;ctl.enabled=true;cv.classList.remove('p3spin');}};
   cv.addEventListener('pointerdown',()=>{nPtr++;if(nPtr>1)endPan();},true);
   cv.addEventListener('pointerup',()=>{nPtr=Math.max(0,nPtr-1);},true);cv.addEventListener('pointercancel',()=>{nPtr=Math.max(0,nPtr-1);endPan();},true);
   cv.addEventListener('pointerdown',e=>{if(pd&&pd.lp)clearTimeout(pd.lp);pd={x:e.clientX,y:e.clientY,lx:e.clientX,ly:e.clientY,moved:false,id:e.pointerId};
-    pd.lp=setTimeout(()=>{if(!pd||pd.moved||rd||nPtr>1)return;pan={id:pd.id};ctl.enabled=false;cv.classList.add('p3pan');if(navigator.vibrate)try{navigator.vibrate(15);}catch(_){}},450);
+    const pk=S.depthView?null:pickAt(e);/* 指の下の人物・物体（長押しで回す相手） */
+    pd.lp=setTimeout(()=>{if(!pd||pd.moved||rd||mvd||nPtr>1)return;
+      if(pk){spin={id:pd.id,t:pk.t,i:pk.i};snap();ctl.enabled=false;cv.classList.add('p3spin');
+        if(pk.t==='fig'&&S.cur!==pk.i){S.cur=pk.i;selJoint(null);drawFigs();}else if(pk.t==='obj'&&S.osel!==pk.i){S.osel=pk.i;drawObjs();}
+        if(!spinTold){spinTold=true;toast3('左右になぞると、'+(pk.t==='fig'?'人物':'物体')+'ぜんたいが回ります');}}
+      else{pan={id:pd.id};ctl.enabled=false;cv.classList.add('p3pan');}
+      if(navigator.vibrate)try{navigator.vibrate(15);}catch(_){}},450);
     /* ダブルタップの2回目（0.35秒以内・30px 以内）は、輪や矢印をつかまない（1回目で関節を選ぶと、指の下に輪が出るため） */
     if(lastTap&&Date.now()-lastTap.t<350&&Math.hypot(e.clientX-lastTap.x,e.clientY-lastTap.y)<30)return;
     /* 移動の矢印をつかんだ：矢印の画面の上の向きに、なぞった分だけ動かす（矢印が画面の奥を向いているときは、上下になぞる） */
@@ -694,11 +703,15 @@ export async function open3D(o){o=o||{};
   const ctl=new OrbitControls(cam,cv);ctl.enableDamping=false;ctl.rotateSpeed=.8;ctl.addEventListener('change',draw);
   cv.addEventListener('pointermove',e=>{
     if(pan&&pan.id===e.pointerId&&pd){panBy(e.clientX-pd.lx,e.clientY-pd.ly);pd.lx=e.clientX;pd.ly=e.clientY;pd.moved=true;return;}
+    /* 長押しで回す：左右になぞった分だけ、床の上で回す（1px で 0.6°。手前の面が指と同じ向きに動く） */
+    if(spin&&spin.id===e.pointerId&&pd){const d=(e.clientX-pd.lx)*.6;pd.lx=e.clientX;pd.ly=e.clientY;pd.moved=true;
+      if(spin.t==='fig'){const f=S.figs[spin.i];if(f){f.yaw=wrapDeg((f.yaw||0)+d);drawPos();}}else{const o=S.objs[spin.i];if(o){o.rot[1]=wrapDeg(o.rot[1]+d);drawObjVals();}}
+      draw();return;}
     if(pd&&pd.id===e.pointerId){pd.lx=e.clientX;pd.ly=e.clientY;if(Math.hypot(e.clientX-pd.x,e.clientY-pd.y)>8){pd.moved=true;clearTimeout(pd.lp);}}
     if(mvd&&mvd.id===e.pointerId){const t=mvTarget();if(!t)return;const d=((e.clientX-mvd.x0)*mvd.dir.x+(e.clientY-mvd.y0)*mvd.dir.y)*mvd.mpp;t.pos[mvd.k]=r4(mvd.start+d);draw();return;}
     if(!rd||rd.id!==e.pointerId)return;const a=scrAng(e,rd.c);let d=a-rd.a;if(d>Math.PI)d-=2*Math.PI;if(d<-Math.PI)d+=2*Math.PI;rd.a=a;
     const n=gAxis(rd.k),tow=cam.position.clone().sub(gizmo.position).dot(n)>0?1:-1;if(rd.obj)objRot(rd.k,d/D2R*tow);else rotate(rd.k,d/D2R*tow);});
-  cv.addEventListener('pointerup',e=>{if(pd&&pd.lp)clearTimeout(pd.lp);if(pan&&pan.id===e.pointerId){endPan();pd=null;return;}/* 輪・矢印をつかんでも、ほとんど動かさずに離したときは「タップ」として扱う（v101。輪の上からでもダブルタップできるように）。
+  cv.addEventListener('pointerup',e=>{if(pd&&pd.lp)clearTimeout(pd.lp);if((pan&&pan.id===e.pointerId)||(spin&&spin.id===e.pointerId)){endPan();pd=null;return;}/* 輪・矢印をつかんでも、ほとんど動かさずに離したときは「タップ」として扱う（v101。輪の上からでもダブルタップできるように）。
        そのときは、つかんだときの戻すの記録も取り消す */
     const grab=(rd&&rd.id===e.pointerId)||(mvd&&mvd.id===e.pointerId);
     if(grab){const tapped=pd&&pd.id===e.pointerId&&!pd.moved;rd=null;mvd=null;pd=null;if(!tapped)return;S.undo.pop();drawUndo();
@@ -785,6 +798,9 @@ export async function open3D(o){o=o||{};
   $('.p3bnm').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();act.blibSave();}});
   $$('[data-size]').forEach(b=>b.onclick=()=>{const f=F();if(!f)return;snap();f.scale=Math.max(.6,Math.min(1.4,Math.round((f.scale+(+b.dataset.size)*.05)*100)/100));drawFigs();draw();});
   $$('[data-mv]').forEach(b=>b.onclick=()=>{const f=F();if(!f)return;snap();const i=+b.dataset.mv;f.pos[i]=+(f.pos[i]+(+b.dataset.d)*.05).toFixed(4);draw();});
+  /* 人物の向き（v110）：▲▼ で 15° ずつ。長押ししてなぞっても回る */
+  $$('[data-yaw]').forEach(b=>b.onclick=()=>{const f=F();if(!f)return;snap();f.yaw=wrapDeg((f.yaw||0)+(+b.dataset.yaw)*15);drawPos();draw();});
+  $$('[data-yv]').forEach(inp=>inp.onchange=()=>{const f=F();if(!f)return;const v=parseFloat(inp.value);if(!isFinite(v))return drawPos();snap();f.yaw=wrapDeg(v);drawPos();draw();});
   $$('[data-pv]').forEach(inp=>inp.onchange=()=>{const f=F();if(!f)return;const v=parseFloat(inp.value);if(!isFinite(v))return drawPos();snap();f.pos[+inp.dataset.pv]=v/100;draw();});
   const act={
     close:()=>history.back(),

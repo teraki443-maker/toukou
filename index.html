@@ -615,6 +615,7 @@ details.nh .nhb .sec{border:0;padding:0;background:none;box-shadow:none}
 .p3sg{display:flex;align-items:center;gap:4px}
 .p3sg button{border:1px solid var(--line2);background:var(--card);color:var(--ink);border-radius:999px;padding:4px 9px;font-size:12px}
 .p3cv.p3pan{outline:3px solid #ff8a00;outline-offset:-3px}
+.p3cv.p3spin{outline:3px solid #2f9e44;outline-offset:-3px}/* 長押しで人物・物体ぜんたいを回しているとき（v110） */
 .p3pre{padding:4px 10px}
 .p3leg{display:flex;flex-wrap:wrap;gap:4px 10px;font-size:12px;margin-top:6px;color:var(--sub)}
 .p3pos{margin-top:8px;border:1px solid var(--line);border-radius:10px;padding:8px;background:var(--card)}
@@ -720,7 +721,7 @@ const FMT={
 
 /* ========== データベース（IndexedDB） ========== */
 let db=null;
-const APP_VER='v109';/* sw.js の VERSION と同じにする */
+const APP_VER='v110';/* sw.js の VERSION と同じにする */
 const STORES=['parts','scenes','works','images','meta','fonts','stamps'];
 function openDB(){return new Promise((res,rej)=>{const r=indexedDB.open('manga4koma',3);r.onupgradeneeded=()=>{const d=r.result;for(const s of STORES)if(!d.objectStoreNames.contains(s))d.createObjectStore(s,{keyPath:'id'});};r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error);});}
 function tx(store,mode,fn){return new Promise((res,rej)=>{if(!db)return res(undefined);const t=db.transaction(store,mode);const req=fn(t.objectStore(store));let out;if(req)req.onsuccess=()=>{out=req.result;};t.oncomplete=()=>res(out);t.onerror=()=>rej(t.error);t.onabort=()=>rej(t.error);});}
