@@ -32,6 +32,7 @@
        横はおなかの幅（W）で丸く、少し横へもふくらむ。男性も同じ。
    ・バーのある行の数字の横に ↺（リセット）ボタン（v120）。押すと、ふつうの値（位置 0、伸縮・体型 100% など）に戻す。
    ・足先の向きの矢印（v121）：足首（foot_l・foot_r）を選ぶと、足首から足先（ball）へ矢印。なぞると、足首の前後・左右と、もものひねりで足先をその向きへ（aimHand と同じ）。
+   ・v125：最初からあるポーズの「仰向け・胸を反らす」を消し、「両膝を立てて仰向け」を足した。
    ・ねじれても細くならない（v124）：ふつうの骨の曲げ方（頂点を骨の行列の重みで混ぜる）は、強くねじると関節が包み紙のように細くなる。
        描くときに、デュアルクォータニオンの曲げ方（回転と移動を混ぜるので太さが保たれる）を DQK（9 割）、ふつうの曲げ方を 1 割で混ぜる（dqShader）。
        180° ねじっても、もとの太さの 9 割ほどが残る。骨の行列には人物の位置・大きさ・伸縮（St の世界の行列 P）が入っているので、
@@ -116,9 +117,9 @@ const PRESETS=[
   {name:'横向き寝・頬杖',tags:'lying, on side, head propped on hand, head rest, legs together, hand on own hip',cat:'lie',view:'front',pose:{figs:[{a:{pelvis:[0,83.5,0],spine_01:[0,-12.9,1.2],spine_03:[0,10,0],neck_01:[0,10,0],Head:[0,-35,0],thigh_l:[30,-8,1.2],thigh_r:[30,-8,-2.2],calf_l:[-60,0,0],calf_r:[-60,0,0],foot_l:[-15,0,0],foot_r:[-15,0,0],upperarm_l:[0,120,-75],lowerarm_l:[116.6,0,0],upperarm_r:[-20,10,40],lowerarm_r:[60,0,0]}}]}},
   {name:'壁に手をついて腰を突き出す',tags:'standing, bent over, leaning forward, hands on wall, arched back, hips pushed back',cat:'lean',view:'side',pose:{figs:[{a:{pelvis:[80,0,0],thigh_l:[88,12,0],thigh_r:[88,12,0],calf_l:[-5,0,0],calf_r:[-5,0,0],foot_l:[5,0,0],foot_r:[5,0,0],spine_01:[-20,0,0],spine_03:[-10,0,0],neck_01:[-40,0,0],Head:[-15,0,0],upperarm_l:[125,0,0],upperarm_r:[125,0,0],lowerarm_l:[10,0,0],lowerarm_r:[10,0,0]}}]}},
   {name:'立ち・片脚を肩まで上げて足首を持つ（I字）',tags:'standing, standing split, standing on one leg, leg up, holding own ankle',cat:'stand',view:'front',pose:{figs:[{a:{pelvis:[0,-35,0],spine_01:[0,35,0],neck_01:[0,8,0],thigh_l:[0,140,0],thigh_r:[0,32,0],foot_l:[30,0,0],upperarm_l:[15,185,0],lowerarm_l:[25,0,0],upperarm_r:[0,80,0],lowerarm_r:[10,0,0]}}]}},
-  /* v122：ai-pose-gallery.pages.dev（ポーズ集）を参考に足した3つ。サイトにタグがないので、タグはこちらで決めた。
+  /* v122：ai-pose-gallery.pages.dev（ポーズ集）を参考に足した3つ（v125 で「仰向け・胸を反らす」を「両膝を立てて仰向け」に入れかえた。頭は床、両膝を立てて足の裏を床に、腕は体の脇で手のひらを床に）。サイトにタグがないので、タグはこちらで決めた。
      しゃがみ・正座で両手を床につくポーズは、人形の腕が短めなので、上体を少し前に倒して手を床に届かせている */
-  {name:'仰向け・胸を反らす',tags:'lying, on back, arched back, arms up, outstretched arms, knees up',cat:'lie',view:'side',pose:{figs:[{a:{pelvis:[-84,0,0],spine_01:[-12,0,0],spine_03:[-10,0,0],neck_01:[-15,0,0],Head:[-15,0,0],thigh_l:[50,5,0],thigh_r:[50,5,0],calf_l:[-115,0,0],calf_r:[-115,0,0],foot_l:[25,0,0],foot_r:[25,0,0],upperarm_l:[0,140,0],upperarm_r:[0,140,0],lowerarm_l:[15,0,0],lowerarm_r:[15,0,0]}}]}},
+  {name:'両膝を立てて仰向け',tags:'lying, on back, knees up, feet on floor, arms at sides, hands on floor',cat:'lie',view:'side',pose:{figs:[{a:{pelvis:[-90,0,0],thigh_l:[70,4,0],thigh_r:[70,4,0],calf_l:[-130,0,0],calf_r:[-130,0,0],foot_l:[-25,0,0],foot_r:[-25,0,0],upperarm_l:[-9,10,0],upperarm_r:[-9,10,0],lowerarm_l:[0,0,75],lowerarm_r:[0,0,75]}}]}},
   {name:'つま先立ちでしゃがみ開脚・両手を床へ',tags:'squatting, spread legs, on tiptoes, hands on ground, leaning forward',cat:'squat',view:'front',pose:{figs:[{a:{pelvis:[10,0,0],spine_01:[50,0,0],spine_03:[25,0,0],neck_01:[-45,0,0],Head:[-20,0,0],thigh_l:[170,50,30],thigh_r:[170,50,30],calf_l:[-135,0,0],calf_r:[-135,0,0],foot_l:[-25,0,0],foot_r:[-25,0,0],upperarm_l:[85,-10,0],upperarm_r:[85,-10,0],hand_l:[60,0,0],hand_r:[60,0,0]}}]}},
   {name:'膝を開いた正座で前に両手をつく',tags:'sitting, seiza, knees apart, hands on ground, leaning forward',cat:'sit',view:'front',pose:{figs:[{a:{spine_01:[35,0,0],spine_03:[10,0,0],neck_01:[-35,0,0],Head:[-15,0,0],thigh_l:[75,45,0],thigh_r:[75,45,0],calf_l:[-165,0,0],calf_r:[-165,0,0],foot_l:[-70,0,0],foot_r:[-70,0,0],upperarm_l:[60,-10,0],upperarm_r:[60,-10,0],hand_l:[70,0,0],hand_r:[70,0,0]}}]}}];/* I字（v121）：脚を上げる角度を腰の傾き（35°）と股（140°）に分け、ひねりをなくした（股の関節がねじれて細くならないように）。立つ脚・胴は傾きの分を戻す */
 /* ===== 体型（v105） =====
