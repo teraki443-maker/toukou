@@ -723,7 +723,7 @@ const FMT={
 
 /* ========== データベース（IndexedDB） ========== */
 let db=null;
-const APP_VER='v121';/* sw.js の VERSION と同じにする */
+const APP_VER='v122';/* sw.js の VERSION と同じにする */
 const STORES=['parts','scenes','works','images','meta','fonts','stamps'];
 function openDB(){return new Promise((res,rej)=>{const r=indexedDB.open('manga4koma',3);r.onupgradeneeded=()=>{const d=r.result;for(const s of STORES)if(!d.objectStoreNames.contains(s))d.createObjectStore(s,{keyPath:'id'});};r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error);});}
 function tx(store,mode,fn){return new Promise((res,rej)=>{if(!db)return res(undefined);const t=db.transaction(store,mode);const req=fn(t.objectStore(store));let out;if(req)req.onsuccess=()=>{out=req.result;};t.oncomplete=()=>res(out);t.onerror=()=>rej(t.error);t.onabort=()=>rej(t.error);});}
@@ -1168,7 +1168,7 @@ function go(v,p){stack.push(Object.assign({v},p||{}));history.pushState({n:stack
 function goBack(){if(stack.length>1)history.back();}
 addEventListener('popstate',()=>{
   if(ignorePop>0){ignorePop--;return;}
-  if($('#p3d')){if(window.__p3dClose)window.__p3dClose();return;}
+  if($('#p3d')){if(window.__p3dOk&&!window.__p3dOk()){history.pushState({p3d:1},'');return;}if(window.__p3dClose)window.__p3dClose();return;}/* 3Dの画面：戻る前に聞く（v122）。やめたら履歴を足し直す */
   if($('#opt')){closeOpt();return;}
   if($('#sheet').classList.contains('open')){hideSheet();return;}
   if(stack.length>1){flush();stack.pop();render();}

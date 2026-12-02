@@ -32,6 +32,8 @@
        横はおなかの幅（W）で丸く、少し横へもふくらむ。男性も同じ。
    ・バーのある行の数字の横に ↺（リセット）ボタン（v120）。押すと、ふつうの値（位置 0、伸縮・体型 100% など）に戻す。
    ・足先の向きの矢印（v121）：足首（foot_l・foot_r）を選ぶと、足首から足先（ball）へ矢印。なぞると、足首の前後・左右と、もものひねりで足先をその向きへ（aimHand と同じ）。
+   ・v122：最初からあるポーズを3つ足した（仰向け・胸を反らす／つま先立ちでしゃがみ開脚・両手を床へ／膝を開いた正座で前に両手をつく）。
+       左上の ✕ やスマホの「戻る」で閉じるときは「戻りますか？」と聞く（LEAVE_Q・window.__p3dOk）。
    ・I字のポーズ（v121）：股の関節を 175°＋ひねり 30° にしていたので、ねじれて細くなっていた。腰の傾き 35° と股 140° に分け、ひねりをなくした。
    ・胸の形（v116・v118）：bustShape。付け根の楕円（上は鎖骨の下、下は付け根の線まで。その下の肋骨は動かさない）の中を、
        体の中の中心から外へ広げる（前だけでなく上下・左右にも。上へは控えめ）。真ん中は同じだけ広げ、縁だけなめらかに 0 へ（とがらない）。
@@ -103,7 +105,12 @@ const PRESETS=[
   /* v104：左を下にして体ぜんぶを床につけ、ひざを少し曲げて脚をそろえる。下（左）の手で頬杖、上（右）の手は腰に（ユーザーの参考の絵に合わせ、ユーザーがプレビューで調整した角度） */
   {name:'横向き寝・頬杖',tags:'lying, on side, head propped on hand, head rest, legs together, hand on own hip',cat:'lie',view:'front',pose:{figs:[{a:{pelvis:[0,83.5,0],spine_01:[0,-12.9,1.2],spine_03:[0,10,0],neck_01:[0,10,0],Head:[0,-35,0],thigh_l:[30,-8,1.2],thigh_r:[30,-8,-2.2],calf_l:[-60,0,0],calf_r:[-60,0,0],foot_l:[-15,0,0],foot_r:[-15,0,0],upperarm_l:[0,120,-75],lowerarm_l:[116.6,0,0],upperarm_r:[-20,10,40],lowerarm_r:[60,0,0]}}]}},
   {name:'壁に手をついて腰を突き出す',tags:'standing, bent over, leaning forward, hands on wall, arched back, hips pushed back',cat:'lean',view:'side',pose:{figs:[{a:{pelvis:[80,0,0],thigh_l:[88,12,0],thigh_r:[88,12,0],calf_l:[-5,0,0],calf_r:[-5,0,0],foot_l:[5,0,0],foot_r:[5,0,0],spine_01:[-20,0,0],spine_03:[-10,0,0],neck_01:[-40,0,0],Head:[-15,0,0],upperarm_l:[125,0,0],upperarm_r:[125,0,0],lowerarm_l:[10,0,0],lowerarm_r:[10,0,0]}}]}},
-  {name:'立ち・片脚を肩まで上げて足首を持つ（I字）',tags:'standing, standing split, standing on one leg, leg up, holding own ankle',cat:'stand',view:'front',pose:{figs:[{a:{pelvis:[0,-35,0],spine_01:[0,35,0],neck_01:[0,8,0],thigh_l:[0,140,0],thigh_r:[0,32,0],foot_l:[30,0,0],upperarm_l:[15,185,0],lowerarm_l:[25,0,0],upperarm_r:[0,80,0],lowerarm_r:[10,0,0]}}]}}];/* I字（v121）：脚を上げる角度を腰の傾き（35°）と股（140°）に分け、ひねりをなくした（股の関節がねじれて細くならないように）。立つ脚・胴は傾きの分を戻す */
+  {name:'立ち・片脚を肩まで上げて足首を持つ（I字）',tags:'standing, standing split, standing on one leg, leg up, holding own ankle',cat:'stand',view:'front',pose:{figs:[{a:{pelvis:[0,-35,0],spine_01:[0,35,0],neck_01:[0,8,0],thigh_l:[0,140,0],thigh_r:[0,32,0],foot_l:[30,0,0],upperarm_l:[15,185,0],lowerarm_l:[25,0,0],upperarm_r:[0,80,0],lowerarm_r:[10,0,0]}}]}},
+  /* v122：ai-pose-gallery.pages.dev（ポーズ集）を参考に足した3つ。サイトにタグがないので、タグはこちらで決めた。
+     しゃがみ・正座で両手を床につくポーズは、人形の腕が短めなので、上体を少し前に倒して手を床に届かせている */
+  {name:'仰向け・胸を反らす',tags:'lying, on back, arched back, arms up, outstretched arms, knees up',cat:'lie',view:'side',pose:{figs:[{a:{pelvis:[-84,0,0],spine_01:[-12,0,0],spine_03:[-10,0,0],neck_01:[-15,0,0],Head:[-15,0,0],thigh_l:[50,5,0],thigh_r:[50,5,0],calf_l:[-115,0,0],calf_r:[-115,0,0],foot_l:[25,0,0],foot_r:[25,0,0],upperarm_l:[0,140,0],upperarm_r:[0,140,0],lowerarm_l:[15,0,0],lowerarm_r:[15,0,0]}}]}},
+  {name:'つま先立ちでしゃがみ開脚・両手を床へ',tags:'squatting, spread legs, on tiptoes, hands on ground, leaning forward',cat:'squat',view:'front',pose:{figs:[{a:{pelvis:[10,0,0],spine_01:[50,0,0],spine_03:[25,0,0],neck_01:[-45,0,0],Head:[-20,0,0],thigh_l:[170,50,30],thigh_r:[170,50,30],calf_l:[-135,0,0],calf_r:[-135,0,0],foot_l:[-25,0,0],foot_r:[-25,0,0],upperarm_l:[85,-10,0],upperarm_r:[85,-10,0],hand_l:[60,0,0],hand_r:[60,0,0]}}]}},
+  {name:'膝を開いた正座で前に両手をつく',tags:'sitting, seiza, knees apart, hands on ground, leaning forward',cat:'sit',view:'front',pose:{figs:[{a:{spine_01:[35,0,0],spine_03:[10,0,0],neck_01:[-35,0,0],Head:[-15,0,0],thigh_l:[75,45,0],thigh_r:[75,45,0],calf_l:[-165,0,0],calf_r:[-165,0,0],foot_l:[-70,0,0],foot_r:[-70,0,0],upperarm_l:[60,-10,0],upperarm_r:[60,-10,0],hand_l:[70,0,0],hand_r:[70,0,0]}}]}}];/* I字（v121）：脚を上げる角度を腰の傾き（35°）と股（140°）に分け、ひねりをなくした（股の関節がねじれて細くならないように）。立つ脚・胴は傾きの分を戻す */
 /* ===== 体型（v105） =====
    BODY：[まとまりの名前, [[キー, 呼び名, いちばん小さい倍, いちばん大きい倍], …]]。1＝ふつう（人形のもとの形）。
    太さ：手足は「まわりの太さ（前後も左右も）」、胴は「横幅」。厚み：前後の厚み（手足は太さにさらにかける）。 */
@@ -953,8 +960,12 @@ export async function open3D(o){o=o||{};
   $$('[data-tv]').forEach(inp=>inp.onchange=()=>{const f=F();if(!f)return;const v=parseFloat(inp.value);if(!isFinite(v))return drawPos();snap();f.tilt=wrapDeg(v);drawPos();draw();});
   $$('[data-yv]').forEach(inp=>inp.onchange=()=>{const f=F();if(!f)return;const v=parseFloat(inp.value);if(!isFinite(v))return drawPos();snap();f.yaw=wrapDeg(v);drawPos();draw();});
   $$('[data-pv]').forEach(inp=>inp.onchange=()=>{const f=F();if(!f)return;const v=parseFloat(inp.value);if(!isFinite(v))return drawPos();snap();f.pos[+inp.dataset.pv]=v/100;draw();});
+  /* 戻る前に聞く（v122）：左上の ✕ を押したとき、スマホの「戻る」で戻ろうとしたとき。保存して閉じるときは聞かない（leaving）。
+     スマホの「戻る」は index.html の popstate で window.__p3dOk() を呼び、やめたら履歴を1つ足し直す */
+  const LEAVE_Q='編集中のポーズは保存されません。戻りますか？';let leaving=false;
+  window.__p3dOk=()=>leaving||confirm(LEAVE_Q);
   const act={
-    close:()=>history.back(),
+    close:()=>{if(!confirm(LEAVE_Q))return;leaving=true;history.back();},
     undo:()=>{const d=S.undo.pop();drawUndo();if(d)restore(d);},
     ref:()=>{const r=$('.p3ref');r.hidden=!r.hidden;if(!r.hidden)r.scrollIntoView({block:'nearest'});refApply();},
     refClose:()=>{$('.p3ref').hidden=true;$('.p3rpb').hidden=true;},
@@ -994,7 +1005,7 @@ export async function open3D(o){o=o||{};
     bodyReset:()=>{const f=F();if(!f)return;if(!Object.keys(f.body||{}).length)return toast3('もうふつうの体型です');snap();setBodyAll(f,{});drawBody();toast3(`人物${S.cur+1}の体型をふつうに戻しました`);},
     bodyCopy:()=>{const f=F(),g=S.figs[1-S.cur];if(!f||!g)return;snap();setBodyAll(g,f.body);drawBody();toast3(`人物${S.cur+1}の体型を、人物${2-S.cur}にも写しました`);},
     libSave:()=>{if(!o.lib)return;const nm=$('.p3nm').value.trim()||('ポーズ '+((o.lib.list()||[]).length+1));const th=thumb();o.lib.save({id:Date.now().toString(36)+Math.random().toString(36).slice(2,6),name:nm,pose:poseData(),thumb:th,meta:S.meta||null,created:Date.now()});$('.p3nm').value='';drawLib();toast3('「'+nm+'」を保存しました');},
-    save:async()=>{const b=await depthBlob(OW,OH);if(!b)return;o.onSave&&o.onSave(b,poseData(),metaOut());history.back();},
+    save:async()=>{const b=await depthBlob(OW,OH);if(!b)return;o.onSave&&o.onSave(b,poseData(),metaOut());leaving=true;history.back();},
     swapFig:()=>{if(S.figs.length<2)return;snap();S.figs.reverse();S.cur=1-S.cur;selJoint(null);drawFigs();draw();toast3('人物1と人物2を入れかえました');},
     png:async()=>{const b=await depthBlob(OW,OH);if(!b)return;const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download='depth3d_'+Date.now()+'.png';document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove();},4000);}};
   $$('[data-a]').forEach(b=>{if(act[b.dataset.a])b.onclick=act[b.dataset.a];});
@@ -1053,7 +1064,7 @@ export async function open3D(o){o=o||{};
     g.putImageData(d,0,0);return k;};
   const depthBlob=(W,H)=>{const k=depthCanvas(W,H);return k?new Promise(r=>k.toBlob(r,'image/png')):Promise.resolve(null);};
   const thumb=(figs,c2)=>{const k=depthCanvas(120,137,figs,c2);if(!k)return null;const t=document.createElement('canvas');t.width=120;t.height=137;const g=t.getContext('2d');g.fillStyle='#000';g.fillRect(0,0,120,137);g.drawImage(k,0,0);return t.toDataURL('image/jpeg',.8);};
-  window.__p3dClose=()=>{window.__p3dClose=null;window.removeEventListener('paste',onPaste,true);cancelAnimationFrame(raf);ctl.dispose();renderer.dispose();window.removeEventListener('resize',size);el.remove();};
+  window.__p3dClose=()=>{window.__p3dClose=null;window.__p3dOk=null;window.removeEventListener('paste',onPaste,true);cancelAnimationFrame(raf);ctl.dispose();renderer.dispose();window.removeEventListener('resize',size);el.remove();};
   el.__api={draw,setView,loadPose,cam,pickAt,scr,thumb:()=>thumb(),toGround:()=>{for(const f of S.figs)toGround(f);draw();}};/* 確かめるとき用 */
   window.addEventListener('resize',size);size();drawUndo();drawObjs();
   /* 新しく開いたとき：「☆ 最初の人物1」のセットがあれば、その人形・体型・付けた物ではじめる（v106） */
