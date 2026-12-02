@@ -31,6 +31,8 @@
        いちばん出る所は上から6割ほど（へその少し下）。上・下の端はなめらかに 0 へ（みぞおちだけが出たり、下腹が段になったりしない）。
        横はおなかの幅（W）で丸く、少し横へもふくらむ。男性も同じ。
    ・バーのある行の数字の横に ↺（リセット）ボタン（v120）。押すと、ふつうの値（位置 0、伸縮・体型 100% など）に戻す。
+   ・足先の向きの矢印（v121）：足首（foot_l・foot_r）を選ぶと、足首から足先（ball）へ矢印。なぞると、足首の前後・左右と、もものひねりで足先をその向きへ（aimHand と同じ）。
+   ・I字のポーズ（v121）：股の関節を 175°＋ひねり 30° にしていたので、ねじれて細くなっていた。腰の傾き 35° と股 140° に分け、ひねりをなくした。
    ・胸の形（v116・v118）：bustShape。付け根の楕円（上は鎖骨の下、下は付け根の線まで。その下の肋骨は動かさない）の中を、
        体の中の中心から外へ広げる（前だけでなく上下・左右にも。上へは控えめ）。真ん中は同じだけ広げ、縁だけなめらかに 0 へ（とがらない）。
        大きくすると、付け根の上を中心に下へ回して、重さでたれる形にする（下側ほど強く。大きいほど強く）。
@@ -101,7 +103,7 @@ const PRESETS=[
   /* v104：左を下にして体ぜんぶを床につけ、ひざを少し曲げて脚をそろえる。下（左）の手で頬杖、上（右）の手は腰に（ユーザーの参考の絵に合わせ、ユーザーがプレビューで調整した角度） */
   {name:'横向き寝・頬杖',tags:'lying, on side, head propped on hand, head rest, legs together, hand on own hip',cat:'lie',view:'front',pose:{figs:[{a:{pelvis:[0,83.5,0],spine_01:[0,-12.9,1.2],spine_03:[0,10,0],neck_01:[0,10,0],Head:[0,-35,0],thigh_l:[30,-8,1.2],thigh_r:[30,-8,-2.2],calf_l:[-60,0,0],calf_r:[-60,0,0],foot_l:[-15,0,0],foot_r:[-15,0,0],upperarm_l:[0,120,-75],lowerarm_l:[116.6,0,0],upperarm_r:[-20,10,40],lowerarm_r:[60,0,0]}}]}},
   {name:'壁に手をついて腰を突き出す',tags:'standing, bent over, leaning forward, hands on wall, arched back, hips pushed back',cat:'lean',view:'side',pose:{figs:[{a:{pelvis:[80,0,0],thigh_l:[88,12,0],thigh_r:[88,12,0],calf_l:[-5,0,0],calf_r:[-5,0,0],foot_l:[5,0,0],foot_r:[5,0,0],spine_01:[-20,0,0],spine_03:[-10,0,0],neck_01:[-40,0,0],Head:[-15,0,0],upperarm_l:[125,0,0],upperarm_r:[125,0,0],lowerarm_l:[10,0,0],lowerarm_r:[10,0,0]}}]}},
-  {name:'立ち・片脚を肩まで上げて足首を持つ（I字）',tags:'standing, standing split, standing on one leg, leg up, holding own ankle',cat:'stand',view:'front',pose:{figs:[{a:{spine_01:[0,-12,0],spine_03:[0,-8,0],neck_01:[0,8,0],thigh_l:[0,175,30],foot_l:[30,0,0],upperarm_l:[40,120,0],lowerarm_l:[60,0,0],upperarm_r:[0,80,0],lowerarm_r:[10,0,0]}}]}}];
+  {name:'立ち・片脚を肩まで上げて足首を持つ（I字）',tags:'standing, standing split, standing on one leg, leg up, holding own ankle',cat:'stand',view:'front',pose:{figs:[{a:{pelvis:[0,-35,0],spine_01:[0,35,0],neck_01:[0,8,0],thigh_l:[0,140,0],thigh_r:[0,32,0],foot_l:[30,0,0],upperarm_l:[15,185,0],lowerarm_l:[25,0,0],upperarm_r:[0,80,0],lowerarm_r:[10,0,0]}}]}}];/* I字（v121）：脚を上げる角度を腰の傾き（35°）と股（140°）に分け、ひねりをなくした（股の関節がねじれて細くならないように）。立つ脚・胴は傾きの分を戻す */
 /* ===== 体型（v105） =====
    BODY：[まとまりの名前, [[キー, 呼び名, いちばん小さい倍, いちばん大きい倍], …]]。1＝ふつう（人形のもとの形）。
    太さ：手足は「まわりの太さ（前後も左右も）」、胴は「横幅」。厚み：前後の厚み（手足は太さにさらにかける）。 */
@@ -323,6 +325,7 @@ export async function open3D(o){o=o||{};
     const wp=n=>f.bones[n].getWorldPosition(V());const up=new THREE.Vector3(0,1,0);
     const fw=wp('ball_l').sub(wp('foot_l')).add(wp('ball_r').sub(wp('foot_r')));fw.y=0;fw.normalize();const lf=new THREE.Vector3().crossVectors(up,fw).normalize();f.frame={fw,lf,up};
     if(f.bones.Head){const qh=f.bones.Head.getWorldQuaternion(Q()).invert();f.faceL=fw.clone().applyQuaternion(qh);f.faceUpL=up.clone().applyQuaternion(qh);}/* 顔の前・上（頭の骨の中の向き。v115） */
+    for(const sd of['l','r'])if(f.bones['foot_'+sd]&&f.bones['ball_'+sd])f['footL_'+sd]=wp('ball_'+sd).sub(wp('foot_'+sd)).normalize().applyQuaternion(f.bones['foot_'+sd].getWorldQuaternion(Q()).invert());/* 足先の向き（足首の骨の中。v121） */
     for(const sd of['l','r'])if(f.bones['hand_'+sd]&&f.bones['middle_01_'+sd])f['handL_'+sd]=wp('middle_01_'+sd).sub(wp('hand_'+sd)).normalize().applyQuaternion(f.bones['hand_'+sd].getWorldQuaternion(Q()).invert());/* 指の向き（手首の骨の中。v116） */
     /* 関節ごとに、前後・左右の軸（親の骨の中の向き）と、ひねりの軸（自分の骨の中の向き）を決める */
     for(const[b,,kind]of JOINTS){const bone=f.bones[b];if(!bone)continue;const s=/_r$/.test(b)?-1:1;
@@ -540,7 +543,8 @@ export async function open3D(o){o=o||{};
   const faceLen=f=>f.height*f.scale*.3;
   /* 矢印を出す相手：頭なら顔の前、手首なら指の向き。b：骨、L：骨の中の向き、O：矢印の根もと、len：長さ */
   const aimInfo=f=>{const b=S.sel;if(!f||!b)return null;if(b==='Head'&&f.faceL)return{b,L:f.faceL,O:faceO(f),len:faceLen(f)};
-    const m=/^hand_([lr])$/.exec(b);if(m&&f['handL_'+m[1]])return{b,L:f['handL_'+m[1]],O:f.bones[b].getWorldPosition(V()),len:f.height*f.scale*.2};return null;};
+    const m=/^hand_([lr])$/.exec(b);if(m&&f['handL_'+m[1]])return{b,L:f['handL_'+m[1]],O:f.bones[b].getWorldPosition(V()),len:f.height*f.scale*.2};
+    const n=/^foot_([lr])$/.exec(b);if(n&&f['footL_'+n[1]])return{b,L:f['footL_'+n[1]],O:f.bones[b].getWorldPosition(V()),len:f.height*f.scale*.2};return null;};
   const placeFace=()=>{const f=F(),ai=!S.depthView&&!S.spinG&&!S.mv?aimInfo(f):null;farr.visible=!!ai;if(!ai)return;
     const q=f.bones[ai.b].getWorldQuaternion(Q());farr.position.copy(ai.O);farr.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),ai.L.clone().applyQuaternion(q).normalize());farr.scale.setScalar(ai.len);};
   const placeMove=()=>{const t=mvTarget();if(S.mv&&!t)S.mv=null;mgiz.visible=!!(t&&!S.depthView);if(!mgiz.visible)return;
@@ -741,7 +745,7 @@ export async function open3D(o){o=o||{};
   const showAng=()=>{const f=F(),b=S.sel;if(!f||!b||!f.info[b]){$('.p3ang').textContent='';return;}const k=S.ax,L=f.info[b].lim[k];
     const hl=b==='Head'&&S.hlink&&f.info.neck_01;
     $('.p3ang').innerHTML=`<span style="color:${hex(AXC[k])}">${AXN[k]}</span> ${Math.round(f.ang[b][k])}°`+(hl?`（首 ${Math.round(f.ang.neck_01[k])}°と合わせて ${Math.round(f.ang[b][k]+f.ang.neck_01[k])}°）`:b==='pelvis'?'':`（ふつうは ${L[0]}〜${L[1]}°${S.nolim?'・制限なし':''}）`);};
-  const selJoint=b=>{S.sel=b&&F()&&F().info[b]?b:null;$('.p3hl').hidden=S.sel!=='Head';{const hd=/^hand_[lr]$/.test(S.sel||'');$('.p3fh').hidden=!(S.sel==='Head'||hd);$('.p3fhw').textContent=hd?'指':'顔';$('.p3fhx').hidden=hd;}if(S.sel)S.mv=null;if(S.sel&&S.osel!=null){S.osel=null;drawObjs();}/* 関節を選んだら、物体の選択はやめる */const j=JOINTS.find(x=>x[0]===S.sel);$('.p3jn b').textContent=j?j[1]:'（体の点をタップ）';showAng();draw();};
+  const selJoint=b=>{S.sel=b&&F()&&F().info[b]?b:null;$('.p3hl').hidden=S.sel!=='Head';{const hd=/^hand_[lr]$/.test(S.sel||''),ft=/^foot_[lr]$/.test(S.sel||'');$('.p3fh').hidden=!(S.sel==='Head'||hd||ft);$('.p3fhw').textContent=hd?'指':ft?'足先':'顔';$('.p3fhx').hidden=hd||ft;}if(S.sel)S.mv=null;if(S.sel&&S.osel!=null){S.osel=null;drawObjs();}/* 関節を選んだら、物体の選択はやめる */const j=JOINTS.find(x=>x[0]===S.sel);$('.p3jn b').textContent=j?j[1]:'（体の点をタップ）';showAng();draw();};
   let limT=0;
   /* 1つの関節を deg だけ回す。回せた分と、止まる所に当たったかを返す */
   const turn=(f,b,k,deg)=>{const L=f.info[b].lim[k],a=f.ang[b];let v=a[k]+deg,hit=false;
@@ -763,7 +767,8 @@ export async function open3D(o){o=o||{};
       nod=headTot(f,0)+dn;tw=headTot(f,2)+dt;faceDir(f,nod,tw);nod=headTot(f,0);tw=headTot(f,2);}
     faceDir(f,nod,tw);showAng();draw();};
   /* 指が d（世界の向き、長さ1）を向くように、手首の前後・左右と、ひじのひねりを合わせる（動きの少ない答え。1回に30°まで） */
-  const aimHand=(f,b,d)=>{const sd=b.slice(-1),la='lowerarm_'+sd,L=f['handL_'+sd];if(!L||!f.info[la])return;
+  /* 足首（v121）も同じ：足首の前後・左右と、もも（thigh）のひねり */
+  const aimHand=(f,b,d)=>{const sd=b.slice(-1),isF=/^foot_/.test(b),la=(isF?'thigh_':'lowerarm_')+sd,L=f[(isF?'footL_':'handL_')+sd];if(!L||!f.info[la])return;
     const P=[[b,0],[b,1],[la,2]],setA=(bn,k,v)=>{f.ang[bn][k]=0;turn(f,bn,k,v);};
     const dirOf=x=>{P.forEach(([bn,k],i)=>setA(bn,k,x[i]));applyBone(f,la);applyBone(f,b);const h=f.bones[b];h.updateWorldMatrix(true,false);return L.clone().applyQuaternion(h.getWorldQuaternion(Q())).normalize();};
     let x=P.map(([bn,k])=>f.ang[bn][k]);const h=2;
@@ -772,11 +777,11 @@ export async function open3D(o){o=o||{};
       /* (J Jᵀ + λI) y = e、Δ = Jᵀ y（3×3） */
       const A=new THREE.Matrix3(),lam=.02*J.reduce((a,v)=>a+v.lengthSq(),0)+1e-6,col=k=>J.map(v=>v.getComponent(k));
       const m=[];for(let r=0;r<3;r++)for(let q=0;q<3;q++){const a=col(r),bb=col(q);m.push(a.reduce((s,v,i)=>s+v*bb[i],0)+(r===q?lam:0));}
-      A.set(...m);if(Math.abs(A.determinant())<1e-12)break;A.invert();const y=e.clone().applyMatrix3(A);
+      A.set(...m);if(Math.abs(A.determinant())<1e-30)break;/* 1°あたりの変化は小さいので、行列式もとても小さくなる（λ で必ず解ける） */A.invert();const y=e.clone().applyMatrix3(A);
       let dx=J.map(v=>v.dot(y));const mx=Math.max(...dx.map(Math.abs));if(mx>30)dx=dx.map(v=>v*30/mx);
       x=x.map((v,i)=>v+dx[i]);dirOf(x);x=P.map(([bn,k])=>f.ang[bn][k]);}
     dirOf(x);showAng();draw();};
-  el.__p3aim=(b,d)=>{const f=F();if(f)aimHand(f,b,new THREE.Vector3(...d).normalize());const h=f.bones[b];h.updateWorldMatrix(true,false);return f['handL_'+b.slice(-1)].clone().applyQuaternion(h.getWorldQuaternion(Q())).toArray().map(v=>+v.toFixed(3));};/* 確かめるとき用 */
+  el.__p3aim=(b,d)=>{const f=F();if(f)aimHand(f,b,new THREE.Vector3(...d).normalize());const h=f.bones[b];h.updateWorldMatrix(true,false);return f[(/^foot_/.test(b)?'footL_':'handL_')+b.slice(-1)].clone().applyQuaternion(h.getWorldQuaternion(Q())).toArray().map(v=>+v.toFixed(3));};/* 確かめるとき用 */
   const rotate=(k,deg)=>{const f=F(),b=S.sel;if(!f||!b||!f.info[b])return;S.ax=k;let hit;
     /* 頭と首の連動（v112）：頭を回すと、首と半分ずつ回す。片方が止まったら、もう片方が残りを回す */
     if(b==='Head'&&S.hlink&&f.info.neck_01){const r1=turn(f,'neck_01',k,deg/2),r2=turn(f,'Head',k,deg-r1.done);let left=deg-r1.done-r2.done;
