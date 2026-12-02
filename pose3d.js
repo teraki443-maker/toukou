@@ -24,6 +24,11 @@
        矢印の先は、頭のまわりの球（半径＝矢印の長さ）の上を動く（指の下の、今の先にいちばん近い点）。
        向く角度は、頭（と首。連動のとき）の「前後」と「ひねり」を、数で少しずつ合わせて求める（aimHead。左右の傾きはそのまま）。
        顔の前の向きは、作ったときの体の前（frame.fw）を頭の骨の中の向きに直して覚える（f.faceL・f.faceUpL）。
+   ・手の向きの矢印（v116）：手首（hand_l・hand_r）を選ぶと、手首から指の向きへオレンジの矢印を出す。矢印の先をなぞると、指がその向きを向く。
+       手首の「前後」「左右」と、ひじ（lowerarm）の「ひねり」の3つを、数で少しずつ合わせて求める（aimHand。動きの少ない答えを選ぶ）。
+       指の向きは、作ったときの手首→中指の付け根（middle_01）を、手首の骨の中の向きに直して覚える（f.handL_l・f.handL_r）。
+   ・胸の形（v116）：大きくすると、重さで下にたれる釣り鐘の形にふくらむ（bustShape）。上はなだらかな坂、いちばん出る所は下の方、
+       下側は丸く張って付け根の線（体との境）からこぼれるように下がる。先は少し外へ向く。大きいほど、いちばん出る所が下がり、下へたれる。
    ・上半身（肩・二の腕・ひじ・手首）・下半身（もも・ひざ・足首）を、左右どちらかに合わせて対称にできる（角度の決まりが左右で鏡写しなので、角度をそのまま写す）。
    ・最初からあるポーズ（PRESETS）。呼び出すと、名前・タグ・カテゴリも覚え、保存するときに部品に入れる（onSave の3つめ）。
    ・深度の画像は、手前ほど白、奥ほど黒（背景は透明）。800×912 の PNG。
@@ -177,7 +182,7 @@ export async function open3D(o){o=o||{};
       <div class="p3joint"><span class="p3jn">関節：<b>（体の点をタップ）</b></span> <span class="p3ang"></span>
         <div class="p3leg"><span style="color:${hex(AXC[0])}">● 前後</span><span style="color:${hex(AXC[1])}">● 左右</span><span style="color:${hex(AXC[2])}">● ひねり</span><span>輪を指でなぞると回ります</span></div>
         <div class="p3row"><button type="button" data-step="-5">－5°</button><button type="button" data-step="5">＋5°</button><button type="button" data-a="hlink" class="p3hl on" hidden>🔗 首と連動：オン</button><button type="button" data-a="resetJ">この関節を戻す</button><button type="button" data-a="armsDown">腕を下ろす</button><button type="button" data-a="resetAll">この人物を戻す</button><button type="button" data-a="nolim" class="p3nl">🔓 角度の制限をなくす</button></div>
-        <p class="p3hint p3fh" hidden style="margin:4px 0 0">顔の前から出る<b style="color:#e8590c">オレンジの矢印</b>の先（白い玉）をなぞると、顔がその向きを向きます（首と連動がオンなら首もいっしょに）。</p>
+        <p class="p3hint p3fh" hidden style="margin:4px 0 0"><b style="color:#e8590c">オレンジの矢印</b>の先（白い玉）をなぞると、<span class="p3fhw">顔</span>がその向きを向きます<span class="p3fhx">（首と連動がオンなら首もいっしょに）</span>。</p>
         <div class="p3sym"><span>左右対称</span><span class="p3sg">上半身<button type="button" data-sym="up" data-from="l">左→右</button><button type="button" data-sym="up" data-from="r">右→左</button></span><span class="p3sg">下半身<button type="button" data-sym="low" data-from="l">左→右</button><button type="button" data-sym="low" data-from="r">右→左</button></span></div></div>
       <div class="p3pos"><div class="p3ph"><b>人物の位置</b><span class="p3u">（cm）</span><span class="p3st">大きさ<button type="button" data-size="-1" aria-label="小さく">－</button><b class="p3sz"></b><button type="button" data-size="1" aria-label="大きく">＋</button></span></div>
         ${[['x','左右'],['y','上下'],['z','奥・手前']].map(([k,l],i)=>`<div class="p3pr"><span>${l}<small>（${k.toUpperCase()}）</small></span><button type="button" data-mv="${i}" data-d="-1" aria-label="${l}を減らす">▼</button><input type="number" inputmode="decimal" step="1" data-pv="${i}" aria-label="${l}（cm）"><button type="button" data-mv="${i}" data-d="1" aria-label="${l}を増やす">▲</button></div>`).join('')}
@@ -313,6 +318,7 @@ export async function open3D(o){o=o||{};
     const wp=n=>f.bones[n].getWorldPosition(V());const up=new THREE.Vector3(0,1,0);
     const fw=wp('ball_l').sub(wp('foot_l')).add(wp('ball_r').sub(wp('foot_r')));fw.y=0;fw.normalize();const lf=new THREE.Vector3().crossVectors(up,fw).normalize();f.frame={fw,lf,up};
     if(f.bones.Head){const qh=f.bones.Head.getWorldQuaternion(Q()).invert();f.faceL=fw.clone().applyQuaternion(qh);f.faceUpL=up.clone().applyQuaternion(qh);}/* 顔の前・上（頭の骨の中の向き。v115） */
+    for(const sd of['l','r'])if(f.bones['hand_'+sd]&&f.bones['middle_01_'+sd])f['handL_'+sd]=wp('middle_01_'+sd).sub(wp('hand_'+sd)).normalize().applyQuaternion(f.bones['hand_'+sd].getWorldQuaternion(Q()).invert());/* 指の向き（手首の骨の中。v116） */
     /* 関節ごとに、前後・左右の軸（親の骨の中の向き）と、ひねりの軸（自分の骨の中の向き）を決める */
     for(const[b,,kind]of JOINTS){const bone=f.bones[b];if(!bone)continue;const s=/_r$/.test(b)?-1:1;
       const pq=bone.parent.getWorldQuaternion(Q()).invert();
@@ -367,7 +373,7 @@ export async function open3D(o){o=o||{};
     const SAG={bust:.45,butt:.3,belly:.38},U=f.frame.up.clone();
     f.bumps=[];const pair=(key,re,y0,y1,ref,dir,k,rmin,rmax,back)=>{const a=pick(re,y0,y1,ref,1,dir),b=pick(re,y0,y1,ref,-1,dir);if(!a||!b)return;
       const R=Math.max(rmin*H,Math.min(rmax*H,a.distanceTo(b)*k)),D=fw.clone().multiplyScalar(dir);
-      f.bumps.push({key,re,R,D,U,back,sag:SAG[key],p:[a,b],c:[a,b].map(p=>p.clone().addScaledVector(D,-R*back))});};
+      f.bumps.push({key,re,R,D,U,Lf:lf.clone(),back,sag:SAG[key],p:[a,b],c:[a,b].map(p=>p.clone().addScaledVector(D,-R*back))});};
     /* p：表面のいちばん出た所（ここからの距離で効き方を弱める）、c：押し出す中心（体の中。p から R×back 奥） */
     if(hh('spine_02')&&hh('neck_01')&&hh('spine_03'))pair('bust',/^(spine_0[23]|clavicle_[lr])$/,hh('spine_02').y,hh('neck_01').y,hh('spine_03'),1,.62,.05,.09,.6);
     if(hh('thigh_l')&&hh('spine_01')&&hh('pelvis'))pair('butt',/^(pelvis|thigh_[lr])$/,hh('thigh_l').y-.1*H,hh('spine_01').y,hh('pelvis'),-1,.75,.06,.1,.6);
@@ -375,6 +381,23 @@ export async function open3D(o){o=o||{};
       /* おなか（v107）：yb より下（股の上）では効かせない（下腹が段になって飛び出さないように）。L：体の左 */
       const yb=hh('thigh_l')?hh('thigh_l').y+.02*H:c.y-.12*H;
       if(c){const R=.095*H;f.bumps.push({key:'belly',re:/^(spine_0[12]|pelvis)$/,R,D:fw.clone(),U,L:lf.clone(),yb,band:.07*H,back:.55,p:[c],c:[c.clone().addScaledVector(fw,-R*.55)]});}}};
+  /* 胸の形（v116）：重さで下にたれる釣り鐘の形。左右それぞれ、いちばん出ている所 p（休めの姿勢）のまわりの楕円の範囲で、前へ押し出す。
+       u：p からの上下（R が 1）、l：外への横、x：押し出しの高さ（0〜1）。上の坂はなだらか（u が上ほど小さく）、下は丸く張る。
+       いちばん出る所 ua は、大きいほど下がる。下側は大きいほど下へも動かす（たれ）。先は少し外へ向ける。小さくするときは、平らに寄せるだけ */
+  const bustShape=(b,v,q,s,wr)=>{const R=b.R,ov=Math.max(0,s-1),mid=b.p[0].clone().add(b.p[1]).multiplyScalar(.5),ax=new THREE.Vector3().crossVectors(b.D,b.U).normalize();
+    for(let j=0;j<2;j++){const pk=b.p[j];q.subVectors(v,pk);const u=q.dot(b.U)/R,side=Math.sign(pk.clone().sub(mid).dot(b.Lf))||1,l=q.dot(b.Lf)*side/R;
+      const top=1.3,bot=-1.05,ua=-.2-.25*Math.min(ov,1.6);if(u>top||u<bot)continue;
+      /* 横の広さ：下ほど少し広い（釣り鐘）。内側（谷間）は狭め */
+      const lowness=Math.max(0,Math.min(1,(top-u)/(top-bot))),hw=(l>=0?1.05:.8)*(.78+.32*lowness);if(Math.abs(l)>=hw)continue;
+      /* 前の面より奥（背中側）は動かさない */
+      const fr=Math.max(0,Math.min(1,(q.dot(b.D)/R+.55)/.35));if(fr<=0)continue;
+      let x;if(u>=ua){const t=(top-u)/(top-ua);x=t*t*(3-2*t)*(.55+.45*t);}else{const t=(ua-u)/(ua-bot);x=Math.pow(Math.max(0,1-t*t),.8);}
+      const lt=Math.abs(l)/hw,lat=Math.pow(Math.max(0,1-lt*lt),.8),w=x*lat*fr*wr;if(w<=0)continue;
+      const A=(s>=1?.95:.6)*(s-1)*R;
+      v.addScaledVector(b.D,A*w).addScaledVector(b.Lf,side*A*.12*w);
+      /* たれ：押し出した分を、付け根の上（体の中）を中心に下へ回す。前に出ている所ほど大きく下がり、下側が丸くこぼれる */
+      if(ov>0){const pv=pk.clone().addScaledVector(b.U,R*.75).addScaledVector(b.D,-R*.5),th=Math.min(.75,.36*ov*(1+.3*Math.max(0,s-1.6)))*w;
+        q.subVectors(v,pv).applyAxisAngle(ax,-th);/* D×U のまわりに －：前が下へ */v.copy(pv).add(q);}}};
   /* 骨1本の伸び縮みの行列（休めの姿勢の世界の座標で、骨のもとの位置 h0 を中心に）。B：体型（ふつうのキーは 1） */
   const segMat=(f,nm,B)=>{const sg=f.bseg[nm],h0=f.B0[nm].h,M=new THREE.Matrix4();if(!sg)return M;
     const val=k=>Array.isArray(k)?k.reduce((a,x)=>a+val(x),0)/k.length:k?(B[k]||1):1;
@@ -414,6 +437,7 @@ export async function open3D(o){o=o||{};
             const bt=Math.max(0,Math.min(1,(v.y-b.yb)/b.band)),bot=bt*bt*(3-2*bt);if(bot<=0)continue;
             q.subVectors(v,c);const fr=Math.max(0,Math.min(1,(q.dot(b.D)/b.R+.1)/.4));q.addScaledVector(b.U,-q.dot(b.U));
             v.addScaledVector(q,(s-1)*(1-r2)**2*fr*wr*bot);continue;}
+          if(b.key==='bust'){bustShape(b,v,q,s,wr);continue;}
           b.c.forEach((c,j)=>{q.subVectors(v,b.p[j]);const uu=q.dot(b.U),d2=q.lengthSq()-uu*uu*.28;if(d2>=R2)return;
             const t=Math.max(-1,Math.min(1,uu/b.R));q.subVectors(v,c);
             const fl=(1-d2/R2)**2,fr=Math.max(0,Math.min(1,(q.dot(b.D)/b.R+.1)/.4)),ob=1-.45*Math.max(t,0)+.6*Math.max(-t,0)*(1+t);
@@ -496,8 +520,11 @@ export async function open3D(o){o=o||{};
   /* 顔の向きの矢印を置く：頭の真ん中あたりから、顔の前の向きへ */
   const faceO=f=>{const h=f.bones.Head,q=h.getWorldQuaternion(Q());return h.getWorldPosition(V()).addScaledVector(f.faceUpL.clone().applyQuaternion(q),f.height*f.scale*.055);};
   const faceLen=f=>f.height*f.scale*.3;
-  const placeFace=()=>{const f=F();farr.visible=!!(f&&S.sel==='Head'&&f.faceL&&!S.depthView&&!S.spinG&&!S.mv);if(!farr.visible)return;
-    const q=f.bones.Head.getWorldQuaternion(Q());farr.position.copy(faceO(f));farr.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),f.faceL.clone().applyQuaternion(q).normalize());farr.scale.setScalar(faceLen(f));};
+  /* 矢印を出す相手：頭なら顔の前、手首なら指の向き。b：骨、L：骨の中の向き、O：矢印の根もと、len：長さ */
+  const aimInfo=f=>{const b=S.sel;if(!f||!b)return null;if(b==='Head'&&f.faceL)return{b,L:f.faceL,O:faceO(f),len:faceLen(f)};
+    const m=/^hand_([lr])$/.exec(b);if(m&&f['handL_'+m[1]])return{b,L:f['handL_'+m[1]],O:f.bones[b].getWorldPosition(V()),len:f.height*f.scale*.2};return null;};
+  const placeFace=()=>{const f=F(),ai=!S.depthView&&!S.spinG&&!S.mv?aimInfo(f):null;farr.visible=!!ai;if(!ai)return;
+    const q=f.bones[ai.b].getWorldQuaternion(Q());farr.position.copy(ai.O);farr.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),ai.L.clone().applyQuaternion(q).normalize());farr.scale.setScalar(ai.len);};
   const placeMove=()=>{const t=mvTarget();if(S.mv&&!t)S.mv=null;mgiz.visible=!!(t&&!S.depthView);if(!mgiz.visible)return;
     mgiz.position.copy(t.at);mgiz.scale.setScalar(Math.max(.05,cam.position.distanceTo(t.at)*.16));mgiz.updateMatrixWorld(true);};
   const enterMove=tg=>{S.mv=tg;if(tg.t==='fig'){S.cur=tg.i;S.osel=null;selJoint(null);drawFigs();drawObjs();}else{S.osel=tg.i;selJoint(null);drawObjs();}
@@ -696,7 +723,7 @@ export async function open3D(o){o=o||{};
   const showAng=()=>{const f=F(),b=S.sel;if(!f||!b||!f.info[b]){$('.p3ang').textContent='';return;}const k=S.ax,L=f.info[b].lim[k];
     const hl=b==='Head'&&S.hlink&&f.info.neck_01;
     $('.p3ang').innerHTML=`<span style="color:${hex(AXC[k])}">${AXN[k]}</span> ${Math.round(f.ang[b][k])}°`+(hl?`（首 ${Math.round(f.ang.neck_01[k])}°と合わせて ${Math.round(f.ang[b][k]+f.ang.neck_01[k])}°）`:b==='pelvis'?'':`（ふつうは ${L[0]}〜${L[1]}°${S.nolim?'・制限なし':''}）`);};
-  const selJoint=b=>{S.sel=b&&F()&&F().info[b]?b:null;$('.p3hl').hidden=S.sel!=='Head';$('.p3fh').hidden=S.sel!=='Head';if(S.sel)S.mv=null;if(S.sel&&S.osel!=null){S.osel=null;drawObjs();}/* 関節を選んだら、物体の選択はやめる */const j=JOINTS.find(x=>x[0]===S.sel);$('.p3jn b').textContent=j?j[1]:'（体の点をタップ）';showAng();draw();};
+  const selJoint=b=>{S.sel=b&&F()&&F().info[b]?b:null;$('.p3hl').hidden=S.sel!=='Head';{const hd=/^hand_[lr]$/.test(S.sel||'');$('.p3fh').hidden=!(S.sel==='Head'||hd);$('.p3fhw').textContent=hd?'指':'顔';$('.p3fhx').hidden=hd;}if(S.sel)S.mv=null;if(S.sel&&S.osel!=null){S.osel=null;drawObjs();}/* 関節を選んだら、物体の選択はやめる */const j=JOINTS.find(x=>x[0]===S.sel);$('.p3jn b').textContent=j?j[1]:'（体の点をタップ）';showAng();draw();};
   let limT=0;
   /* 1つの関節を deg だけ回す。回せた分と、止まる所に当たったかを返す */
   const turn=(f,b,k,deg)=>{const L=f.info[b].lim[k],a=f.ang[b];let v=a[k]+deg,hit=false;
@@ -717,6 +744,21 @@ export async function open3D(o){o=o||{};
       let dn=(bb*ae-ab*be)/det,dt=(aa*be-ab*ae)/det;const m=Math.max(Math.abs(dn),Math.abs(dt));if(m>30){dn*=30/m;dt*=30/m;}
       nod=headTot(f,0)+dn;tw=headTot(f,2)+dt;faceDir(f,nod,tw);nod=headTot(f,0);tw=headTot(f,2);}
     faceDir(f,nod,tw);showAng();draw();};
+  /* 指が d（世界の向き、長さ1）を向くように、手首の前後・左右と、ひじのひねりを合わせる（動きの少ない答え。1回に30°まで） */
+  const aimHand=(f,b,d)=>{const sd=b.slice(-1),la='lowerarm_'+sd,L=f['handL_'+sd];if(!L||!f.info[la])return;
+    const P=[[b,0],[b,1],[la,2]],setA=(bn,k,v)=>{f.ang[bn][k]=0;turn(f,bn,k,v);};
+    const dirOf=x=>{P.forEach(([bn,k],i)=>setA(bn,k,x[i]));applyBone(f,la);applyBone(f,b);const h=f.bones[b];h.updateWorldMatrix(true,false);return L.clone().applyQuaternion(h.getWorldQuaternion(Q())).normalize();};
+    let x=P.map(([bn,k])=>f.ang[bn][k]);const h=2;
+    for(let it=0;it<10;it++){const c=dirOf(x),e=d.clone().sub(c);if(e.length()<.002)break;
+      const J=P.map((_,i)=>{const y=x.slice();y[i]+=h;return dirOf(y).sub(c).divideScalar(h);});
+      /* (J Jᵀ + λI) y = e、Δ = Jᵀ y（3×3） */
+      const A=new THREE.Matrix3(),lam=.02*J.reduce((a,v)=>a+v.lengthSq(),0)+1e-6,col=k=>J.map(v=>v.getComponent(k));
+      const m=[];for(let r=0;r<3;r++)for(let q=0;q<3;q++){const a=col(r),bb=col(q);m.push(a.reduce((s,v,i)=>s+v*bb[i],0)+(r===q?lam:0));}
+      A.set(...m);if(Math.abs(A.determinant())<1e-12)break;A.invert();const y=e.clone().applyMatrix3(A);
+      let dx=J.map(v=>v.dot(y));const mx=Math.max(...dx.map(Math.abs));if(mx>30)dx=dx.map(v=>v*30/mx);
+      x=x.map((v,i)=>v+dx[i]);dirOf(x);x=P.map(([bn,k])=>f.ang[bn][k]);}
+    dirOf(x);showAng();draw();};
+  el.__p3aim=(b,d)=>{const f=F();if(f)aimHand(f,b,new THREE.Vector3(...d).normalize());const h=f.bones[b];h.updateWorldMatrix(true,false);return f['handL_'+b.slice(-1)].clone().applyQuaternion(h.getWorldQuaternion(Q())).toArray().map(v=>+v.toFixed(3));};/* 確かめるとき用 */
   const rotate=(k,deg)=>{const f=F(),b=S.sel;if(!f||!b||!f.info[b])return;S.ax=k;let hit;
     /* 頭と首の連動（v112）：頭を回すと、首と半分ずつ回す。片方が止まったら、もう片方が残りを回す */
     if(b==='Head'&&S.hlink&&f.info.neck_01){const r1=turn(f,'neck_01',k,deg/2),r2=turn(f,'Head',k,deg-r1.done);let left=deg-r1.done-r2.done;
@@ -782,11 +824,11 @@ export async function open3D(o){o=o||{};
       draw();return;}
     if(pd&&pd.id===e.pointerId){pd.lx=e.clientX;pd.ly=e.clientY;if(Math.hypot(e.clientX-pd.x,e.clientY-pd.y)>8){pd.moved=true;clearTimeout(pd.lp);}}
     /* 顔の向きの矢印：指の下の、頭のまわりの球の上の点（今の先にいちばん近い方）へ向ける。球に当たらなければ、いちばん近い所 */
-    if(fd&&fd.id===e.pointerId){const f=F();if(!f||!f.faceL)return;rayAt(e);const O=faceO(f),L=faceLen(f),dir=ray.ray.direction,oc=ray.ray.origin.clone().sub(O);
+    if(fd&&fd.id===e.pointerId){const f=F(),ai=aimInfo(f);if(!ai)return;rayAt(e);const O=ai.O,L=ai.len,dir=ray.ray.direction,oc=ray.ray.origin.clone().sub(O);
       const b=oc.dot(dir),c=oc.dot(oc)-L*L,disc=b*b-c;let P;
       if(disc>=0){const sq=Math.sqrt(disc),P1=ray.ray.at(-b-sq,V()),P2=ray.ray.at(-b+sq,V());P=P1.distanceTo(fd.tip)<=P2.distanceTo(fd.tip)?P1:P2;}
       else{const cl=ray.ray.at(-b,V());P=O.clone().add(cl.sub(O).setLength(L));}
-      fd.tip=P;aimHead(f,P.clone().sub(O).normalize());return;}
+      fd.tip=P;const dd=P.clone().sub(O).normalize();if(ai.b==='Head')aimHead(f,dd);else aimHand(f,ai.b,dd);return;}
     if(mvd&&mvd.id===e.pointerId){const t=mvTarget();if(!t)return;const d=((e.clientX-mvd.x0)*mvd.dir.x+(e.clientY-mvd.y0)*mvd.dir.y)*mvd.mpp;t.pos[mvd.k]=r4(mvd.start+d);draw();return;}
     if(!rd||rd.id!==e.pointerId)return;const a=scrAng(e,rd.c);let d=a-rd.a;if(d>Math.PI)d-=2*Math.PI;if(d<-Math.PI)d+=2*Math.PI;rd.a=a;
     const n=gAxis(rd.k),tow=cam.position.clone().sub(gizmo.position).dot(n)>0?1:-1;if(rd.obj)objRot(rd.k,d/D2R*tow);else rotate(rd.k,d/D2R*tow);});
