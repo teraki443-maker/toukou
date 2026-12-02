@@ -32,6 +32,11 @@
        横はおなかの幅（W）で丸く、少し横へもふくらむ。男性も同じ。
    ・バーのある行の数字の横に ↺（リセット）ボタン（v120）。押すと、ふつうの値（位置 0、伸縮・体型 100% など）に戻す。
    ・足先の向きの矢印（v121）：足首（foot_l・foot_r）を選ぶと、足首から足先（ball）へ矢印。なぞると、足首の前後・左右と、もものひねりで足先をその向きへ（aimHand と同じ）。
+   ・ねじれても細くならない（v124）：ふつうの骨の曲げ方（頂点を骨の行列の重みで混ぜる）は、強くねじると関節が包み紙のように細くなる。
+       描くときに、デュアルクォータニオンの曲げ方（回転と移動を混ぜるので太さが保たれる）を DQK（9 割）、ふつうの曲げ方を 1 割で混ぜる（dqShader）。
+       180° ねじっても、もとの太さの 9 割ほどが残る。骨の行列には人物の位置・大きさ・伸縮（St の世界の行列 P）が入っているので、
+       P⁻¹ をかけて回転と移動だけにしてから混ぜ、最後に P をかける（dqHook が描く直前に P を入れる）。深度の画像（linMat）も同じ。
+       体の点を選ぶ・地面に付けるなどの計算（CPU）は、今までのふつうの曲げ方のまま（差はわずか）。
    ・前と背中の色（v123）：人形の前の面は明るいうすいオレンジ、背中の面は暗い青（白黒でも分かるように明るさを大きく変える。paintFB。作ったときの立ち姿で、面の向きと体の前 fw の内積から決め、境目はなだらかに）。
        頂点の色なので、体を曲げても回しても色は付いたまま。深度の画像は別の材質で描くので、色は入らない。
    ・制限なしの輪（v123）：「角度の制限をなくす」がオンのときは、関節の輪を、その関節の角度が 0° のときの向き（axisRest。親の骨に付いた向き）で出す。
@@ -260,9 +265,37 @@ export async function open3D(o){o=o||{};
   scene.add(new THREE.HemisphereLight(0xffffff,0x555566,1.6));const dl=new THREE.DirectionalLight(0xffffff,1.6);dl.position.set(1.5,3,2.5);scene.add(dl);
   const grid=new THREE.GridHelper(6,24,0x9aa3b5,0xc9ced8);scene.add(grid);
   const cam=new THREE.PerspectiveCamera(30,OW/OH,0.05,50);
+  /* ねじれても細くならない骨の曲げ方（v124）。DQK：デュアルクォータニオンの割合 */
+  const DQK=.9,DQKU={value:DQK};/* DQKU：材質の dqK（みんなで同じものを見る） */
+  const DQ_PARS=`
+uniform mat4 dqP;uniform mat4 dqPi;uniform float dqK;
+vec4 dqRot(mat4 a){mat3 m=mat3(normalize(a[0].xyz),normalize(a[1].xyz),normalize(a[2].xyz));float tr=m[0][0]+m[1][1]+m[2][2];vec4 q;
+  if(tr>0.){float s=sqrt(tr+1.)*2.;q=vec4((m[1][2]-m[2][1])/s,(m[2][0]-m[0][2])/s,(m[0][1]-m[1][0])/s,.25*s);}
+  else if(m[0][0]>m[1][1]&&m[0][0]>m[2][2]){float s=sqrt(1.+m[0][0]-m[1][1]-m[2][2])*2.;q=vec4(.25*s,(m[1][0]+m[0][1])/s,(m[2][0]+m[0][2])/s,(m[1][2]-m[2][1])/s);}
+  else if(m[1][1]>m[2][2]){float s=sqrt(1.+m[1][1]-m[0][0]-m[2][2])*2.;q=vec4((m[1][0]+m[0][1])/s,.25*s,(m[2][1]+m[1][2])/s,(m[2][0]-m[0][2])/s);}
+  else{float s=sqrt(1.+m[2][2]-m[0][0]-m[1][1])*2.;q=vec4((m[2][0]+m[0][2])/s,(m[2][1]+m[1][2])/s,.25*s,(m[0][1]-m[1][0])/s);}
+  return normalize(q);}
+vec4 dqDual(vec4 q,vec3 t){return .5*vec4(q.w*t+cross(t,q.xyz),-dot(t,q.xyz));}
+`;
+  const DQ_SKIN=`
+#ifdef USE_SKINNING
+  vec4 skinVertex=bindMatrix*vec4(transformed,1.0);
+  vec4 skinned=vec4(0.0);
+  skinned+=boneMatX*skinVertex*skinWeight.x;skinned+=boneMatY*skinVertex*skinWeight.y;skinned+=boneMatZ*skinVertex*skinWeight.z;skinned+=boneMatW*skinVertex*skinWeight.w;
+  if(dqK>0.){mat4 mX=dqPi*boneMatX,mY=dqPi*boneMatY,mZ=dqPi*boneMatZ,mW=dqPi*boneMatW;
+    vec4 qX=dqRot(mX),qY=dqRot(mY),qZ=dqRot(mZ),qW=dqRot(mW);
+    float wX=skinWeight.x,wY=skinWeight.y*(dot(qY,qX)<0.?-1.:1.),wZ=skinWeight.z*(dot(qZ,qX)<0.?-1.:1.),wW=skinWeight.w*(dot(qW,qX)<0.?-1.:1.);
+    vec4 b0=qX*wX+qY*wY+qZ*wZ+qW*wW,be=dqDual(qX,mX[3].xyz)*wX+dqDual(qY,mY[3].xyz)*wY+dqDual(qZ,mZ[3].xyz)*wZ+dqDual(qW,mW[3].xyz)*wW;
+    float l=length(b0);if(l>1e-6){b0/=l;be/=l;vec3 p=skinVertex.xyz;
+      vec3 r=p+2.*cross(b0.xyz,cross(b0.xyz,p)+b0.w*p)+2.*(b0.w*be.xyz-be.w*b0.xyz+cross(b0.xyz,be.xyz));
+      skinned=mix(skinned,dqP*vec4(r,1.0),dqK);}}
+  transformed=(bindMatrixInverse*skinned).xyz;
+#endif
+`;
+  const dqShader=vs=>vs.replace('#include <skinning_pars_vertex>','#include <skinning_pars_vertex>\n'+DQ_PARS).replace('#include <skinning_vertex>',DQ_SKIN);
   /* 深度を測る材質（v99）：カメラからの距離（near〜far を 0〜1）を、R と G の2つで 16bit にしまう。骨で曲げた体にも効く */
-  const linMat=new THREE.ShaderMaterial({side:THREE.DoubleSide,uniforms:{uN:{value:.1},uF:{value:10}},
-    vertexShader:'#include <common>\n#include <skinning_pars_vertex>\nvarying float vZ;\nvoid main(){\n#include <skinbase_vertex>\n#include <begin_vertex>\n#include <skinning_vertex>\n#include <project_vertex>\nvZ=-mvPosition.z;}',
+  const linMat=new THREE.ShaderMaterial({side:THREE.DoubleSide,uniforms:{uN:{value:.1},uF:{value:10},dqP:{value:new THREE.Matrix4()},dqPi:{value:new THREE.Matrix4()},dqK:{value:0}},
+    vertexShader:dqShader('#include <common>\n#include <skinning_pars_vertex>\nvarying float vZ;\nvoid main(){\n#include <skinbase_vertex>\n#include <begin_vertex>\n#include <skinning_vertex>\n#include <project_vertex>\nvZ=-mvPosition.z;}'),
     fragmentShader:'uniform float uN,uF;varying float vZ;void main(){float d=clamp((vZ-uN)/(uF-uN),0.,1.)*255.;gl_FragColor=vec4(floor(d)/255.,fract(d),0.,1.);}'});
   /* 「深度で見る」の絵を画面いっぱいに貼る板 */
   const dvScene=new THREE.Scene(),dvCam=new THREE.OrthographicCamera(-1,1,1,-1,0,1),dvMat=new THREE.MeshBasicMaterial({toneMapped:false});dvScene.add(new THREE.Mesh(new THREE.PlaneGeometry(2,2),dvMat));let dvTex=null;
@@ -332,6 +365,13 @@ export async function open3D(o){o=o||{};
       for(let i=0;i<N.count;i++){n.fromBufferAttribute(N,i).applyMatrix3(nm).normalize();let t=(n.dot(f.frame.fw)+.3)/.6;t=Math.max(0,Math.min(1,t));t=t*t*(3-2*t);
         c.copy(BC).lerp(FC,t);a[i*3]=c.r;a[i*3+1]=c.g;a[i*3+2]=c.b;}
       g.setAttribute('color',new THREE.BufferAttribute(a,3));m.material.vertexColors=true;m.material.color.set(0xffffff);m.material.needsUpdate=true;}};
+  /* 人物の体（骨で曲げる形）に、ねじれても細くならない曲げ方をつなぐ（v124）。描く直前に、その人物の P（St の世界の行列）を入れる。
+     深度を測るとき（linMat を全部に使う）は、人物の体だけ dqK を入れ、描いたら 0 に戻す（物体の glb はふつうの曲げ方） */
+  const dqHook=(f,m)=>{const d={P:new THREE.Matrix4(),Pi:new THREE.Matrix4()};m.material.userData.dq=d;
+    m.material.onBeforeCompile=sh=>{sh.uniforms.dqP={value:d.P};sh.uniforms.dqPi={value:d.Pi};sh.uniforms.dqK=DQKU;sh.vertexShader=dqShader(sh.vertexShader);};
+    m.onBeforeRender=(r,sc,c,g,mat)=>{let u=mat.userData.dq;if(mat===linMat){u={P:linMat.uniforms.dqP.value,Pi:linMat.uniforms.dqPi.value};linMat.uniforms.dqK.value=DQKU.value;}if(!u)return;
+      u.P.copy(f.St.matrixWorld);u.Pi.copy(u.P).invert();mat.uniformsNeedUpdate=true;};
+    m.onAfterRender=(r,sc,c,g,mat)=>{if(mat===linMat){linMat.uniforms.dqK.value=0;linMat.uniformsNeedUpdate=true;}};};
   /* ===== 人形を1体作る ===== */
   async function makeFig(model){const g=await loadModel(model);const obj=cloneSkel(g.scene);const G=new THREE.Group();
     /* St：体の伸縮（v102）の行列を入れる入れ物。G（位置・大きさ）→ St（伸縮）→ 人形 */
@@ -344,6 +384,7 @@ export async function open3D(o){o=o||{};
     const wp=n=>f.bones[n].getWorldPosition(V());const up=new THREE.Vector3(0,1,0);
     const fw=wp('ball_l').sub(wp('foot_l')).add(wp('ball_r').sub(wp('foot_r')));fw.y=0;fw.normalize();const lf=new THREE.Vector3().crossVectors(up,fw).normalize();f.frame={fw,lf,up};
     paintFB(f);/* 前と背中の色（v123） */
+    for(const m of f.meshes)dqHook(f,m);/* ねじれても細くならない（v124） */
     if(f.bones.Head){const qh=f.bones.Head.getWorldQuaternion(Q()).invert();f.faceL=fw.clone().applyQuaternion(qh);f.faceUpL=up.clone().applyQuaternion(qh);}/* 顔の前・上（頭の骨の中の向き。v115） */
     for(const sd of['l','r'])if(f.bones['foot_'+sd]&&f.bones['ball_'+sd])f['footL_'+sd]=wp('ball_'+sd).sub(wp('foot_'+sd)).normalize().applyQuaternion(f.bones['foot_'+sd].getWorldQuaternion(Q()).invert());/* 足先の向き（足首の骨の中。v121） */
     for(const sd of['l','r'])if(f.bones['hand_'+sd]&&f.bones['middle_01_'+sd])f['handL_'+sd]=wp('middle_01_'+sd).sub(wp('hand_'+sd)).normalize().applyQuaternion(f.bones['hand_'+sd].getWorldQuaternion(Q()).invert());/* 指の向き（手首の骨の中。v116） */
@@ -1102,6 +1143,7 @@ export async function open3D(o){o=o||{};
   const depthBlob=(W,H)=>{const k=depthCanvas(W,H);return k?new Promise(r=>k.toBlob(r,'image/png')):Promise.resolve(null);};
   const thumb=(figs,c2)=>{const k=depthCanvas(120,137,figs,c2);if(!k)return null;const t=document.createElement('canvas');t.width=120;t.height=137;const g=t.getContext('2d');g.fillStyle='#000';g.fillRect(0,0,120,137);g.drawImage(k,0,0);return t.toDataURL('image/jpeg',.8);};
   window.__p3dClose=()=>{window.__p3dClose=null;window.__p3dOk=null;window.removeEventListener('paste',onPaste,true);cancelAnimationFrame(raf);ctl.dispose();renderer.dispose();window.removeEventListener('resize',size);el.remove();};
+  el.__dqk=DQKU;/* 確かめるとき用 */
   el.__api={draw,setView,loadPose,cam,pickAt,scr,thumb:()=>thumb(),toGround:()=>{for(const f of S.figs)toGround(f);draw();}};/* 確かめるとき用 */
   window.addEventListener('resize',size);size();drawUndo();drawObjs();
   /* 新しく開いたとき：「☆ 最初の人物1」のセットがあれば、その人形・体型・付けた物ではじめる（v106） */
