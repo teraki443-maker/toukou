@@ -723,7 +723,7 @@ const FMT={
 
 /* ========== データベース（IndexedDB） ========== */
 let db=null;
-const APP_VER='v126';/* sw.js の VERSION と同じにする */
+const APP_VER='v127';/* sw.js の VERSION と同じにする */
 const STORES=['parts','scenes','works','images','meta','fonts','stamps'];
 function openDB(){return new Promise((res,rej)=>{const r=indexedDB.open('manga4koma',3);r.onupgradeneeded=()=>{const d=r.result;for(const s of STORES)if(!d.objectStoreNames.contains(s))d.createObjectStore(s,{keyPath:'id'});};r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error);});}
 function tx(store,mode,fn){return new Promise((res,rej)=>{if(!db)return res(undefined);const t=db.transaction(store,mode);const req=fn(t.objectStore(store));let out;if(req)req.onsuccess=()=>{out=req.result;};t.oncomplete=()=>res(out);t.onerror=()=>rej(t.error);t.onabort=()=>rej(t.error);});}
@@ -1089,6 +1089,8 @@ function buildPrompt0(sc,D){
   /* タグを { t:タグ, si:人物の番号（人物以外は null）, cat:項目 } にして並べる。
      人物が2人以上のときだけ、人物のタグに番号を付けて、人物ごとに重みを付けられるようにする */
   const multi=slots.length>1;
+  /* 人物を書く順（v127）：深度ポーズで立ち位置がわかるときは、左から右の順。わからない人物は、そのあとに元の順で */
+  const ordI=(()=>{const o=(OPA.order||[]).filter(i=>i<slots.length);return[...o,...slots.map((_,i)=>i).filter(i=>!o.includes(i))];})();
   const I=(arr,cat,si)=>arr.map(t=>({t,cat,si:multi?si:null,p:si}));
   const slotItems=(s,i)=>[...I(s.feat,'chara',i),...I(s.phys,'phys',i),...I(s.out,'outfit',i),...I(s.pose,'action',i),...I(s.act,'act',i),...I(s.face,'face',i),...I(s.body,'body',i),...I(s.other,'other',i),...I(s.add,'add',i),...I(s.pic,'pic',i),...I(s.opa,'depth',i)];
   const restItems=()=>[...I(inter,'inter'),...I(picS,'pic'),...I(bg,'bg'),...I(ang,'angle'),...I(opT,'depth'),...I(add,'add'),...I(oth,'other'),...I(cam,'camera'),...I(lit,'light'),...I(fx,'fx'),...I(npP,'np'),...I(style,'style')];
@@ -1102,14 +1104,14 @@ function buildPrompt0(sc,D){
   const SEP=',\n';
   let used=[];
   if(fmt==='group'){
-    const out=slots.map((s,i)=>{const t=uniqI(slotItems(s,i)).filter(pfI());used.push(...t);const tw=t.map(W).filter(Boolean);return tw.length?`${s.subj}(${tw.join(', ')})`:s.subj;});
+    const out=ordI.map(i=>{const s=slots[i];const t=uniqI(slotItems(s,i)).filter(pfI());used.push(...t);const tw=t.map(W).filter(Boolean);return tw.length?`${s.subj}(${tw.join(', ')})`:s.subj;});
     const r=uniqI([...restItems(),...I(trig,'lora')]).filter(pfI());used.push(...r);
     pos=[...out,...secs(r),loraTxt.join(', ')].filter(Boolean).join(SEP);
   }else if(fmt==='tag'){
-    used=uniqI([...I(trig,'lora'),...slots.flatMap(slotItems),...restItems()]).filter(pfI()).filter(x=>!(slots.length&&COUNT_RE.test(norm(x.t))));
+    used=uniqI([...I(trig,'lora'),...ordI.flatMap(i=>slotItems(slots[i],i)),...restItems()]).filter(pfI()).filter(x=>!(slots.length&&COUNT_RE.test(norm(x.t))));
     /* 人物が1人のときも、人物のタグを1つのセクションにする */
     const secOf2=x=>x.p!=null?'p'+x.p:x.cat;let k=null;const o=[];for(const x of used){const s=secOf2(x);if(s!==k){o.push([]);k=s;}const w=W(x);if(w)o[o.length-1].push(w);}
-    pos=[countTags(slots.map(s=>s.subj)).join(', '),...o.map(a=>a.join(', ')),loraTxt.join(', ')].filter(Boolean).join(SEP);
+    pos=[countTags(ordI.map(i=>slots[i].subj)).join(', '),...o.map(a=>a.join(', ')),loraTxt.join(', ')].filter(Boolean).join(SEP);
   }
   /* 重みを付けられるタグの一覧（プロンプトに入ったタグを、入った順に1回ずつ） */
   const tl=new Set();const tagList=used.filter(x=>{const k=wKey(x.t,x.si);if(tl.has(k))return false;tl.add(k);return true;})
@@ -1129,13 +1131,15 @@ function buildPrompt0(sc,D){
       const bd=(s.sl.body||[]).map(id=>TX_(id)||uniq(T_(id),s.rm).join(', ')).filter(Boolean).join(', ');if(bd)d.push(bd);if(s.other.length)d.push(s.other.join(', '));if(s.add.length)d.push(s.add.join(', '));if(s.pic.length)d.push(s.pic.join(', '));if(s.opa.length)d.push(s.opa.join(', '));return d;};
     if(slots.length===1){const s=slots[0];S2.push(sent([head(s),...details(s)].join(', ')));}
     else if(slots.length>1){
-      S2.push(sent(`${NUMW[slots.length]||slots.length} characters: `+slots.map(s=>`${art(s.subj)} ${s.subj}`).join(' and ')));
+      S2.push(sent(`${NUMW[slots.length]||slots.length} characters${OPA.order?', from left to right':''}: `+ordI.map(i=>`${art(slots[i].subj)} ${slots[i].subj}`).join(' and ')));
     }
     const it=(sc.inter||[]).map(id=>TX_(id)).filter(Boolean),itTags=(sc.inter||[]).filter(id=>!TX_(id)).flatMap(id=>uniq(T_(id),srm));
     for(const x of it)S2.push(sent(x));
     if(itTags.length)S2.push(sent(`They are ${uniq(itTags).join(', ')}`));
     if(picS.length)S2.push(sent(picS.join(', ')));
-    if(slots.length>1)slots.forEach((s,i)=>S2.push(sent([`The ${ORD[i]||(i+1)+'th'} is ${head(s)}`,...details(s)].join(', '))));
+    /* 立ち位置がわかる人物は「On the left is …」の形（立ち位置のタグは文の頭に入れたので、説明からは外す） */
+    if(slots.length>1)ordI.forEach((i,j)=>{const s=slots[i],sd=(OPA.side||[])[i];if(sd)s.opa=s.opa.filter(t=>t!==DP_SIDE[sd]);
+      S2.push(sent([`${sd?(sd==='center'?'In the center is':`On the ${sd} is`):`The ${ORD[j]||(j+1)+'th'} is`} ${head(s)}`,...details(s)].join(', ')));});
     const bgt=TX_(sc.bg)||bg.join(', ');if(bgt)S2.push(sent(TX_(sc.bg)?bgt:'Background: '+bgt));
     if(add.length)S2.push(sent(add.join(', ')));
     if(oth.length)S2.push(sent(oth.join(', ')));
@@ -4908,17 +4912,33 @@ const dpBg=p=>{const b=((p&&p.dp)||{}).bg;return typeof b==='number'?b:16;};
 const dpN=p=>{const d=(p&&p.dp)||{};return d.n||(d.pose3d&&Array.isArray(d.pose3d.figs)&&d.pose3d.figs.length)||1;};
 /* プロンプトに入るタグ。per[i] は人物 i、scene は全体。
    2人のポーズ（dpN=2）を人物 i に選ぶと、人物 i に人物1のタグ（p.tags）、人物 i+1 に人物2のタグ（p.dp.tags2）が入る（人物 i+1 に自分の深度ポーズがないとき） */
-function dpTags(sc){const D=sc&&sc.dpose;const n=((sc&&sc.chars)||[]).length;if(!D||!Array.isArray(D.L))return{per:[],scene:[]};
+/* 体の向きのタグ（v127）。3Dで作ったポーズの p.dp.view[k].f から。左右を反転したときは、右向き・左向きも入れかえる */
+const DP_FACE={v:'facing viewer',a:'facing away',r:'facing right',l:'facing left'};
+const dpFace=(v,flip)=>{const f=v&&v.f;if(!f)return'';return DP_FACE[flip&&(f==='r'||f==='l')?(f==='r'?'l':'r'):f]||'';};
+const DP_SIDE={left:'on left',right:'on right',center:'in center'};
+function dpTags(sc){const D=sc&&sc.dpose;const n=((sc&&sc.chars)||[]).length;if(!D||!Array.isArray(D.L))return{per:[],scene:[],order:null,side:[]};
   const per=[],scene=[],used=[];
   for(let i=0;i<n;i++){const e=D.L[i],p=e&&P_(e.id),t=[];
     if(p){t.push(...splitTags(dpCatTag(p)),...splitTags(p.tags));const a=DP_ANGS.find(x=>x[0]===((p.dp||{}).ang));if(a&&a[2])scene.push(a[2]);
+      const vw=(p.dp||{}).view,fc=dpFace(vw&&vw[0],e.flip);if(fc)t.push(fc);
       if(e.hand)t.push(DP_HAND[e.hand]);if(e.foot)t.push(DP_FOOT[e.foot]);used.push(i);}
     per.push(t);}
-  for(let i=0;i<n-1;i++){const e=D.L[i],p=e&&P_(e.id),e2=D.L[i+1];
-    if(p&&dpN(p)>1&&(p.dp||{}).tags2&&!(e2&&P_(e2.id)))per[i+1].push(...splitTags(p.dp.tags2));}
+  /* 2人のポーズを人物 i に選んだとき、人物 i+1 には人物2のタグと向き */
+  const two=i=>{const e=D.L[i],p=e&&P_(e.id),e2=D.L[i+1];return i+1<n&&p&&dpN(p)>1&&!(e2&&P_(e2.id));};
+  for(let i=0;i<n-1;i++){if(!two(i))continue;const e=D.L[i],p=P_(e.id),vw=(p.dp||{}).view;
+    if((p.dp||{}).tags2)per[i+1].push(...splitTags(p.dp.tags2));const fc=dpFace(vw&&vw[1],e.flip);if(fc)per[i+1].push(fc);}
+  /* 立ち位置（v127）：重ねた絵の中の、人物ごとの横の位置（0〜1）。置き方は dpGeo と同じ考え方（x を決めていなければ、横に等しく並べる）。
+     2人のポーズは、3Dで記録した2人の位置（p.dp.view[k].x）の差を、大きさに合わせて広げる。
+     2人以上の位置がわかり、左端と右端が離れていれば、左から on left・（間は in center）・on right を入れる。order は左からの人物の番号 */
+  const xs=new Array(n).fill(null),its=used.filter(i=>P_(D.L[i].id).img),m=its.length;
+  its.forEach((i,k)=>{const e=D.L[i],p=P_(e.id),sz=e.s!=null?e.s:(m>1?.8:1),ax=e.x!=null?e.x:(m>1?(k+1)/(m+1):.5),vw=(p.dp||{}).view,fx=v=>e.flip?1-v:v;
+    if(two(i)&&vw&&vw[0]&&vw[1]){const c=(fx(vw[0].x)+fx(vw[1].x))/2;xs[i]=ax+(fx(vw[0].x)-c)*sz;xs[i+1]=ax+(fx(vw[1].x)-c)*sz;}
+    else if(m>1||e.x!=null)xs[i]=ax;});
+  const kn=xs.map((x,i)=>x==null?null:{x,i}).filter(Boolean).sort((a,b)=>a.x-b.x);let order=null;const side=[];
+  if(kn.length>1&&kn[kn.length-1].x-kn[0].x>.08){order=kn.map(k=>k.i);kn.forEach((k,j)=>{side[k.i]=j===0?'left':j===kn.length-1?'right':'center';per[k.i].push(DP_SIDE[side[k.i]]);});}
   if(used.length>1){const r=i=>(DP_Z[D.L[i].z]||DP_Z.m).r,mn=Math.min(...used.map(r)),mx=Math.max(...used.map(r));
     if(mn!==mx)for(const i of used){if(r(i)===mn)per[i].push('in foreground');else if(r(i)===mx)per[i].push('in background');}}
-  return{per:per.map(x=>[...new Set(x)]),scene:[...new Set(scene)]};}
+  return{per:per.map(x=>[...new Set(x)]),scene:[...new Set(scene)],order,side};}
 /* 置き方。x・y・s が null なら自動 */
 function dpGeo(e,Lr,W,H,k,n){const z=DP_Z[e.z]||DP_Z.m,k0=Math.min(W/Lr.w,H/Lr.h),bb=Lr.bb,cx=(bb.x1+bb.x2)/2,by=bb.y2;
   const s=e.s!=null?e.s:(n>1?.8:1),kk=k0*s*z.s;
@@ -4963,7 +4983,8 @@ function dpSecHTML(sc){const D=dpGet(sc),chars=sc.chars||[],n=chars.length;
       <div class="row" style="margin:0 0 6px"><label class="switch" style="margin:0"><input type="checkbox" id="dpFlip" ${(D.L[dpSelI]||{}).flip?'checked':''}><span>左右を反転</span></label><button type="button" class="btn ghost sm" id="dpAuto">位置と大きさを自動に戻す</button></div>
       <label class="switch" style="margin:4px 0"><input type="checkbox" id="dpTrans" ${D.trans?'checked':''}><span>保存する PNG の背景を透明にする</span></label>
       <div class="row" style="margin:6px 0 0"><button type="button" class="btn sm" id="dpPng">💾 PNG を保存（${DP_W}×${DP_H}）</button><button type="button" class="btn ghost sm" id="dpAsPart">＋ 深度ポーズの部品として保存</button></div>
-      <p class="hint">絵の人物を指でドラッグすると動かせます。黒い背景は透明として重ねるので、ほかの人物を隠しません。前後は明るさ（白いほど手前）と大きさで表します。PixAI では、保存した PNG を ControlNet の Depth に入れます。</p>`:''}
+      <p class="hint">絵の人物を指でドラッグすると動かせます。黒い背景は透明として重ねるので、ほかの人物を隠しません。前後は明るさ（白いほど手前）と大きさで表します。PixAI では、保存した PNG を ControlNet の Depth に入れます。</p>
+      <p class="hint">深度の画像には男女・体の左右の区別がないので、立ち位置（on left・on right）と、3Dで作ったポーズは体の向き（facing viewer・facing away・facing right・facing left）のタグも自動で入れ、プロンプトの人物も左から順に書きます。前に3Dで作ったポーズは、3Dで開いて保存し直すと向きが入ります。</p>`:''}
     ${!ps?'<p class="hint">深度ポーズはまだありません。「＋」から、コピーした画像を貼り付けて登録できます。</p>':''}
     <p class="hint" style="margin:6px 0 0">プロンプトに入るタグ：${txt||'（なし）'}</p>
   </div>`;}
@@ -5058,10 +5079,10 @@ async function dpOpen3D(src){let m;try{m=await import('./pose3d.js');}catch(e){t
   const blib={list:()=>S.meta.p3dBodies||[],save:it=>{const L=S.meta.p3dBodies||[],i=L.findIndex(x=>x.id===it.id);S.meta.p3dBodies=i>=0?L.map(x=>x.id===it.id?it:x):[it,...L];S.meta.p3dBodiesT=Date.now();dbPut('meta',S.meta);},del:id=>{S.meta.p3dBodies=(S.meta.p3dBodies||[]).filter(x=>x.id!==id);S.meta.p3dBodiesT=Date.now();dbPut('meta',S.meta);}};
   m.open3D({lib,blib,pose:src&&src.dp&&src.dp.pose3d||null,onSave:async(blob,pose,meta)=>{const r=await dpNorm(blob);
     /* 直したとき：タグは、部品の欄が空のときだけ 3D の画面のタグを入れる（部品の画面で直したタグを消さない） */
-    if(src){const p=P_(src.id);if(!p)return;p.img=r.blob;p.dp=Object.assign({},p.dp||{},{bg:r.bg,h:r.h,cut:[],pose3d:pose,n:(meta&&meta.n)||1});
+    if(src){const p=P_(src.id);if(!p)return;p.img=r.blob;p.dp=Object.assign({},p.dp||{},{bg:r.bg,h:r.h,cut:[],pose3d:pose,n:(meta&&meta.n)||1,view:(meta&&meta.view)||[]});
       if(meta&&!p.tags&&meta.tags)p.tags=meta.tags;if(meta&&!p.dp.tags2&&meta.tags2)p.dp.tags2=meta.tags2;await saveNow('parts',p);for(const k in dpLCache)if(k.startsWith(p.id+':'))delete dpLCache[k];toast('3Dのポーズで画像を作り直しました');render(true);return;}
     const k=S.parts.filter(x=>x.type==='depth').length+1;
-    const p={id:uid(),type:'depth',name:(meta&&meta.name)||('3Dポーズ '+k),tags:(meta&&meta.tags)||'',subject:'',weight:'',loraName:'',neg:'',memo:'3Dの人形で作成',text:'',img:r.blob,dp:{cat:(meta&&meta.cat)||'',ang:'',bg:r.bg,h:r.h,cut:[],tol:1.2,gap:2,shrink:0,pose3d:pose,n:(meta&&meta.n)||1,tags2:(meta&&meta.tags2)||''},created:Date.now()};
+    const p={id:uid(),type:'depth',name:(meta&&meta.name)||('3Dポーズ '+k),tags:(meta&&meta.tags)||'',subject:'',weight:'',loraName:'',neg:'',memo:'3Dの人形で作成',text:'',img:r.blob,dp:{cat:(meta&&meta.cat)||'',ang:'',bg:r.bg,h:r.h,cut:[],tol:1.2,gap:2,shrink:0,pose3d:pose,n:(meta&&meta.n)||1,tags2:(meta&&meta.tags2)||'',view:(meta&&meta.view)||[]},created:Date.now()};
     S.parts.push(p);await saveNow('parts',p);render(true);setTimeout(()=>openDepthPart(p.id,()=>render(true)),250);}});}
 /* ===== 深度ポーズの部品を直す =====
    opt.noNext：「保存して次を貼り付け」を出さない（シーンの人物に選ぶときなど） */

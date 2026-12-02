@@ -32,6 +32,7 @@
        横はおなかの幅（W）で丸く、少し横へもふくらむ。男性も同じ。
    ・バーのある行の数字の横に ↺（リセット）ボタン（v120）。押すと、ふつうの値（位置 0、伸縮・体型 100% など）に戻す。
    ・足先の向きの矢印（v121）：足首（foot_l・foot_r）を選ぶと、足首から足先（ball）へ矢印。なぞると、足首の前後・左右と、もものひねりで足先をその向きへ（aimHand と同じ）。
+   ・v127：深度ポーズとして保存するとき、人物ごとの画像の中の左右の位置と体の向き（meta.view）も渡す（figView。シーンで立ち位置・向きのタグを作る）。
    ・v126：保存したポーズの「入れかえる」で、体に付けていた物体が消えていたのを直した（keepAtt・reAtt。作り直した同じ番号の人物に付け直す）。
    ・v125：最初からあるポーズの「仰向け・胸を反らす」を消し、「両膝を立てて仰向け」を足した。
    ・ねじれても細くならない（v124）：ふつうの骨の曲げ方（頂点を骨の行列の重みで混ぜる）は、強くねじると関節が包み紙のように細くなる。
@@ -738,7 +739,17 @@ vec4 dqDual(vec4 q,vec3 t){return .5*vec4(q.w*t+cross(t,q.xyz),-dot(t,q.xyz));}
     if(miss)toast3(miss+'個の物体が見つかりませんでした（この端末に取り込まれていない glb です）');
     msg.hidden=true;if(first>=0)S.cur=first;S.osel=null;selJoint(null);drawFigs();drawObjs();render();for(const f of S.figs)overLim(f);return fs.length-take.length;};
   /* 深度ポーズとして保存するときに渡す情報。tags は人物1、tags2 は人物2 のタグ、n は人数 */
-  const metaOut=()=>({name:(S.meta&&S.meta.name)||'',cat:(S.meta&&S.meta.cat)||'',tags:(S.figs[0]&&S.figs[0].tags)||'',tags2:(S.figs[1]&&S.figs[1].tags)||'',n:S.figs.length});
+  const metaOut=()=>({name:(S.meta&&S.meta.name)||'',cat:(S.meta&&S.meta.cat)||'',tags:(S.figs[0]&&S.figs[0].tags)||'',tags2:(S.figs[1]&&S.figs[1].tags)||'',n:S.figs.length,view:figView()});
+  /* 人物ごとの、深度の画像の中での左右の位置と体の向き（v127）。シーンで、立ち位置・向きのタグを作るのに使う。
+     x：体のまん中（骨盤と首の間）の横の位置（画像の左端 0〜右端 1）。
+     f：体の前（左肩→右肩と、骨盤→首から求める）がカメラに対してどちらを向くか。'v' こちら向き・'a' 背中・'r' 画像の右向き・'l' 左向き・'' わからない（寝そべって上や下を向くなど） */
+  const figView=()=>{if(!S.figs.length)return[];poseAll();const c2=cam.clone();c2.aspect=OW/OH;c2.updateProjectionMatrix();c2.updateMatrixWorld();
+    const R=V().setFromMatrixColumn(c2.matrixWorld,0),B=V().setFromMatrixColumn(c2.matrixWorld,2);
+    return S.figs.map(f=>{const w=n=>f.bones[n]?f.bones[n].getWorldPosition(V()):null,pv=w('pelvis'),nk=w('neck_01')||w('Head'),ul=w('upperarm_l'),ur=w('upperarm_r');
+      if(!pv||!nk)return{x:.5,f:''};const ctr=pv.clone().add(nk).multiplyScalar(.5),x=+((ctr.clone().project(c2).x+1)/2).toFixed(3);
+      if(!ul||!ur)return{x,f:''};const up=nk.clone().sub(pv),lf=ul.clone().sub(ur),fw=V().crossVectors(lf,up).normalize();
+      const fr=fw.dot(B),sd=fw.dot(R);if(Math.hypot(fr,sd)<.5)return{x,f:''};const a=Math.atan2(sd,fr)/D2R;
+      return{x,f:Math.abs(a)<50?'v':Math.abs(a)>130?'a':a>0?'r':'l'};});};
   const poseData=()=>({figs:S.figs.map(f=>{const a={};for(const[b,v]of Object.entries(f.ang))if(v.some(x=>x))a[b]=v.map(x=>Math.round(x*10)/10);return{model:f.model,a,pos:f.pos.map(x=>+x.toFixed(4)),...(f.yaw?{yaw:+(+f.yaw).toFixed(1)}:{}),...(f.tilt?{tilt:+(+f.tilt).toFixed(1)}:{}),scale:+f.scale.toFixed(3),...(f.scl.some(v=>v!==1)?{scl:f.scl.map(v=>+v.toFixed(3))}:{}),...(f.tags?{tags:f.tags}:{}),...(Object.keys(bodyClean(f.body)).length?{body:bodyClean(f.body)}:{})};}),
     cam:{p:cam.position.toArray().map(v=>+v.toFixed(4)),t:ctl.target.toArray().map(v=>+v.toFixed(4))},...(S.objs.length?{objs:S.objs.map(objData)}:{})});
 
@@ -1154,7 +1165,7 @@ vec4 dqDual(vec4 q,vec3 t){return .5*vec4(q.w*t+cross(t,q.xyz),-dot(t,q.xyz));}
   const thumb=(figs,c2)=>{const k=depthCanvas(120,137,figs,c2);if(!k)return null;const t=document.createElement('canvas');t.width=120;t.height=137;const g=t.getContext('2d');g.fillStyle='#000';g.fillRect(0,0,120,137);g.drawImage(k,0,0);return t.toDataURL('image/jpeg',.8);};
   window.__p3dClose=()=>{window.__p3dClose=null;window.__p3dOk=null;window.removeEventListener('paste',onPaste,true);cancelAnimationFrame(raf);ctl.dispose();renderer.dispose();window.removeEventListener('resize',size);el.remove();};
   el.__dqk=DQKU;/* 確かめるとき用 */
-  el.__api={draw,render,applyOne,setView,loadPose,cam,pickAt,scr,thumb:()=>thumb(),toGround:()=>{for(const f of S.figs)toGround(f);draw();}};/* 確かめるとき用 */
+  el.__api={figView,metaOut,draw,render,applyOne,setView,loadPose,cam,pickAt,scr,thumb:()=>thumb(),toGround:()=>{for(const f of S.figs)toGround(f);draw();}};/* 確かめるとき用 */
   window.addEventListener('resize',size);size();drawUndo();drawObjs();
   /* 新しく開いたとき：「☆ 最初の人物1」のセットがあれば、その人形・体型・付けた物ではじめる（v106） */
   const d1=!o.pose&&(BL.list()||[]).find(x=>x.def===1);
