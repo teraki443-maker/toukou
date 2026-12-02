@@ -576,7 +576,7 @@ export async function open3D(o){o=o||{};
     const p=d.pos;f.pos=!p?[0,0,0]:p.length===2?[p[0],0,p[1]]:p.slice(0,3);f.yaw=+d.yaw||0;f.tilt=+d.tilt||0;f.scale=d.scale||1;if(Array.isArray(d.scl)&&d.scl.length===3)f.scl=d.scl.map(Number);f.tags=d.tags||'';f.body=bodyClean(d.body);applyBody(f);if(!p||p.length===2)toGround(f);scene.add(f.G);S.figs.push(f);return f;};
   const changeModel=async m=>{const f=F();if(!f||f.model===m)return;msg.hidden=false;msg.textContent='人形を読み込んでいます…';let n;
     try{n=await makeFig(m);}catch(e){msg.hidden=true;toast3('人形を読み込めませんでした');return;}
-    snap();n.ang=JSON.parse(JSON.stringify(f.ang));n.pos=f.pos.slice();n.scale=f.scale;n.scl=f.scl.slice();n.tags=f.tags;n.body=Object.assign({},f.body);applyBody(n);for(const x of S.objs)if(x.att&&x.att.fig===f)x.att.fig=n;/* 体に付けた物体は、新しい人形に付けかえる */removeFig(f);scene.add(n.G);S.figs[S.cur]=n;msg.hidden=true;selJoint(null);drawFigs();draw();};
+    snap();n.ang=JSON.parse(JSON.stringify(f.ang));n.pos=f.pos.slice();n.yaw=f.yaw||0;n.tilt=f.tilt||0;/* 向き・傾き（v110・v111）も引きつぐ */n.scale=f.scale;n.scl=f.scl.slice();n.tags=f.tags;n.body=Object.assign({},f.body);applyBody(n);for(const x of S.objs)if(x.att&&x.att.fig===f)x.att.fig=n;/* 体に付けた物体は、新しい人形に付けかえる */removeFig(f);scene.add(n.G);S.figs[S.cur]=n;msg.hidden=true;selJoint(null);drawFigs();draw();};
   /* ポーズを丸ごと読みこむ（keep が true なら、戻すの記録は消さない） */
   const loadPose=async(ps,keep)=>{msg.hidden=false;msg.textContent='人形を読み込んでいます…';
     for(const f of S.figs)removeFig(f);S.figs=[];S.cur=0;if(!keep){S.undo=[];drawUndo();}
