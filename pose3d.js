@@ -32,6 +32,7 @@
        横はおなかの幅（W）で丸く、少し横へもふくらむ。男性も同じ。
    ・バーのある行の数字の横に ↺（リセット）ボタン（v120）。押すと、ふつうの値（位置 0、伸縮・体型 100% など）に戻す。
    ・足先の向きの矢印（v121）：足首（foot_l・foot_r）を選ぶと、足首から足先（ball）へ矢印。なぞると、足首の前後・左右と、もものひねりで足先をその向きへ（aimHand と同じ）。
+   ・v126：保存したポーズの「入れかえる」で、体に付けていた物体が消えていたのを直した（keepAtt・reAtt。作り直した同じ番号の人物に付け直す）。
    ・v125：最初からあるポーズの「仰向け・胸を反らす」を消し、「両膝を立てて仰向け」を足した。
    ・ねじれても細くならない（v124）：ふつうの骨の曲げ方（頂点を骨の行列の重みで混ぜる）は、強くねじると関節が包み紙のように細くなる。
        描くときに、デュアルクォータニオンの曲げ方（回転と移動を混ぜるので太さが保たれる）を DQK（9 割）、ふつうの曲げ方を 1 割で混ぜる（dqShader）。
@@ -1006,6 +1007,13 @@ vec4 dqDual(vec4 q,vec3 t){return .5*vec4(q.w*t+cross(t,q.xyz),-dot(t,q.xyz));}
   /* ===== 体型・持ち物のセット（v106）：{id,name,body,model,items?:[{id,name,scl,b,p,q}],def?:1|2} =====
      items：人物の体に付けた物体（b 部位の骨、p・q 骨の中の位置・向き）。items がない古いセットは体型だけ */
   const itemsOf=f=>{poseAll();return S.objs.filter(x=>x.att&&x.att.fig===f&&x.att.lp).map(x=>({id:x.id,name:x.name,scl:x.scl.map(v=>+v.toFixed(3)),b:x.att.b,p:x.att.lp.toArray().map(r4),q:x.att.lq.toArray().map(v=>+v.toFixed(5))}));};
+  /* 入れかえるとき（v126）：人物を作り直すと、体に付けていた物体が外れて消えてしまうので、付けていた物体（人物の番号ごと）を覚えておき、
+     作り直した同じ番号の人物に付け直す。呼び出したポーズに、その人物に付けた物体があるときは、そちらを使う（覚えた物は付けない） */
+  const keepAtt=()=>{poseAll();return S.objs.filter(x=>x.att&&x.att.lp&&S.figs.includes(x.att.fig)).map(x=>({o:x,i:S.figs.indexOf(x.att.fig)}));};
+  const reAtt=kept=>{const has=new Set(S.objs.filter(x=>x.att&&S.figs.includes(x.att.fig)).map(x=>S.figs.indexOf(x.att.fig)));let n=0;
+    for(const k of kept){const f=S.figs[k.i];if(!f||has.has(k.i)||!f.bones[k.o.att.b]||S.objs.includes(k.o))continue;
+      k.o.att.fig=f;k.o._wp=k.o.pos.slice();k.o._wr=k.o.rot.slice();scene.add(k.o.G);S.objs.push(k.o);n++;}
+    if(n){drawObjs();draw();}return n;};
   /* 人物 f に付いている物体を外して、items を付ける */
   const putItems=async(f,items)=>{const old=S.objs.filter(x=>x.att&&x.att.fig===f);old.forEach(removeObj);S.objs=S.objs.filter(x=>!old.includes(x));S.osel=null;let miss=0;
     for(const it of items||[]){if(!f.bones[it.b])continue;try{const ob=await makeObj({id:it.id,name:it.name,scl:it.scl});
@@ -1113,7 +1121,8 @@ vec4 dqDual(vec4 q,vec3 t){return .5*vec4(q.w*t+cross(t,q.xyz),-dot(t,q.xyz));}
     $$('[data-ladd]').forEach(b=>b.onclick=async()=>{const it=pick(b);if(!it)return;const skip=await addPose(poseOf(it));if(!S.meta)S.meta=it.meta||null;
       toast3('「'+it.name+'」を足しました'+(skip?'（人物は2人までなので、人物'+skip+'人は足していません）':''));});
     /* 入れかえる：保存したときと同じにする（人物・物体・カメラ） */
-    $$('[data-lu]').forEach(b=>b.onclick=async()=>{const it=pick(b);if(!it)return;const ps=poseOf(it);ps.objs=ps.objs||[];await loadPose(ps,true);S.meta=it.meta||null;toast3('「'+it.name+'」に入れかえました');});
+    $$('[data-lu]').forEach(b=>b.onclick=async()=>{const it=pick(b);if(!it)return;const ps=poseOf(it);ps.objs=ps.objs||[];
+      const kept=keepAtt();await loadPose(ps,true);const n=reAtt(kept);S.meta=it.meta||null;toast3('「'+it.name+'」に入れかえました'+(n?'（体に付けていた物は、そのまま付けています）':''));});
     /* 形だけ当てる（1人のポーズ）：選んでいる人物に関節の角度とタグだけを当てる */
     $$('[data-lone]').forEach(b=>b.onclick=()=>{const it=pick(b);if(!it)return;const d=poseOf(it).figs[0];applyOne(d);if(d.tags&&F())F().tags=d.tags;S.meta=it.meta||null;toast3('「'+it.name+'」の形を人物'+(S.cur+1)+'に当てました');});
     $$('[data-ld]').forEach(b=>b.onclick=()=>{const it=L.find(x=>x.id===b.dataset.ld);if(!it||!confirm('「'+it.name+'」を消しますか？'))return;o.lib.del(it.id);drawLib();});
@@ -1145,7 +1154,7 @@ vec4 dqDual(vec4 q,vec3 t){return .5*vec4(q.w*t+cross(t,q.xyz),-dot(t,q.xyz));}
   const thumb=(figs,c2)=>{const k=depthCanvas(120,137,figs,c2);if(!k)return null;const t=document.createElement('canvas');t.width=120;t.height=137;const g=t.getContext('2d');g.fillStyle='#000';g.fillRect(0,0,120,137);g.drawImage(k,0,0);return t.toDataURL('image/jpeg',.8);};
   window.__p3dClose=()=>{window.__p3dClose=null;window.__p3dOk=null;window.removeEventListener('paste',onPaste,true);cancelAnimationFrame(raf);ctl.dispose();renderer.dispose();window.removeEventListener('resize',size);el.remove();};
   el.__dqk=DQKU;/* 確かめるとき用 */
-  el.__api={draw,setView,loadPose,cam,pickAt,scr,thumb:()=>thumb(),toGround:()=>{for(const f of S.figs)toGround(f);draw();}};/* 確かめるとき用 */
+  el.__api={draw,render,applyOne,setView,loadPose,cam,pickAt,scr,thumb:()=>thumb(),toGround:()=>{for(const f of S.figs)toGround(f);draw();}};/* 確かめるとき用 */
   window.addEventListener('resize',size);size();drawUndo();drawObjs();
   /* 新しく開いたとき：「☆ 最初の人物1」のセットがあれば、その人形・体型・付けた物ではじめる（v106） */
   const d1=!o.pose&&(BL.list()||[]).find(x=>x.def===1);
