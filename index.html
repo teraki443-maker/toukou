@@ -634,6 +634,7 @@ details.nh .nhb .sec{border:0;padding:0;background:none;box-shadow:none}
 .p3oc{border:0;background:#ff8a00;color:#fff;border-radius:999px;padding:6px 12px;font-size:12px;flex:none}
 .p3oax button[data-oa="ax"]{color:var(--c);font-weight:700}.p3oax button[data-oa="ax"].on{background:var(--c);border-color:var(--c);color:#fff}
 #p3d .p3stage{position:sticky;z-index:1}
+.p3pr button.p3rs{width:34px;flex:none;font-size:17px;color:var(--sub)}/* リセット（v120） */
 .p3pr input.p3rg{flex:1;min-width:0;height:40px;border:0;padding:0;margin:0;background:transparent;-webkit-appearance:none;appearance:none;touch-action:pan-y;cursor:pointer}
 .p3rg::-webkit-slider-runnable-track{height:6px;border-radius:3px;background:var(--line2)}.p3rg::-webkit-slider-thumb{-webkit-appearance:none;width:28px;height:28px;margin-top:-11px;border-radius:50%;background:#4c5fd5;border:3px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,.35)}
 .p3rg::-moz-range-track{height:6px;border-radius:3px;background:var(--line2)}.p3rg::-moz-range-thumb{width:22px;height:22px;border-radius:50%;background:#4c5fd5;border:3px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,.35)}
@@ -722,7 +723,7 @@ const FMT={
 
 /* ========== データベース（IndexedDB） ========== */
 let db=null;
-const APP_VER='v116';/* sw.js の VERSION と同じにする */
+const APP_VER='v120';/* sw.js の VERSION と同じにする */
 const STORES=['parts','scenes','works','images','meta','fonts','stamps'];
 function openDB(){return new Promise((res,rej)=>{const r=indexedDB.open('manga4koma',3);r.onupgradeneeded=()=>{const d=r.result;for(const s of STORES)if(!d.objectStoreNames.contains(s))d.createObjectStore(s,{keyPath:'id'});};r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error);});}
 function tx(store,mode,fn){return new Promise((res,rej)=>{if(!db)return res(undefined);const t=db.transaction(store,mode);const req=fn(t.objectStore(store));let out;if(req)req.onsuccess=()=>{out=req.result;};t.oncomplete=()=>res(out);t.onerror=()=>rej(t.error);t.onabort=()=>rej(t.error);});}

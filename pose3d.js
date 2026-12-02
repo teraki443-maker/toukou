@@ -27,8 +27,13 @@
    ・手の向きの矢印（v116）：手首（hand_l・hand_r）を選ぶと、手首から指の向きへオレンジの矢印を出す。矢印の先をなぞると、指がその向きを向く。
        手首の「前後」「左右」と、ひじ（lowerarm）の「ひねり」の3つを、数で少しずつ合わせて求める（aimHand。動きの少ない答えを選ぶ）。
        指の向きは、作ったときの手首→中指の付け根（middle_01）を、手首の骨の中の向きに直して覚える（f.handL_l・f.handL_r）。
-   ・胸の形（v116）：大きくすると、重さで下にたれる釣り鐘の形にふくらむ（bustShape）。上はなだらかな坂、いちばん出る所は下の方、
-       下側は丸く張って付け根の線（体との境）からこぼれるように下がる。先は少し外へ向く。大きいほど、いちばん出る所が下がり、下へたれる。
+   ・おなか（v120）：bellyShape。胸の付け根の下（yTop）から股の上（yBot）までを、なだらかな山の形で前へ出す。
+       いちばん出る所は上から6割ほど（へその少し下）。上・下の端はなめらかに 0 へ（みぞおちだけが出たり、下腹が段になったりしない）。
+       横はおなかの幅（W）で丸く、少し横へもふくらむ。男性も同じ。
+   ・バーのある行の数字の横に ↺（リセット）ボタン（v120）。押すと、ふつうの値（位置 0、伸縮・体型 100% など）に戻す。
+   ・胸の形（v116・v118）：bustShape。付け根の楕円（上は鎖骨の下、下は付け根の線まで。その下の肋骨は動かさない）の中を、
+       体の中の中心から外へ広げる（前だけでなく上下・左右にも。上へは控えめ）。真ん中は同じだけ広げ、縁だけなめらかに 0 へ（とがらない）。
+       大きくすると、付け根の上を中心に下へ回して、重さでたれる形にする（下側ほど強く。大きいほど強く）。
    ・上半身（肩・二の腕・ひじ・手首）・下半身（もも・ひざ・足首）を、左右どちらかに合わせて対称にできる（角度の決まりが左右で鏡写しなので、角度をそのまま写す）。
    ・最初からあるポーズ（PRESETS）。呼び出すと、名前・タグ・カテゴリも覚え、保存するときに部品に入れる（onSave の3つめ）。
    ・深度の画像は、手前ほど白、奥ほど黒（背景は透明）。800×912 の PNG。
@@ -105,7 +110,7 @@ const BODY=[
   ['長さ・肩幅',[['lArm','腕の長さ',.7,1.4],['lLeg','脚の長さ',.7,1.4],['lTor','胴の長さ',.7,1.4],['lNeck','首の長さ',.5,1.8],['shW','肩幅',.6,1.6]]],
   ['頭・首',[['head','頭の大きさ',.7,1.4],['neckW','首の太さ',.6,1.8]]],
   ['胴',[['chW','胸まわりの横幅',.7,1.6],['chD','胸まわりの厚み',.7,1.8],['wW','ウエストの横幅',.6,1.8],['wD','ウエストの厚み',.6,1.8],['hW','腰まわりの横幅',.7,1.6],['hD','腰まわりの厚み',.7,1.8]]],
-  ['ふくらみ',[['bust','胸の大きさ',.4,2.4],['butt','お尻の大きさ',.5,2.2],['belly','おなかの出方',.5,2.5]]],
+  ['ふくらみ',[['bust','胸の大きさ',.4,3],['butt','お尻の大きさ',.5,2.2],['belly','おなかの出方',.5,2.5]]],
   ['腕',[['uaW','二の腕の太さ',.6,2],['uaD','二の腕の厚み',.6,1.8],['faW','前腕の太さ',.6,2],['faD','前腕の厚み',.6,1.8],['hand','手の大きさ',.7,1.4]]],
   ['脚',[['thW','太ももの太さ',.6,2],['thD','太ももの厚み',.6,1.8],['caW','ふくらはぎの太さ',.6,2],['caD','ふくらはぎの厚み',.6,1.8],['foot','足の大きさ',.7,1.4]]]];
 const BKEY=Object.fromEntries(BODY.flatMap(([,L])=>L.map(r=>[r[0],r])));
@@ -378,26 +383,38 @@ export async function open3D(o){o=o||{};
     if(hh('spine_02')&&hh('neck_01')&&hh('spine_03'))pair('bust',/^(spine_0[23]|clavicle_[lr])$/,hh('spine_02').y,hh('neck_01').y,hh('spine_03'),1,.62,.05,.09,.6);
     if(hh('thigh_l')&&hh('spine_01')&&hh('pelvis'))pair('butt',/^(pelvis|thigh_[lr])$/,hh('thigh_l').y-.1*H,hh('spine_01').y,hh('pelvis'),-1,.75,.06,.1,.6);
     if(hh('pelvis')&&hh('spine_02')){const c=pick(/^(spine_0[12]|pelvis)$/,hh('pelvis').y+.02*H,hh('spine_02').y,hh('pelvis'),0,1);
-      /* おなか（v107）：yb より下（股の上）では効かせない（下腹が段になって飛び出さないように）。L：体の左 */
-      const yb=hh('thigh_l')?hh('thigh_l').y+.02*H:c.y-.12*H;
-      if(c){const R=.095*H;f.bumps.push({key:'belly',re:/^(spine_0[12]|pelvis)$/,R,D:fw.clone(),U,L:lf.clone(),yb,band:.07*H,back:.55,p:[c],c:[c.clone().addScaledVector(fw,-R*.55)]});}}};
+      /* おなか（v120）：胸の付け根の下（胸がなければ spine_02 の少し上）から、股の上まで。c：まん中の線のいちばん前の点（横の中心・前後の基準） */
+      const bu=f.bumps.find(x=>x.key==='bust'),yTop=bu?bu.p[0].y-bu.R*.85:hh('spine_02').y+.02*H,yBot=hh('thigh_l')?hh('thigh_l').y+.02*H:hh('pelvis').y;
+      if(c&&yTop>yBot+.05*H)f.bumps.push({key:'belly',re:/^(spine_0[12]|pelvis)$/,shape:1,c:[c.clone()],p:[c.clone()],R:.095*H,U,D:fw.clone(),L:lf.clone(),yTop,yBot,W:.11*H});}};
   /* 胸の形（v116）：重さで下にたれる釣り鐘の形。左右それぞれ、いちばん出ている所 p（休めの姿勢）のまわりの楕円の範囲で、前へ押し出す。
        u：p からの上下（R が 1）、l：外への横、x：押し出しの高さ（0〜1）。上の坂はなだらか（u が上ほど小さく）、下は丸く張る。
        いちばん出る所 ua は、大きいほど下がる。下側は大きいほど下へも動かす（たれ）。先は少し外へ向ける。小さくするときは、平らに寄せるだけ */
+  /* おなか（v120）：t＝上の端 0〜下の端 1。山の形 sin(π t^1.25)^0.9（ふっくら丸く、いちばん出る所は t≈0.57） */
+  const bellyShape=(b,v,q,s)=>{/* 骨の重みは使わない（頂点ごとにばらついて、一部だけ飛び出すため）。高さ・横・前の位置だけで決める */if(v.y>=b.yTop||v.y<=b.yBot)return;const t=(b.yTop-v.y)/(b.yTop-b.yBot),tt=Math.pow(t,1.25),x=Math.pow(Math.sin(Math.PI*tt),.9);
+    q.subVectors(v,b.c[0]);const l=q.dot(b.L)/b.W;if(Math.abs(l)>=1)return;const lat=Math.pow(1-l*l,.8);
+    /* 前の面より奥（背中側）は動かさない */
+    const fr=Math.max(0,Math.min(1,(q.dot(b.D)+.06*b.R/.095*1)/(.05*b.R/.095)));if(fr<=0)return;
+    const w=x*lat*fr,A=(s>=1?.7:.6)*(s-1)*b.R;if(w<=0)return;
+    v.addScaledVector(b.D,A*w).addScaledVector(b.L,l*A*.25*w);};
   const bustShape=(b,v,q,s,wr)=>{const R=b.R,ov=Math.max(0,s-1),mid=b.p[0].clone().add(b.p[1]).multiplyScalar(.5),ax=new THREE.Vector3().crossVectors(b.D,b.U).normalize();
     for(let j=0;j<2;j++){const pk=b.p[j];q.subVectors(v,pk);const u=q.dot(b.U)/R,side=Math.sign(pk.clone().sub(mid).dot(b.Lf))||1,l=q.dot(b.Lf)*side/R;
-      const top=1.3,bot=-1.05,ua=-.2-.25*Math.min(ov,1.6);if(u>top||u<bot)continue;
-      /* 横の広さ：下ほど少し広い（釣り鐘）。内側（谷間）は狭め */
-      const lowness=Math.max(0,Math.min(1,(top-u)/(top-bot))),hw=(l>=0?1.05:.8)*(.78+.32*lowness);if(Math.abs(l)>=hw)continue;
+      /* 付け根の範囲（楕円）：上は鎖骨の下まで、下は付け根の線（体との境）まで。その下の肋骨は動かさない。外は脇の近くまで、内は谷間まで */
+      const top=1.25,bot=-.8,lout=1.25,lin=.85,un=u>=0?u/top:u/-bot,ln=l>=0?l/lout:l/-lin,r=Math.sqrt(un*un+ln*ln);if(r>=1)continue;
       /* 前の面より奥（背中側）は動かさない */
       const fr=Math.max(0,Math.min(1,(q.dot(b.D)/R+.55)/.35));if(fr<=0)continue;
-      let x;if(u>=ua){const t=(top-u)/(top-ua);x=t*t*(3-2*t)*(.55+.45*t);}else{const t=(ua-u)/(ua-bot);x=Math.pow(Math.max(0,1-t*t),.8);}
-      const lt=Math.abs(l)/hw,lat=Math.pow(Math.max(0,1-lt*lt),.8),w=x*lat*fr*wr;if(w<=0)continue;
-      const A=(s>=1?.95:.6)*(s-1)*R;
-      v.addScaledVector(b.D,A*w).addScaledVector(b.Lf,side*A*.12*w);
-      /* たれ：押し出した分を、付け根の上（体の中）を中心に下へ回す。前に出ている所ほど大きく下がり、下側が丸くこぼれる */
-      if(ov>0){const pv=pk.clone().addScaledVector(b.U,R*.75).addScaledVector(b.D,-R*.5),th=Math.min(.75,.36*ov*(1+.3*Math.max(0,s-1.6)))*w;
-        q.subVectors(v,pv).applyAxisAngle(ax,-th);/* D×U のまわりに －：前が下へ */v.copy(pv).add(q);}}};
+      /* 真ん中は平らに同じだけ（胸ぜんたいがそのまま大きくなる）、縁だけなめらかに 0 へ */
+      const e=Math.max(0,Math.min(1,(r-.4)/.6)),m=(1-e*e*(3-2*e))*fr*wr;if(m<=0)continue;
+      /* 体の中の中心 C から外へ広げる（前だけでなく、上下・左右にも）。上へは控えめ（上はなだらかな坂のまま） */
+      const C=pk.clone().addScaledVector(b.D,-R*.75).addScaledVector(b.U,-R*.1).addScaledVector(b.Lf,side*R*.1);
+      q.subVectors(v,C);const up=q.dot(b.U);if(up>0)q.addScaledVector(b.U,-up*.6);
+      /* 釣り鐘：下ほど大きく広げる（上は控えめ、下はたっぷり）。大きくすると、外へも少し広がる */
+      const low=Math.max(0,Math.min(1,.5-u*.45)),bell=s>=1?.5+.8*low:1;
+      v.addScaledVector(q,(s>=1?.8:.6)*(s-1)*m*bell);
+      if(ov>0)v.addScaledVector(b.Lf,side*R*.22*ov*m*(.35+.65*low));
+      /* たれ：付け根の上（体の中）を中心に下へ回す。下側ほど強く、下がふくらんで付け根の線にかかる */
+      if(ov>0){const pv=pk.clone().addScaledVector(b.U,R*.8).addScaledVector(b.D,-R*.5);
+        const th=Math.min(.6,.3*ov*(1+.3*Math.max(0,s-1.6)))*m*(.4+.6*low);
+        q.subVectors(v,pv).applyAxisAngle(ax,-th);v.copy(pv).add(q);}}};
   /* 骨1本の伸び縮みの行列（休めの姿勢の世界の座標で、骨のもとの位置 h0 を中心に）。B：体型（ふつうのキーは 1） */
   const segMat=(f,nm,B)=>{const sg=f.bseg[nm],h0=f.B0[nm].h,M=new THREE.Matrix4();if(!sg)return M;
     const val=k=>Array.isArray(k)?k.reduce((a,x)=>a+val(x),0)/k.length:k?(B[k]||1):1;
@@ -426,12 +443,13 @@ export async function open3D(o){o=o||{};
       const Ms=d.names.map(nm=>M[nm]||I),v=V(),t=V(),acc=V(),q=V(),n=pa.count;
       for(let i=0;i<n;i++){v.fromArray(d.P,i*3);
         /* ふくらみ：中心から外へ押し出す（小さくするときは中心へ寄せる）。その部位の重みと、前（お尻は後ろ）側だけに効かせる */
-        for(const b of bumps){let wr=0;for(let k=0;k<4;k++){const w=sw.getComponent(i,k);if(w&&b.re.test(d.names[si.getComponent(i,k)]))wr+=w;}if(wr<=0)continue;
+        for(const b of bumps){if(b.shape){bellyShape(b,v,q,B[b.key]);continue;}/* おなか（v120）は位置だけで決める */let wr=0;for(let k=0;k<4;k++){const w=sw.getComponent(i,k);if(w&&b.re.test(d.names[si.getComponent(i,k)]))wr+=w;}if(wr<=0)continue;
           /* 重さ（v105）：効く範囲は上下に少し長いだ円。上の半分はなだらか（押し出しを弱く）、下の半分は重みでふくらみ（押し出しを強く）、
              前に出ている所ほど下へたれる（大きいほど強く）。付け根（体の壁）はあまり動かさない。小さくするときは、たれさせない */
           const s=B[b.key],R2=b.R*b.R,ov=Math.max(0,s-1);
           /* おなか（v107）：前と横へだけふくらませる（上下には伸ばさない）。だ円の範囲で、ふくらみの中心は大きいほど少し下へ（下腹の重み）。
              上はみぞおちへなだらかに、下は股の上（yb）でなめらかに 0 にして、下腹が段になったり、股の前が飛び出したりしないようにする */
+          if(b.shape){bellyShape(b,v,q,s);continue;}
           if(b.L){const pk=b.p[0],c=b.c[0];q.subVectors(v,pk);const tv=q.dot(b.U)/b.R,tl=q.dot(b.L)/(b.R*1.3),tc=-.1-.18*ov,
               rv=(tv-tc)/(tv>tc?1.15:.85),r2=tl*tl+rv*rv;if(r2>=1)continue;
             const bt=Math.max(0,Math.min(1,(v.y-b.yb)/b.band)),bot=bt*bt*(3-2*bt);if(bot<=0)continue;
@@ -884,6 +902,11 @@ export async function open3D(o){o=o||{};
       const num=rg.nextElementSibling;if(num)num.value=v;setBody(f,rg.dataset.bk,v/100);drawBody();};
     rg.onchange=()=>{rg._s=0;drawBody();};});
   $$('[data-bn]').forEach(i=>i.onchange=()=>{const f=F();if(!f)return;const v=parseFloat(i.value);if(!isFinite(v))return drawBody();snap();setBody(f,i.dataset.bn,v/100);i.blur();drawBody();});
+  /* リセットボタン（v120）：バーのある行の数字の横に ↺。押すと、ふつうの値に戻す（数字の欄に入れて、いつもの処理を呼ぶ） */
+  {const def=n=>{const d=n.dataset;if(d.pv!=null)return 0;if(d.fv!=null||d.bn!=null)return 100;if(d.ov!=null)return d.ov==='s'?100:0;if(d.rn!=null)return{op:60,sc:100,x:0,y:0}[d.rn];return null;};
+    $$('.p3pr').forEach(row=>{const num=row.querySelector('input[type=number]');if(!num||!row.querySelector('input.p3rg'))return;const dv=def(num);if(dv==null)return;
+      const b=document.createElement('button');b.type='button';b.className='p3rs';b.textContent='↺';b.title='ふつうの値に戻す';b.setAttribute('aria-label','ふつうの値（'+dv+'）に戻す');num.after(b);
+      b.onclick=()=>{num.value=dv;num.dispatchEvent(new Event('change',{bubbles:true}));num.dispatchEvent(new Event('input',{bubbles:true}));};});}
   /* 保存した体型の入れ物（index.html から blib をもらう。なければこの端末の localStorage） */
   const BL=o.blib||{list:()=>{try{return JSON.parse(localStorage.getItem('p3bodies')||'[]');}catch(_){return[];}},
     save:it=>{const L=BL.list().filter(x=>x.id!==it.id);L.unshift(it);try{localStorage.setItem('p3bodies',JSON.stringify(L));}catch(_){toast3('保存できませんでした');}},
