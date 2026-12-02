@@ -32,6 +32,11 @@
        横はおなかの幅（W）で丸く、少し横へもふくらむ。男性も同じ。
    ・バーのある行の数字の横に ↺（リセット）ボタン（v120）。押すと、ふつうの値（位置 0、伸縮・体型 100% など）に戻す。
    ・足先の向きの矢印（v121）：足首（foot_l・foot_r）を選ぶと、足首から足先（ball）へ矢印。なぞると、足首の前後・左右と、もものひねりで足先をその向きへ（aimHand と同じ）。
+   ・前と背中の色（v123）：人形の前の面は明るいうすいオレンジ、背中の面は暗い青（白黒でも分かるように明るさを大きく変える。paintFB。作ったときの立ち姿で、面の向きと体の前 fw の内積から決め、境目はなだらかに）。
+       頂点の色なので、体を曲げても回しても色は付いたまま。深度の画像は別の材質で描くので、色は入らない。
+   ・制限なしの輪（v123）：「角度の制限をなくす」がオンのときは、関節の輪を、その関節の角度が 0° のときの向き（axisRest。親の骨に付いた向き）で出す。
+       大きく曲げても輪が重なったり傾いたりしない。輪をなぞると、その軸のまわりに骨を回し、前後・左右・ひねりの数は回したあとの向きから求め直す（rotFree・fitAng）。
+       頭（首と連動のとき）は、首と頭を半分ずつ同じ軸のまわりに回す。－5°・＋5° と数字の欄は、今までどおり前後・左右・ひねりの数を変える。
    ・v122：最初からあるポーズを3つ足した（仰向け・胸を反らす／つま先立ちでしゃがみ開脚・両手を床へ／膝を開いた正座で前に両手をつく）。
        左上の ✕ やスマホの「戻る」で閉じるときは「戻りますか？」と聞く（LEAVE_Q・window.__p3dOk）。
    ・I字のポーズ（v121）：股の関節を 175°＋ひねり 30° にしていたので、ねじれて細くなっていた。腰の傾き 35° と股 140° に分け、ひねりをなくした。
@@ -194,7 +199,7 @@ export async function open3D(o){o=o||{};
         <p class="p3hint" style="margin:4px 0 0">写真やイラストを3Dの後ろに出して、見ながらポーズを合わせられます。<b>深度の画像・PNG には入りません</b>。カメラを回しても下絵は動きません。PCでは Ctrl＋V でも貼り付けられます。下絵は保存されず、アプリを閉じるまで残ります。</p></div>
       <div class="p3figs"></div>
       <div class="p3joint"><span class="p3jn">関節：<b>（体の点をタップ）</b></span> <span class="p3ang"></span>
-        <div class="p3leg"><span style="color:${hex(AXC[0])}">● 前後</span><span style="color:${hex(AXC[1])}">● 左右</span><span style="color:${hex(AXC[2])}">● ひねり</span><span>輪を指でなぞると回ります</span></div>
+        <div class="p3leg"><span style="color:${hex(AXC[0])}">● 前後</span><span style="color:${hex(AXC[1])}">● 左右</span><span style="color:${hex(AXC[2])}">● ひねり</span><span>輪を指でなぞると回ります</span><span><b style="color:#f0c49c;text-shadow:0 0 1px #8a6a4a">■</b> 体の前・<b style="color:#34507a">■</b> 背中</span></div>
         <div class="p3row"><button type="button" data-step="-5">－5°</button><button type="button" data-step="5">＋5°</button><button type="button" data-a="hlink" class="p3hl on" hidden>🔗 首と連動：オン</button><button type="button" data-a="resetJ">この関節を戻す</button><button type="button" data-a="armsDown">腕を下ろす</button><button type="button" data-a="resetAll">この人物を戻す</button><button type="button" data-a="nolim" class="p3nl">🔓 角度の制限をなくす</button></div>
         <p class="p3hint p3fh" hidden style="margin:4px 0 0"><b style="color:#e8590c">オレンジの矢印</b>の先（白い玉）をなぞると、<span class="p3fhw">顔</span>がその向きを向きます<span class="p3fhx">（首と連動がオンなら首もいっしょに）</span>。</p>
         <div class="p3sym"><span>左右対称</span><span class="p3sg">上半身<button type="button" data-sym="up" data-from="l">左→右</button><button type="button" data-sym="up" data-from="r">右→左</button></span><span class="p3sg">下半身<button type="button" data-sym="low" data-from="l">左→右</button><button type="button" data-sym="low" data-from="r">右→左</button></span></div></div>
@@ -320,6 +325,13 @@ export async function open3D(o){o=o||{};
   const onPaste=e=>{if(!document.body.contains(el))return;const f=imgOf(e.clipboardData);if(!f)return;e.preventDefault();e.stopImmediatePropagation();refLoad(f);};
   window.addEventListener('paste',onPaste,true);
 
+  /* 前と背中の色（v123）：前 FC（明るいうすいオレンジ）、背中 BC（暗い青）。白黒の画面でも分かれるよう、明るさの差を大きくした。面の向きが横に近い所は、なだらかに混ぜる */
+  const FC=new THREE.Color(0xf6dcc4),BC=new THREE.Color(0x34507a);
+  const paintFB=f=>{const n=V(),c=new THREE.Color(),nm=new THREE.Matrix3();for(const m of f.meshes){const g=m.geometry,N=g.attributes.normal;if(!N)continue;
+      nm.getNormalMatrix(m.matrixWorld);const a=new Float32Array(N.count*3);
+      for(let i=0;i<N.count;i++){n.fromBufferAttribute(N,i).applyMatrix3(nm).normalize();let t=(n.dot(f.frame.fw)+.3)/.6;t=Math.max(0,Math.min(1,t));t=t*t*(3-2*t);
+        c.copy(BC).lerp(FC,t);a[i*3]=c.r;a[i*3+1]=c.g;a[i*3+2]=c.b;}
+      g.setAttribute('color',new THREE.BufferAttribute(a,3));m.material.vertexColors=true;m.material.color.set(0xffffff);m.material.needsUpdate=true;}};
   /* ===== 人形を1体作る ===== */
   async function makeFig(model){const g=await loadModel(model);const obj=cloneSkel(g.scene);const G=new THREE.Group();
     /* St：体の伸縮（v102）の行列を入れる入れ物。G（位置・大きさ）→ St（伸縮）→ 人形 */
@@ -331,6 +343,7 @@ export async function open3D(o){o=o||{};
     /* 体の向き（前 fw・左 lf・上 up）：足首→つま先を前にする */
     const wp=n=>f.bones[n].getWorldPosition(V());const up=new THREE.Vector3(0,1,0);
     const fw=wp('ball_l').sub(wp('foot_l')).add(wp('ball_r').sub(wp('foot_r')));fw.y=0;fw.normalize();const lf=new THREE.Vector3().crossVectors(up,fw).normalize();f.frame={fw,lf,up};
+    paintFB(f);/* 前と背中の色（v123） */
     if(f.bones.Head){const qh=f.bones.Head.getWorldQuaternion(Q()).invert();f.faceL=fw.clone().applyQuaternion(qh);f.faceUpL=up.clone().applyQuaternion(qh);}/* 顔の前・上（頭の骨の中の向き。v115） */
     for(const sd of['l','r'])if(f.bones['foot_'+sd]&&f.bones['ball_'+sd])f['footL_'+sd]=wp('ball_'+sd).sub(wp('foot_'+sd)).normalize().applyQuaternion(f.bones['foot_'+sd].getWorldQuaternion(Q()).invert());/* 足先の向き（足首の骨の中。v121） */
     for(const sd of['l','r'])if(f.bones['hand_'+sd]&&f.bones['middle_01_'+sd])f['handL_'+sd]=wp('middle_01_'+sd).sub(wp('hand_'+sd)).normalize().applyQuaternion(f.bones['hand_'+sd].getWorldQuaternion(Q()).invert());/* 指の向き（手首の骨の中。v116） */
@@ -524,6 +537,10 @@ export async function open3D(o){o=o||{};
     if(k===0)return I.pL.clone().applyQuaternion(pq).normalize();
     if(k===1)return I.rL.clone().applyQuaternion(Q().setFromAxisAngle(I.pL,f.ang[b][0]*D2R)).applyQuaternion(pq).normalize();
     return I.tL.clone().applyQuaternion(bone.getWorldQuaternion(Q())).normalize();};
+  /* 角度が 0° のときの輪の向き（v123。制限なしのとき）。親の骨の中で決まるので、その関節をどう曲げても変わらない */
+  const axisP=(f,b,k)=>{const I=f.info[b];if(k===0)return I.pL.clone();if(k===1)return I.rL.clone();
+    const q=I.dn?Q().setFromAxisAngle(I.rL,I.dn*D2R):Q();return I.tL.clone().applyQuaternion(q.multiply(f.rest[b])).normalize();};
+  const axisRest=(f,b,k)=>axisP(f,b,k).applyQuaternion(f.bones[b].parent.getWorldQuaternion(Q())).normalize();
   const placeMarkers=()=>{const f=F();for(const[i,g]of S.figs.entries())for(const[b]of JOINTS){const m=g.marks[b];if(!m)continue;m.visible=i===S.cur&&!S.depthView;if(!m.visible)continue;g.bones[b].getWorldPosition(m.position);const sc=g.height*g.scale*.018;m.scale.setScalar(b===S.sel?sc*1.5:sc);m.material=b===S.sel?mkSel:mkMat;}
     placeMove();placeSpin();placeFace();
     const z=new THREE.Vector3(0,0,1),jo=!!(f&&S.sel&&f.info[S.sel]),o=O();
@@ -559,7 +576,7 @@ export async function open3D(o){o=o||{};
   const enterMove=tg=>{S.mv=tg;if(tg.t==='fig'){S.cur=tg.i;S.osel=null;selJoint(null);drawFigs();drawObjs();}else{S.osel=tg.i;selJoint(null);drawObjs();}
     toast3('矢印をなぞると、その向きに動きます（赤 左右・緑 上下・青 奥と手前）。何もない所をタップすると終わります');draw();};
   /* 輪の軸（関節を選んでいれば関節、そうでなければ選んでいる物体の X・Y・Z。物体の軸は物体といっしょに傾く） */
-  const gAxis=k=>{const f=F();if(f&&S.sel&&f.info[S.sel])return axisW(f,S.sel,k);const o=O();
+  const gAxis=k=>{const f=F();if(f&&S.sel&&f.info[S.sel])return S.nolim?axisRest(f,S.sel,k):axisW(f,S.sel,k);const o=O();
     return new THREE.Vector3(k===0?1:0,k===1?1:0,k===2?1:0).applyQuaternion(o?o.G.quaternion:Q()).normalize();};
   /* 物体を、自分の軸 k のまわりに deg 度回す（角度は X→Y→Z の順のオイラー角でしまう） */
   const objRot=(k,deg)=>{const o=O();if(!o)return;S.oax=k;poseObj(o);
@@ -789,6 +806,26 @@ export async function open3D(o){o=o||{};
       x=x.map((v,i)=>v+dx[i]);dirOf(x);x=P.map(([bn,k])=>f.ang[bn][k]);}
     dirOf(x);showAng();draw();};
   el.__p3aim=(b,d)=>{const f=F();if(f)aimHand(f,b,new THREE.Vector3(...d).normalize());const h=f.bones[b];h.updateWorldMatrix(true,false);return f[(/^foot_/.test(b)?'footL_':'handL_')+b.slice(-1)].clone().applyQuaternion(h.getWorldQuaternion(Q())).toArray().map(v=>+v.toFixed(3));};/* 確かめるとき用 */
+  /* 骨 b の向き（親の中）が qT になるような 前後・左右・ひねり を、今の数から少しずつ合わせて求める（v123。減衰つき最小二乗、3つの角度） */
+  const fitAng=(f,b,qT)=>{const bone=f.bones[b],qOf=x=>{f.ang[b]=x;applyBone(f,b);return bone.quaternion.clone();};
+    const res=x=>{const d=qOf(x).invert().premultiply(qT.clone());if(d.w<0){d.x=-d.x;d.y=-d.y;d.z=-d.z;d.w=-d.w;}/* qT と今の差（回す向き×角度） */
+      const sn=Math.hypot(d.x,d.y,d.z),an=2*Math.atan2(sn,d.w);return sn<1e-9?new THREE.Vector3():new THREE.Vector3(d.x,d.y,d.z).multiplyScalar(an/sn);};
+    let x=f.ang[b].slice();const h=.5;
+    for(let it=0;it<8;it++){const e=res(x);if(e.length()<1e-5)break;
+      const J=[0,1,2].map(i=>{const y=x.slice();y[i]+=h;return res(y).sub(e).divideScalar(-h);});
+      const A=new THREE.Matrix3(),lam=1e-4*J.reduce((a,v)=>a+v.lengthSq(),0)+1e-12,col=k=>J.map(v=>v.getComponent(k));
+      const m=[];for(let r=0;r<3;r++)for(let q=0;q<3;q++){const a=col(r),bb=col(q);m.push(a.reduce((t,v,i)=>t+v*bb[i],0)+(r===q?lam:0));}
+      A.set(...m);if(Math.abs(A.determinant())<1e-30)break;A.invert();const y=e.clone().applyMatrix3(A);
+      let dx=J.map(v=>v.dot(y));const mx=Math.max(...dx.map(Math.abs));if(mx>30)dx=dx.map(v=>v*30/mx);x=x.map((v,i)=>v+dx[i]);}
+    f.ang[b]=x.map(v=>+(((v+180)%360+360)%360-180).toFixed(3));applyBone(f,b);};
+  /* 制限なしのとき、輪 k（角度 0° のときの向きの軸）のまわりに deg 度回す（v123） */
+  const rotFree=(k,deg)=>{const f=F(),b=S.sel;if(!f||!b||!f.info[b])return;S.ax=k;
+    const one=(bn,dg)=>{const ax=b==='Head'&&bn!==b?axisRest(f,b,k).applyQuaternion(f.bones[bn].parent.getWorldQuaternion(Q()).invert()):axisP(f,bn,k);
+      applyBone(f,bn);fitAng(f,bn,Q().setFromAxisAngle(ax.normalize(),dg*D2R).multiply(f.bones[bn].quaternion.clone()));};
+    if(b==='Head'&&S.hlink&&f.info.neck_01){f.bones.Head.updateWorldMatrix(true,false);one('neck_01',deg/2);f.bones.Head.updateWorldMatrix(true,false);one('Head',deg/2);}
+    else one(b,deg);
+    showAng();draw();};
+  el.__p3free=(b,k,deg)=>{S.sel=b;rotFree(k,deg);const f=F();return{ang:f.ang[b].map(v=>+v.toFixed(2)),ax:[0,1,2].map(i=>gAxis(i).toArray().map(v=>+v.toFixed(3)))};};/* 確かめるとき用 */
   const rotate=(k,deg)=>{const f=F(),b=S.sel;if(!f||!b||!f.info[b])return;S.ax=k;let hit;
     /* 頭と首の連動（v112）：頭を回すと、首と半分ずつ回す。片方が止まったら、もう片方が残りを回す */
     if(b==='Head'&&S.hlink&&f.info.neck_01){const r1=turn(f,'neck_01',k,deg/2),r2=turn(f,'Head',k,deg-r1.done);let left=deg-r1.done-r2.done;
@@ -861,7 +898,7 @@ export async function open3D(o){o=o||{};
       fd.tip=P;const dd=P.clone().sub(O).normalize();if(ai.b==='Head')aimHead(f,dd);else aimHand(f,ai.b,dd);return;}
     if(mvd&&mvd.id===e.pointerId){const t=mvTarget();if(!t)return;const d=((e.clientX-mvd.x0)*mvd.dir.x+(e.clientY-mvd.y0)*mvd.dir.y)*mvd.mpp;t.pos[mvd.k]=r4(mvd.start+d);draw();return;}
     if(!rd||rd.id!==e.pointerId)return;const a=scrAng(e,rd.c);let d=a-rd.a;if(d>Math.PI)d-=2*Math.PI;if(d<-Math.PI)d+=2*Math.PI;rd.a=a;
-    const n=gAxis(rd.k),tow=cam.position.clone().sub(gizmo.position).dot(n)>0?1:-1;if(rd.obj)objRot(rd.k,d/D2R*tow);else rotate(rd.k,d/D2R*tow);});
+    const n=gAxis(rd.k),tow=cam.position.clone().sub(gizmo.position).dot(n)>0?1:-1;if(rd.obj)objRot(rd.k,d/D2R*tow);else if(S.nolim)rotFree(rd.k,d/D2R*tow);else rotate(rd.k,d/D2R*tow);});
   cv.addEventListener('pointerup',e=>{if(pd&&pd.lp)clearTimeout(pd.lp);if((pan&&pan.id===e.pointerId)||(spin&&spin.id===e.pointerId)){endPan();pd=null;return;}/* 輪・矢印をつかんでも、ほとんど動かさずに離したときは「タップ」として扱う（v101。輪の上からでもダブルタップできるように）。
        そのときは、つかんだときの戻すの記録も取り消す */
     const grab=(rd&&rd.id===e.pointerId)||(mvd&&mvd.id===e.pointerId)||(fd&&fd.id===e.pointerId);
@@ -979,7 +1016,7 @@ export async function open3D(o){o=o||{};
       toast3(S.hlink?'頭を回すと、首もいっしょに回ります':'頭だけを回します');},
     /* 角度の制限をなくす・戻す（v103）。もう一度押すと、ふつうの範囲＋10° で止める形に戻る（今の角度はそのまま） */
     nolim:()=>{S.nolim=!S.nolim;const b=$('.p3nl');b.classList.toggle('on',S.nolim);b.textContent=S.nolim?'🔒 角度の制限を戻す':'🔓 角度の制限をなくす';showAng();
-      toast3(S.nolim?'角度の制限をなくしました（関節はどこまでも回ります）':'角度の制限を戻しました');},
+      toast3(S.nolim?'角度の制限をなくしました（関節はどこまでも回ります。輪はふつうの向きで出ます）':'角度の制限を戻しました');draw();},
     sclReset:()=>{const f=F();if(!f)return;snap();const lo=lowY(f);f.scl=[1,1,1];const lo2=lowY(f);if(lo<1e8&&lo2<1e8)f.pos[1]=r4(f.pos[1]+lo-lo2);draw();},
     resetAll:()=>{const f=F();if(!f)return;snap();for(const b in f.ang)f.ang[b]=[0,0,0];showAng();draw();},
     armsDown:()=>{const f=F();if(!f)return;snap();for(const b of['upperarm_l','upperarm_r'])if(f.ang[b])f.ang[b]=[0,0,0];showAng();draw();},
