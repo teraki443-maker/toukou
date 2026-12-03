@@ -414,6 +414,7 @@ body.editing #toast{bottom:calc(24px + env(safe-area-inset-bottom))}
 .pitem{display:block;width:100%;text-align:left;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin-bottom:8px}
 .pitem.hasimg{display:flex;gap:10px;align-items:flex-start}.pitem.hasimg>div{flex:1;min-width:0}
 .pitem .pim{flex:0 0 64px;width:64px;height:64px;border-radius:8px;object-fit:cover;background:var(--soft)}
+.pitem span.pim{display:block;background-repeat:no-repeat;background-color:var(--soft)}
 .pimg{display:flex;gap:12px;align-items:center;margin-bottom:12px}
 .pimg.crop .ph{width:160px;height:160px;flex:0 0 160px;cursor:grab;touch-action:none;border-style:solid}
 .pimg .ph{width:96px;height:96px;flex:0 0 96px;border-radius:10px;border:1px dashed var(--line3);background:var(--soft) center/cover no-repeat;display:flex;align-items:center;justify-content:center;color:var(--sub);font-size:11px;text-align:center}
@@ -742,7 +743,7 @@ const FMT={
 
 /* ========== データベース（IndexedDB） ========== */
 let db=null;
-const APP_VER='v136';/* sw.js の VERSION と同じにする */
+const APP_VER='v137';/* sw.js の VERSION と同じにする */
 const STORES=['parts','scenes','works','images','meta','fonts','stamps'];
 function openDB(){return new Promise((res,rej)=>{const r=indexedDB.open('manga4koma',3);r.onupgradeneeded=()=>{const d=r.result;for(const s of STORES)if(!d.objectStoreNames.contains(s))d.createObjectStore(s,{keyPath:'id'});};r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error);});}
 function tx(store,mode,fn){return new Promise((res,rej)=>{if(!db)return res(undefined);const t=db.transaction(store,mode);const req=fn(t.objectStore(store));let out;if(req)req.onsuccess=()=>{out=req.result;};t.oncomplete=()=>res(out);t.onerror=()=>rej(t.error);t.onabort=()=>rej(t.error);});}
@@ -2375,7 +2376,7 @@ function vPList(c){
   ${mergeBanner(t)}${simBanner(t)}<p class="hint" style="margin:0 0 12px">${esc(T.hint)}</p>${t==='depth'?dpListTop():''}
   ${list.length?list.map(p=>{const n=partUsage(p.id);const inner=`<small>${n?n+'シーン':'未使用'}</small><b>${esc(p.name||'名前なし')}</b>${roleN(p)?' <span class="chip warn">⚠ ぶつかりやすいタグ</span>':''}${p.type==='chara'?` <span class="chip">${esc(p.subject||'girl')}</span>`:''}${p.type==='lora'?` <span class="chip">重み ${esc(p.weight??'')}</span>`:''}${(p.vars||[]).length?` <span class="chip">派生 ${p.vars.length}</span>`:''}${(p.links||[]).length?` <span class="chip">🔗 呼び出す設定 ${p.links.length}</span>`:''}<div class="ptags">${esc(p.tags)||'<span class="muted">タグなし</span>'}${(p.vars||[]).map(v=>`<br><span class="pvar">└ ${esc(v.name||'派生')}：${esc(v.tags)||'タグなし'}</span>`).join('')}${p.type==='np'&&p.neg?`<br><span style="color:var(--warn)">ネガ：${esc(p.neg)}</span>`:''}</div>`;
     if(p.type==='openpose')return `<button class="pitem hasimg" data-id="${p.id}"><img class="pim" data-opthumb="${p.id}" alt=""><div>${inner}</div></button>`;
-    return p.img?`<button class="pitem hasimg" data-id="${p.id}"><img class="pim" src="${partImgUrl(p)}" alt=""><div>${inner}</div></button>`:`<button class="pitem" data-id="${p.id}">${inner}</button>`;}).join('')
+    return p.img?`<button class="pitem hasimg" data-id="${p.id}">${p.crop&&IMG_TYPES.includes(p.type)?`<span class="pim" style="${cropBg(p)}"></span>`:`<img class="pim" src="${partImgUrl(p)}" alt="">`}<div>${inner}</div></button>`:`<button class="pitem" data-id="${p.id}">${inner}</button>`;}).join('')
   :`<div class="empty"><b>${T.label}はまだありません</b>「＋ 新しい${T.label}」で登録します。</div>`}
   <button class="fab" id="newPart">＋ 新しい${T.label}</button>`;
   if(t==='openpose'){$$('img[data-opthumb]',view).forEach(async im=>{const pp=byId('parts',im.dataset.opthumb);if(pp)im.src=await opThumb(pp);});}
