@@ -737,7 +737,7 @@ const FMT={
 
 /* ========== データベース（IndexedDB） ========== */
 let db=null;
-const APP_VER='v130';/* sw.js の VERSION と同じにする */
+const APP_VER='v131';/* sw.js の VERSION と同じにする */
 const STORES=['parts','scenes','works','images','meta','fonts','stamps'];
 function openDB(){return new Promise((res,rej)=>{const r=indexedDB.open('manga4koma',3);r.onupgradeneeded=()=>{const d=r.result;for(const s of STORES)if(!d.objectStoreNames.contains(s))d.createObjectStore(s,{keyPath:'id'});};r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error);});}
 function tx(store,mode,fn){return new Promise((res,rej)=>{if(!db)return res(undefined);const t=db.transaction(store,mode);const req=fn(t.objectStore(store));let out;if(req)req.onsuccess=()=>{out=req.result;};t.oncomplete=()=>res(out);t.onerror=()=>rej(t.error);t.onabort=()=>rej(t.error);});}
@@ -4962,6 +4962,20 @@ function dpGeo(e,Lr,W,H,k,n){const z=DP_Z[e.z]||DP_Z.m,k0=Math.min(W/Lr.w,H/Lr.h
   const rx=e.flip?Lr.w-bb.x2:bb.x1;
   return{dx,dy,dw:Lr.w*kk,dh:Lr.h*kk,s,ax,ay:ay-z.dy*H,box:[dx+rx*kk,dy+bb.y1*kk,(bb.x2-bb.x1)*kk,(bb.y2-bb.y1)*kk]};}
 /* 重ねて描く。opt.trans で背景を透明に、opt.sel で選んでいる人物に枠 */
+/* ぼかし（v131）：重ねた深度の画像をぼかす。姿勢と前後の位置は伝わり、体の太さ・長さ・細かい形は伝わりにくくなる（体型をプロンプト・LoRA に任せたいとき）。
+   D.blur＝0 なし・1 弱・2 中・3 強。半径は 800px の幅で DP_BLUR[n] px。箱のぼかしを縦横に3回（ガウスぼかしに近い）。
+   背景が透明のときも、明るさ×不透明度と不透明度を別々にぼかして割るので、ふちが黒くにじまない */
+const DP_BLUR=[0,6,12,20],DP_BLUR_L=['なし','弱','中','強'];
+function dpBlur(g,W,H,n){const r=Math.round((DP_BLUR[n]||0)*W/800);if(r<1)return;const im=g.getImageData(0,0,W,H),a=im.data,N=W*H;
+  const v=new Float32Array(N),al=new Float32Array(N),t=new Float32Array(Math.max(W,H)),u=new Float32Array(Math.max(W,H));
+  for(let i=0;i<N;i++){const A=a[i*4+3]/255;al[i]=A;v[i]=a[i*4]*A;}
+  const box=(arr,len,step,off)=>{let s=0;const k=2*r+1;for(let i=0;i<len;i++)t[i]=arr[off+i*step];
+    for(let i=-r;i<=r;i++)s+=t[Math.min(len-1,Math.max(0,i))];
+    for(let i=0;i<len;i++){u[i]=s/k;s+=t[Math.min(len-1,i+r+1)]-t[Math.max(0,i-r)];}
+    for(let i=0;i<len;i++)arr[off+i*step]=u[i];};
+  for(const arr of[v,al])for(let pass=0;pass<3;pass++){for(let y=0;y<H;y++)box(arr,W,1,y*W);for(let x=0;x<W;x++)box(arr,H,W,x);}
+  for(let i=0;i<N;i++){const A=al[i],c=A>1e-4?Math.min(255,Math.round(v[i]/A)):0;a[i*4]=a[i*4+1]=a[i*4+2]=c;a[i*4+3]=Math.round(A*255);}
+  g.putImageData(im,0,0);}
 async function dpDraw(sc,cv,opt){opt=opt||{};const W=cv.width,H=cv.height,g=cv.getContext('2d'),D=dpGet(sc);
   const items=(D.L||[]).map((e,i)=>({e,i,p:e&&P_(e.id)})).filter(x=>x.p&&x.p.img&&x.i<(sc.chars||[]).length);
   const n=items.length;const lays=await Promise.all(items.map(x=>dpLayer(x.p,(DP_Z[x.e.z]||DP_Z.m).v)));
@@ -4970,11 +4984,11 @@ async function dpDraw(sc,cv,opt){opt=opt||{};const W=cv.width,H=cv.height,g=cv.g
   const order=items.map((x,k)=>k).sort((a,b)=>(DP_Z[items[b].e.z]||DP_Z.m).r-(DP_Z[items[a].e.z]||DP_Z.m).r);
   g.globalCompositeOperation='lighten';
   for(const k of order){const x=items[k],G=geo[x.i],Lr=lays[k];g.save();if(x.e.flip){g.translate(G.dx+G.dw,G.dy);g.scale(-1,1);g.drawImage(Lr.c,0,0,G.dw,G.dh);}else g.drawImage(Lr.c,G.dx,G.dy,G.dw,G.dh);g.restore();}
-  g.restore();
+  g.restore();if(D.blur&&!opt.noBlur&&n)dpBlur(g,W,H,D.blur);
   if(opt.sel!=null&&geo[opt.sel]&&n>0){const b=geo[opt.sel].box;g.save();g.strokeStyle='#ffb020';g.lineWidth=3;g.setLineDash([10,7]);g.strokeRect(b[0],b[1],b[2],b[3]);
     g.setLineDash([]);g.fillStyle='#ffb020';g.font='bold 26px system-ui,sans-serif';g.fillText('人物'+(opt.sel+1),b[0]+4,Math.max(26,b[1]-6));g.restore();}
   return{geo,items};}
-function dpRenderBlob(sc,trans){const c=document.createElement('canvas');c.width=DP_W;c.height=DP_H;return dpDraw(sc,c,{trans}).then(()=>new Promise(r=>c.toBlob(r,'image/png')));}
+function dpRenderBlob(sc,trans,noBlur){const c=document.createElement('canvas');c.width=DP_W;c.height=DP_H;return dpDraw(sc,c,{trans,noBlur}).then(()=>new Promise(r=>c.toBlob(r,'image/png')));}
 
 /* ===== シーンの欄 ===== */
 function dpSecHTML(sc){const D=dpGet(sc),chars=sc.chars||[],n=chars.length;
@@ -4995,6 +5009,8 @@ function dpSecHTML(sc){const D=dpGet(sc),chars=sc.chars||[],n=chars.length;
       ${posed.length>1?`<div class="dpwho">${posed.map(i=>`<button type="button" data-dpsel="${i}" class="${i===dpSelI?'on':''}">人物${i+1}</button>`).join('')}</div>`:''}
       <label class="f dprng"><span>人物${dpSelI+1}の大きさ <b id="dpSV"></b></span><input type="range" id="dpS" min="0.3" max="1.6" step="0.01"></label>
       <div class="row" style="margin:0 0 6px"><label class="switch" style="margin:0"><input type="checkbox" id="dpFlip" ${(D.L[dpSelI]||{}).flip?'checked':''}><span>左右を反転</span></label><button type="button" class="btn ghost sm" id="dpAuto">位置と大きさを自動に戻す</button></div>
+      <div class="dpseg" id="dpBlur"><span>ぼかし</span>${DP_BLUR_L.map((l,v)=>`<button type="button" data-v="${v}" class="${(D.blur||0)===v?'on':''}">${l}</button>`).join('')}</div>
+      <p class="hint" style="margin:0 0 4px">ぼかすと、姿勢と前後の位置は伝わり、体の太さ・長さ・細かい形は伝わりにくくなります。体型をプロンプトや LoRA に任せたいときに使います（強くすると、手足の向きも伝わりにくくなります）。保存する PNG にも入ります。</p>
       <label class="switch" style="margin:4px 0"><input type="checkbox" id="dpTrans" ${D.trans?'checked':''}><span>保存する PNG の背景を透明にする</span></label>
       <div class="row" style="margin:6px 0 0"><button type="button" class="btn sm" id="dpPng">💾 PNG を保存（${DP_W}×${DP_H}）</button><button type="button" class="btn ghost sm" id="dpAsPart">＋ 深度ポーズの部品として保存</button></div>
       <p class="hint">絵の人物を指でドラッグすると動かせます。黒い背景は透明として重ねるので、ほかの人物を隠しません。前後は明るさ（白いほど手前）と大きさで表します。PixAI では、保存した PNG を ControlNet の Depth に入れます。</p>
@@ -5006,7 +5022,7 @@ function dpSecWire(sc){const box=$('#dpSec');if(!box)return;const D=dpGet(sc);
   const ent=i=>{D.L[i]=D.L[i]||{id:'',x:null,y:null,s:null,z:'m',flip:false,hand:0,foot:0};return D.L[i];};
   $$('[data-dppick]',box).forEach(b=>b.onclick=()=>dpPick(sc,+b.dataset.dppick));
   $$('[data-dpx]',box).forEach(b=>b.onclick=()=>{const i=+b.dataset.dpx;D.L[i]=null;save('scenes',sc);render(true);});
-  $$('.dpseg',box).forEach(sg=>$$('button',sg).forEach(b=>b.onclick=()=>{const i=+sg.dataset.i,k=sg.dataset.k,e=ent(i);e[k]=k==='z'?b.dataset.v:+b.dataset.v;dpSelI=i;save('scenes',sc);render(true);}));
+  $$('.dpseg[data-i]',box).forEach(sg=>$$('button',sg).forEach(b=>b.onclick=()=>{const i=+sg.dataset.i,k=sg.dataset.k,e=ent(i);e[k]=k==='z'?b.dataset.v:+b.dataset.v;dpSelI=i;save('scenes',sc);render(true);}));
   $$('[data-dpsel]',box).forEach(b=>b.onclick=()=>{dpSelI=+b.dataset.dpsel;render(true);});
   const cv=$('#dpCv',box);if(!cv)return;
   let G=null,raf=0;const draw=()=>{raf=0;dpDraw(sc,cv,{sel:$$('[data-dpsel]',box).length?dpSelI:null}).then(r=>{G=r;const g=G.geo[dpSelI];const sv=$('#dpSV',box),si=$('#dpS',box);if(g&&si&&document.activeElement!==si){si.value=g.s.toFixed(2);}if(g&&sv)sv.textContent=Math.round(g.s*100)+'%';});};
@@ -5015,9 +5031,10 @@ function dpSecWire(sc){const box=$('#dpSec');if(!box)return;const D=dpGet(sc);
   $('#dpFlip',box).onchange=e=>{ent(dpSelI).flip=e.target.checked;redraw();save('scenes',sc);};
   $('#dpAuto',box).onclick=()=>{for(const e of D.L)if(e){e.x=null;e.y=null;e.s=null;}save('scenes',sc);redraw();};
   $('#dpTrans',box).onchange=e=>{D.trans=e.target.checked;save('scenes',sc);};
+  $$('#dpBlur button',box).forEach(b=>b.onclick=()=>{D.blur=+b.dataset.v;$$('#dpBlur button',box).forEach(x=>x.classList.toggle('on',x===b));save('scenes',sc);redraw();});
   const fname=()=>`depth_${String(sc.title||'scene').replace(/[\\/:*?"<>|\s]+/g,'_')}_${ymdhm()}.png`;
   $('#dpPng',box).onclick=async()=>{const b=await dpRenderBlob(sc,!!D.trans);if(b){downloadBlob(b,fname());toast('深度ポーズの画像を保存しました');}};
-  $('#dpAsPart',box).onclick=async()=>{const b=await dpRenderBlob(sc,false);if(!b)return;const nm=prompt('部品の名前',(sc.title||'シーン')+'の深度ポーズ');if(nm===null)return;
+  $('#dpAsPart',box).onclick=async()=>{const b=await dpRenderBlob(sc,false,true);if(!b)return;const nm=prompt('部品の名前',(sc.title||'シーン')+'の深度ポーズ');if(nm===null)return;
     const p={id:uid(),type:'depth',name:nm.trim()||'深度ポーズ',tags:'',subject:'',weight:'',loraName:'',neg:'',memo:'シーン「'+(sc.title||'')+'」で重ねて作った画像',text:'',img:b,dp:{cat:'',ang:'',bg:8},created:Date.now()};
     S.parts.push(p);await saveNow('parts',p);toast('深度ポーズの部品として保存しました');};
   /* ドラッグで動かす（前にある人物から当てる） */
