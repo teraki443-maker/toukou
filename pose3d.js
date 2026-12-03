@@ -32,6 +32,9 @@
        横はおなかの幅（W）で丸く、少し横へもふくらむ。男性も同じ。
    ・バーのある行の数字の横に ↺（リセット）ボタン（v120）。押すと、ふつうの値（位置 0、伸縮・体型 100% など）に戻す。
    ・足先の向きの矢印（v121）：足首（foot_l・foot_r）を選ぶと、足首から足先（ball）へ矢印。なぞると、足首の前後・左右と、もものひねりで足先をその向きへ（aimHand と同じ）。
+   ・v130：うつ伏せ・腕枕をひじ・ひざが床に付く形に直し、まっすぐ仰向けとグラマー10個を足した。ポーズの画面を「最初からある」「保存した」のタブにし、最初からあるポーズはカテゴリのボタン（グラマーは g:'glamour'）と名前・タグで探す欄で絞り込み、絵を並べて押すと呼び出す形にした（drawPre）。
+   ・v129：「がに股・両手を膝に」の腰を落とし（ももがほぼ水平）、「蹲踞」は足の裏を地面に付けて手をひざに乗せた。どちらも足の裏は平ら。
+   ・v128：最初からあるポーズの「つま先立ちでしゃがみ開脚・両手を床へ」を消し、「がに股・両手を膝に」「蹲踞（そんきょ）」を足した。
    ・v127：深度ポーズとして保存するとき、人物ごとの画像の中の左右の位置と体の向き（meta.view）も渡す（figView。シーンで立ち位置・向きのタグを作る）。
    ・v126：保存したポーズの「入れかえる」で、体に付けていた物体が消えていたのを直した（keepAtt・reAtt。作り直した同じ番号の人物に付け直す）。
    ・v125：最初からあるポーズの「仰向け・胸を反らす」を消し、「両膝を立てて仰向け」を足した。
@@ -107,7 +110,7 @@ const AXN=['前後','左右','ひねり'],AXC=[0xe03131,0x2f9e44,0x1c7ed6];
 const MODELS={female:'女性',male:'男性'};
 /* 最初からあるポーズ。a は関節の角度 [前後,左右,ひねり]。tags はプロンプトに入るタグ、cat は深度ポーズのカテゴリ、view は呼び出したときのカメラ */
 const PRESETS=[
-  {name:'うつ伏せ・腕枕',tags:'lying, on stomach, head on arms',cat:'lie',view:'side',pose:{figs:[{a:{pelvis:[90,0,0],thigh_l:[0,5,0],thigh_r:[0,5,0],foot_l:[-40,0,0],foot_r:[-40,0,0],neck_01:[-30,0,0],Head:[-15,0,0],upperarm_l:[80,-10,0],upperarm_r:[80,-10,0],lowerarm_l:[110,0,0],lowerarm_r:[110,0,0]}}]}},
+  {name:'うつ伏せ・腕枕',tags:'lying, on stomach, head on arms',cat:'lie',view:'side',pose:{figs:[{a:{pelvis:[88,0,0],thigh_l:[10,5,0],thigh_r:[10,5,0],calf_l:[-25,0,0],calf_r:[-25,0,0],foot_l:[-40,0,0],foot_r:[-40,0,0],neck_01:[-30,0,0],Head:[-15,0,0],upperarm_l:[130,-40,-40],upperarm_r:[130,-40,-40],lowerarm_l:[90,0,0],lowerarm_r:[90,0,0]}}]}},
   {name:'しゃがみ・膝に手',tags:'squatting, hands on own knees',cat:'squat',view:'side',pose:{figs:[{a:{spine_01:[30,0,0],spine_03:[15,0,0],neck_01:[-25,0,0],Head:[-10,0,0],upperarm_l:[20,15,0],upperarm_r:[20,15,0],lowerarm_l:[110,0,0],lowerarm_r:[110,0,0],thigh_l:[110,15,0],thigh_r:[110,15,0],calf_l:[-140,0,0],calf_r:[-140,0,0],foot_l:[30,0,0],foot_r:[30,0,0]}}]}},
   {name:'前かがみ・膝に手',tags:'leaning forward, bent over, hands on own knees',cat:'lean',view:'side',pose:{figs:[{a:{pelvis:[60,0,0],thigh_l:[85,5,0],thigh_r:[85,5,0],calf_l:[-45,0,0],calf_r:[-45,0,0],foot_l:[20,0,0],foot_r:[20,0,0],spine_01:[15,0,0],spine_03:[5,0,0],neck_01:[-40,0,0],Head:[-15,0,0],upperarm_l:[45,-10,0],upperarm_r:[45,-10,0],lowerarm_l:[5,0,0],lowerarm_r:[5,0,0]}}]}},
   {name:'女の子座り・両手を腿に',tags:'wariza, sitting, hands on own thighs',cat:'wariza',view:'front',pose:{figs:[{a:{spine_01:[5,0,0],neck_01:[5,0,0],upperarm_l:[25,-10,0],upperarm_r:[25,-10,0],lowerarm_l:[5,0,0],lowerarm_r:[5,0,0],thigh_l:[65,0,45],thigh_r:[65,0,45],calf_l:[-140,0,0],calf_r:[-140,0,0],foot_l:[-80,0,0],foot_r:[-80,0,0]}}]}},
@@ -122,8 +125,21 @@ const PRESETS=[
   /* v122：ai-pose-gallery.pages.dev（ポーズ集）を参考に足した3つ（v125 で「仰向け・胸を反らす」を「両膝を立てて仰向け」に入れかえた。頭は床、両膝を立てて足の裏を床に、腕は体の脇で手のひらを床に）。サイトにタグがないので、タグはこちらで決めた。
      しゃがみ・正座で両手を床につくポーズは、人形の腕が短めなので、上体を少し前に倒して手を床に届かせている */
   {name:'両膝を立てて仰向け',tags:'lying, on back, knees up, feet on floor, arms at sides, hands on floor',cat:'lie',view:'side',pose:{figs:[{a:{pelvis:[-90,0,0],thigh_l:[70,4,0],thigh_r:[70,4,0],calf_l:[-130,0,0],calf_r:[-130,0,0],foot_l:[-25,0,0],foot_r:[-25,0,0],upperarm_l:[-9,10,0],upperarm_r:[-9,10,0],lowerarm_l:[0,0,75],lowerarm_r:[0,0,75]}}]}},
-  {name:'つま先立ちでしゃがみ開脚・両手を床へ',tags:'squatting, spread legs, on tiptoes, hands on ground, leaning forward',cat:'squat',view:'front',pose:{figs:[{a:{pelvis:[10,0,0],spine_01:[50,0,0],spine_03:[25,0,0],neck_01:[-45,0,0],Head:[-20,0,0],thigh_l:[170,50,30],thigh_r:[170,50,30],calf_l:[-135,0,0],calf_r:[-135,0,0],foot_l:[-25,0,0],foot_r:[-25,0,0],upperarm_l:[85,-10,0],upperarm_r:[85,-10,0],hand_l:[60,0,0],hand_r:[60,0,0]}}]}},
-  {name:'膝を開いた正座で前に両手をつく',tags:'sitting, seiza, knees apart, hands on ground, leaning forward',cat:'sit',view:'front',pose:{figs:[{a:{spine_01:[35,0,0],spine_03:[10,0,0],neck_01:[-35,0,0],Head:[-15,0,0],thigh_l:[75,45,0],thigh_r:[75,45,0],calf_l:[-165,0,0],calf_r:[-165,0,0],foot_l:[-70,0,0],foot_r:[-70,0,0],upperarm_l:[60,-10,0],upperarm_r:[60,-10,0],hand_l:[70,0,0],hand_r:[70,0,0]}}]}}];/* I字（v121）：脚を上げる角度を腰の傾き（35°）と股（140°）に分け、ひねりをなくした（股の関節がねじれて細くならないように）。立つ脚・胴は傾きの分を戻す */
+  {name:'膝を開いた正座で前に両手をつく',tags:'sitting, seiza, knees apart, hands on ground, leaning forward',cat:'sit',view:'front',pose:{figs:[{a:{spine_01:[35,0,0],spine_03:[10,0,0],neck_01:[-35,0,0],Head:[-15,0,0],thigh_l:[75,45,0],thigh_r:[75,45,0],calf_l:[-165,0,0],calf_r:[-165,0,0],foot_l:[-70,0,0],foot_r:[-70,0,0],upperarm_l:[60,-10,0],upperarm_r:[60,-10,0],hand_l:[70,0,0],hand_r:[70,0,0]}}]}},
+  {name:'がに股・両手を膝に',tags:'squatting, wide stance, spread legs, bowlegged pose, hands on own knees, feet flat on ground',cat:'squat',view:'front',pose:{figs:[{a:{spine_01:[15,0,0],neck_01:[-9,0,0],Head:[-5,0,0],thigh_l:[30,90,-60],thigh_r:[30,90,-60],calf_l:[-90,0,0],calf_r:[-90,0,0],upperarm_l:[0,25,0],upperarm_r:[0,25,0],lowerarm_l:[15,0,0],lowerarm_r:[15,0,0]}}]}},
+  {name:'蹲踞（そんきょ）',tags:'squatting, deep squat, knees apart, feet flat on ground, hands on own knees',cat:'squat',view:'front',pose:{figs:[{a:{pelvis:[10,0,0],spine_01:[5,0,0],neck_01:[-3,0,0],thigh_l:[125,45,20],thigh_r:[125,45,20],calf_l:[-150,0,0],calf_r:[-150,0,0],foot_l:[40,0,0],foot_r:[40,0,0],upperarm_l:[0,35,0],upperarm_r:[0,35,0],lowerarm_l:[70,0,0],lowerarm_r:[70,0,0],hand_l:[0,30,0],hand_r:[0,30,0]}}]}},
+  /* v130：仰向け（まっすぐ）と、wavespeed.ai の AI ポーズギャラリー（グラマー）の名前を参考に作った10個（g:'glamour'。説明が取れなかったので、形とタグはこちらで決めた） */
+  {name:'まっすぐ仰向け',tags:'lying, on back, arms at sides, straight legs',cat:'lie',view:'above',pose:{figs:[{a:{pelvis:[-90,0,0],thigh_l:[0,4,-10],thigh_r:[0,4,-10],foot_l:[-15,0,0],foot_r:[-15,0,0],upperarm_l:[-9,15,0],upperarm_r:[-9,15,0],lowerarm_l:[0,0,-60],lowerarm_r:[0,0,-60]}}]}},
+  {name:'S字カーブ立ち',g:'glamour',tags:'standing, contrapposto, s-curve, hip shift, hand on own hip',cat:'stand',view:'front',pose:{figs:[{a:{pelvis:[0,8,0],spine_01:[0,-8,0],spine_03:[0,-6,0],neck_01:[0,6,0],thigh_r:[0,-8,0],thigh_l:[20,-5,0],calf_l:[-25,0,0],foot_l:[10,0,0],upperarm_r:[-15,45,70],lowerarm_r:[100,0,0],upperarm_l:[0,12,0],lowerarm_l:[10,0,0]}}]}},
+  {name:'髪に手を入れて立つ',g:'glamour',tags:'standing, hands in own hair, arms up, elbows out',cat:'stand',view:'front',pose:{figs:[{a:{pelvis:[0,6,0],spine_01:[0,-5,0],neck_01:[-5,0,0],thigh_l:[10,0,0],calf_l:[-15,0,0],upperarm_l:[20,140,-90],upperarm_r:[20,140,-90],lowerarm_l:[110,0,0],lowerarm_r:[110,0,0]}}]}},
+  {name:'頭の上に腕をのせて立つ',g:'glamour',tags:'standing, arms up, arms on own head, elbows out',cat:'stand',view:'front',pose:{figs:[{a:{pelvis:[0,5,0],thigh_l:[10,0,0],calf_l:[-15,0,0],upperarm_l:[0,150,-90],upperarm_r:[0,150,-90],lowerarm_l:[90,0,0],lowerarm_r:[90,0,0]}}]}},
+  {name:'立ったままサイドベンド',g:'glamour',tags:'standing, leaning to the side, arm up, hand on own hip',cat:'stand',view:'front',pose:{figs:[{a:{spine_01:[0,20,0],spine_03:[0,15,0],neck_01:[0,5,0],thigh_l:[0,8,0],thigh_r:[0,8,0],upperarm_l:[0,165,0],lowerarm_l:[20,0,0],upperarm_r:[-15,45,70],lowerarm_r:[100,0,0]}}]}},
+  {name:'後ろ向きで肩越しに振り返る',g:'glamour',tags:'standing, from behind, looking back, looking over shoulder',cat:'stand',view:'back',pose:{figs:[{a:{pelvis:[0,6,0],spine_03:[0,0,25],neck_01:[0,0,30],Head:[0,0,30],thigh_l:[15,-5,0],calf_l:[-20,0,0],upperarm_l:[0,10,0],upperarm_r:[0,10,0]}}]}},
+  {name:'膝立ちで髪に手',g:'glamour',tags:'kneeling, hands in own hair, arms up, arched back',cat:'kneel',view:'front',pose:{figs:[{a:{spine_01:[-8,0,0],spine_03:[-6,0,0],neck_01:[-10,0,0],thigh_l:[0,8,0],thigh_r:[0,8,0],calf_l:[-90,0,0],calf_r:[-90,0,0],foot_l:[-60,0,0],foot_r:[-60,0,0],upperarm_l:[20,140,-90],upperarm_r:[20,140,-90],lowerarm_l:[110,0,0],lowerarm_r:[110,0,0]}}]}},
+  {name:'手をついて後ろへもたれる座り',g:'glamour',tags:'sitting, on floor, leaning back, arms behind back, hands on floor, one knee up',cat:'sit',view:'side',pose:{figs:[{a:{pelvis:[-25,0,0],spine_01:[-15,0,0],spine_03:[-7,0,0],neck_01:[28,0,0],thigh_r:[50,4,0],thigh_l:[106,4,0],calf_l:[-100,0,0],upperarm_l:[-30,15,0],upperarm_r:[-30,15,0]}}]}},
+  {name:'体育座りで膝を抱える',g:'glamour',tags:'sitting, on floor, hugging own legs, knees up, knees to chest',cat:'sit',view:'side',pose:{figs:[{a:{pelvis:[-10,0,0],spine_01:[20,0,0],thigh_l:[150,5,0],thigh_r:[150,5,0],calf_l:[-150,0,0],calf_r:[-150,0,0],upperarm_l:[40,-10,30],upperarm_r:[40,-10,30],lowerarm_l:[60,0,0],lowerarm_r:[60,0,0]}}]}},
+  {name:'仰向けで腕を頭上へ伸ばす',g:'glamour',tags:'lying, on back, arms up, arms above head, one knee up',cat:'lie',view:'side',pose:{figs:[{a:{pelvis:[-90,0,0],thigh_l:[40,0,0],calf_l:[-80,0,0],upperarm_l:[170,0,0],upperarm_r:[170,0,0],lowerarm_l:[20,0,0],lowerarm_r:[20,0,0]}}]}},
+  {name:'腹ばいで上体を起こし足を上げる',g:'glamour',tags:'lying, on stomach, propped up on elbows, legs up, feet up',cat:'lie',view:'side',pose:{figs:[{a:{pelvis:[88,0,0],spine_01:[-20,0,0],spine_03:[-15,0,0],neck_01:[-10,0,0],upperarm_l:[60,-20,0],upperarm_r:[60,-20,0],lowerarm_l:[90,0,0],lowerarm_r:[90,0,0],calf_l:[-100,0,0],calf_r:[-80,0,0],foot_l:[-30,0,0],foot_r:[-30,0,0]}}]}}];/* I字（v121）：脚を上げる角度を腰の傾き（35°）と股（140°）に分け、ひねりをなくした（股の関節がねじれて細くならないように）。立つ脚・胴は傾きの分を戻す */
 /* ===== 体型（v105） =====
    BODY：[まとまりの名前, [[キー, 呼び名, いちばん小さい倍, いちばん大きい倍], …]]。1＝ふつう（人形のもとの形）。
    太さ：手足は「まわりの太さ（前後も左右も）」、胴は「横幅」。厚み：前後の厚み（手足は太さにさらにかける）。 */
@@ -243,11 +259,14 @@ export async function open3D(o){o=o||{};
       <label class="p3sepl"><input type="checkbox" class="p3sep"> 重なった所の境目をはっきりさせる<small>手足が体の前にあるとき、奥側の縁を少し暗くして、AI が手足と体をくっつけたり、形を崩したりしにくくします。</small></label>
       <div class="p3row p3save"><button type="button" class="btn" data-a="save">深度ポーズとして保存</button><button type="button" class="btn ghost" data-a="png">PNG を保存</button></div>
     </div>
-    <div class="p3lib" hidden><div class="p3libin"><div class="p3top"><b>保存したポーズ</b><button type="button" class="p3x" data-a="libClose" aria-label="閉じる">✕</button></div>
+    <div class="p3lib" hidden><div class="p3libin"><div class="p3top"><b>ポーズ</b><button type="button" class="p3x" data-a="libClose" aria-label="閉じる">✕</button></div>
+      <div class="p3tabs" role="tablist"><button type="button" role="tab" data-ltab="pre"></button><button type="button" role="tab" data-ltab="mine"></button></div>
+      <div class="p3pane" data-lpane="pre"><div class="p3pf"><input type="search" class="p3ps" placeholder="名前・タグで探す（例：座り、lying）" aria-label="ポーズを名前・タグで探す"><div class="p3chips"></div></div><div class="p3pre"></div>
+        <p class="p3hint" style="padding:6px 10px 0">絵を押すと、選んでいる人物にそのポーズを当てます。名前・タグ・カテゴリも覚えるので、深度ポーズとして保存するときに入ります。</p></div>
+      <div class="p3pane" data-lpane="mine">
       <div class="p3row" style="padding:0 10px"><input class="p3nm" placeholder="ポーズの名前（例：2人で並んで立つ）"><button type="button" class="btn sm" data-a="libSave">今のポーズを保存</button></div>
       <div class="p3ltags"></div>
-      <p class="p3hint" style="padding:0 10px">保存したポーズには、人物（人形・関節・位置・大きさ・タグ）・物体・カメラが入ります。「足す」は今の人物・物体を残したまま、保存した人物（2人まで）と物体を横に足します。「入れかえる」は保存したときと同じにします。「形だけ当てる」は、選んでいる人物に関節の角度とタグだけを当てます。最初からあるポーズは、深度ポーズとして保存するときに、名前・タグ・カテゴリも入ります。</p><div class="p3list"></div>
-      <div class="p3top" style="position:static"><b>最初からあるポーズ</b></div><div class="p3pre"></div></div></div>
+      <p class="p3hint" style="padding:0 10px">保存したポーズには、人物（人形・関節・位置・大きさ・タグ）・物体・カメラが入ります。「足す」は今の人物・物体を残したまま、保存した人物（2人まで）と物体を横に足します。「入れかえる」は保存したときと同じにします。「形だけ当てる」は、選んでいる人物に関節の角度とタグだけを当てます。</p><div class="p3list"></div></div></div></div>
     <div class="p3olib" hidden><div class="p3libin"><div class="p3top"><b>物体（glb）を呼び出す</b><button type="button" class="p3x" data-a="objLibClose" aria-label="閉じる">✕</button></div>
       <div class="p3row" style="padding:0 10px"><label class="btn sm">＋ glb ファイルを取り込む<input type="file" accept=".glb,model/gltf-binary" multiple hidden class="p3oin"></label></div>
       <p class="p3hint" style="padding:0 10px">取り込んだ glb は、この端末の中にしまわれ、次からはこの一覧から呼び出せます（ほかの端末には送られません）。.glb の形のファイルだけ使えます（.gltf は、Blender などで .glb に書き出してください）。</p>
@@ -1137,8 +1156,24 @@ vec4 dqDual(vec4 q,vec3 t){return .5*vec4(q.w*t+cross(t,q.xyz),-dot(t,q.xyz));}
     /* 形だけ当てる（1人のポーズ）：選んでいる人物に関節の角度とタグだけを当てる */
     $$('[data-lone]').forEach(b=>b.onclick=()=>{const it=pick(b);if(!it)return;const d=poseOf(it).figs[0];applyOne(d);if(d.tags&&F())F().tags=d.tags;S.meta=it.meta||null;toast3('「'+it.name+'」の形を人物'+(S.cur+1)+'に当てました');});
     $$('[data-ld]').forEach(b=>b.onclick=()=>{const it=L.find(x=>x.id===b.dataset.ld);if(!it||!confirm('「'+it.name+'」を消しますか？'))return;o.lib.del(it.id);drawLib();});
-    $('.p3pre').innerHTML=PRESETS.map((it,i)=>`<div class="p3it">${PRE_IMG[i]?`<img src="${PRE_IMG[i]}" alt="" data-pimg="${i}">`:`<span class="p3noimg" data-pimg="${i}"></span>`}<div><b>${esc(it.name)}</b><small>タグ：${esc(it.tags)}</small>
-      <div class="p3row"><button type="button" class="btn sm" data-pre="${i}">呼び出す</button></div></div></div>`).join('');
+    /* タブ（v130）：最初からあるポーズ・保存したポーズ。開いたタブは覚えておく */
+    const tabs=$$('[data-ltab]');$('[data-ltab="pre"]').textContent='最初からある（'+PRESETS.length+'）';$('[data-ltab="mine"]').textContent='保存した（'+L.length+'）';
+    const showTab=t=>{libTab=t;tabs.forEach(b=>{const on=b.dataset.ltab===t;b.classList.toggle('on',on);b.setAttribute('aria-selected',on);});$$('[data-lpane]').forEach(p=>p.hidden=p.dataset.lpane!==t);try{localStorage.setItem('p3libTab',t);}catch(e){}};
+    tabs.forEach(b=>b.onclick=()=>showTab(b.dataset.ltab));showTab(libTab);
+    drawPre();};
+  /* 最初からあるポーズ（v130）：カテゴリのボタンと、名前・タグで探す欄で絞り込み、絵を並べる。絵を押すと呼び出す */
+  let libTab=(()=>{try{return localStorage.getItem('p3libTab')||'pre';}catch(e){return'pre';}})(),preCat='',preQ='';
+  const PRE_CATS=[['glamour','グラマー',it=>it.g==='glamour'],['stand','立ち'],['sit','座り'],['wariza','横座り'],['kneel','膝立ち'],['squat','しゃがみ'],['lean','前かがみ'],['lie','寝そべり'],['other','その他']];
+  const preHit=it=>{const c=PRE_CATS.find(x=>x[0]===preCat);if(c&&!(c[2]?c[2](it):it.cat===c[0]))return false;
+    const q=preQ.trim().toLowerCase();return!q||q.split(/\s+/).every(w=>(it.name+' '+it.tags+' '+((PRE_CATS.find(x=>x[0]===it.cat)||[])[1]||'')+(it.g?' グラマー':'')).toLowerCase().includes(w));};
+  const drawPre=()=>{const n=c=>PRESETS.filter(it=>c[2]?c[2](it):it.cat===c[0]).length;
+    $('.p3chips').innerHTML=[['','すべて'],...PRE_CATS.filter(c=>n(c))].map(c=>`<button type="button" data-pcat="${c[0]}" class="${preCat===c[0]?'on':''}">${c[1]}${c[0]?` <small>${n(c)}</small>`:''}</button>`).join('');
+    $$('[data-pcat]').forEach(b=>b.onclick=()=>{preCat=b.dataset.pcat;drawPre();});
+    const ps=$('.p3ps');if(ps.value!==preQ)ps.value=preQ;ps.oninput=()=>{preQ=ps.value;drawPreList();};
+    drawPreList();};
+  const drawPreList=()=>{const idx=PRESETS.map((it,i)=>i).filter(i=>preHit(PRESETS[i]));
+    $('.p3pre').innerHTML=idx.length?`<div class="p3grid">${idx.map(i=>{const it=PRESETS[i];return `<button type="button" class="p3card" data-pre="${i}" title="${esc(it.tags)}">${PRE_IMG[i]?`<img src="${PRE_IMG[i]}" alt="" data-pimg="${i}">`:`<span class="p3noimg" data-pimg="${i}"></span>`}<span>${esc(it.name)}</span></button>`;}).join('')}</div>`
+      :'<p class="p3hint" style="padding:8px 0">当てはまるポーズがありません。</p>';
     makePreImgs();
     $$('[data-pre]').forEach(b=>b.onclick=async()=>{const it=PRESETS[+b.dataset.pre];if(!it)return;$('.p3lib').hidden=true;snap();
       applyOne(it.pose.figs[0]);if(F())F().tags=it.tags;S.meta={name:it.name,tags:it.tags,cat:it.cat};if(S.figs.length<2)setView(it.view||'front');toast3('「'+it.name+'」を呼び出しました'+(S.figs.length>1?'（人物'+(S.cur+1)+'に当てました）':''));});};
