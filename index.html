@@ -191,6 +191,8 @@ nav#tabs button.on{color:var(--acc);font-weight:700}
 .tg.wt b{font-size:11px}
 .tg.wt.sel{outline:2px solid var(--ink);outline-offset:1px}
 .wedit{margin-top:12px;border-top:1px solid var(--line);padding-top:12px}
+.wg .wedit{margin:8px 8px 4px 0;padding:10px;border:1px solid color-mix(in srgb,var(--c) 45%,var(--line));border-radius:10px;background:var(--card,#fff)}
+.wedit .wtop #wClose{margin-left:auto;padding:2px 10px}
 .wtop{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:6px;flex-wrap:wrap}
 .wtop code{background:var(--soft);border-radius:6px;padding:2px 8px;font-size:13px;overflow-wrap:anywhere}
 .wrow{display:flex;align-items:center;gap:10px}
@@ -740,7 +742,7 @@ const FMT={
 
 /* ========== データベース（IndexedDB） ========== */
 let db=null;
-const APP_VER='v134';/* sw.js の VERSION と同じにする */
+const APP_VER='v135';/* sw.js の VERSION と同じにする */
 const STORES=['parts','scenes','works','images','meta','fonts','stamps'];
 function openDB(){return new Promise((res,rej)=>{const r=indexedDB.open('manga4koma',3);r.onupgradeneeded=()=>{const d=r.result;for(const s of STORES)if(!d.objectStoreNames.contains(s))d.createObjectStore(s,{keyPath:'id'});};r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error);});}
 function tx(store,mode,fn){return new Promise((res,rej)=>{if(!db)return res(undefined);const t=db.transaction(store,mode);const req=fn(t.objectStore(store));let out;if(req)req.onsuccess=()=>{out=req.result;};t.oncomplete=()=>res(out);t.onerror=()=>rej(t.error);t.onabort=()=>rej(t.error);});}
@@ -1554,18 +1556,21 @@ function vScene(c){
     const wc=w=>Math.abs(w)<1e-9?'off':w>1?'up':w<1?'dn':'';
     const chip=t=>{const w=wOf(t);return `<button type="button" class="tg wt ${wc(w)} ${t.key===wSel?'sel':''}" style="--c:${CATC[t.cat]||'#888'}" data-wk="${esc(t.key)}"><i class="wi" aria-hidden="true">${CATI[t.cat]||'＋'}</i>`;};
     const chips=L=>L.map(t=>{const w=wOf(t);return chip(t)+`${esc(t.base)}${Math.abs(w-1)>1e-9?` <b>${+(+w).toFixed(2)}</b>`:''}</button>`;}).join('');
-    const grp=pers.length?[...pers.map(i=>{const L=p.tagList.filter(t=>t.si===i);return `<div class="wg wper"><div class="wgl">👤 ${pLab(L[0])}</div><div class="tgs">${chips(L)}</div></div>`;}),
-        ...rcats.map(c=>`<div class="wg" style="--c:${CATC[c]||'#888'}"><div class="wgl">${CATI[c]||'＋'} ${catLab(c)}</div><div class="tgs">${chips(rest.filter(t=>t.cat===c))}</div></div>`)]
-      :cats.map(c=>`<div class="wg" style="--c:${CATC[c]||'#888'}"><div class="wgl">${CATI[c]||'＋'} ${catLab(c)}</div><div class="tgs">${chips(p.tagList.filter(t=>t.cat===c))}</div></div>`);
-    const pHint=pers.length?`<p class="hint" style="margin:0 0 8px">人物ごとに重みを付けられます。同じタグでも、人物1と人物2で別の重みにできます。${p.fmt==='tag'?'ただし「タグの形」では、2人に同じタグがあると1つにまとまるので、後の人物のほうには出ません。人物ごとにはっきり分けたいときは「かっこでまとめる」形がおすすめです。':''}</p>`:'';
-    box.innerHTML=pHint+`<div class="wgrp">${grp.join('')}</div>`+`
-    ${sel?`<div class="wedit">
-      <div class="wtop"><b>${sel.si!=null?`<small class="wwho">${pLab(sel)}</small> `:''}${esc(sel.base)}</b><code id="wPrev"></code></div>
+    /* 重みのバー（v135）：選んだタグのまとまりのすぐ下に出す（上下に離れず、続けて押しやすい） */
+    const ED=sel?`<div class="wedit">
+      <div class="wtop"><b>${sel.si!=null?`<small class="wwho">${pLab(sel)}</small> `:''}${esc(sel.base)}</b><code id="wPrev"></code><button type="button" class="btn ghost sm" id="wClose" aria-label="閉じる">×</button></div>
       <div class="wrow"><button class="btn ghost sm" id="wDn" aria-label="弱く">－</button><input type="range" id="wRange" min="0" max="1.8" step="0.05" value="${wOf(sel)}" aria-label="重み"><button class="btn ghost sm" id="wUp" aria-label="強く">＋</button></div>
       <div class="wscale"><span>0 なし</span><span>1.0 ふつう</span><span>1.8 強い</span></div>
       <div class="row" style="margin-bottom:0">${[0,1,1.2,1.4,1.6].map(v=>`<button class="btn ghost sm ${Math.abs(wOf(sel)-v)<1e-9?'on':''}" data-wv="${v}">${v?v.toFixed(1):'0（なし）'}</button>`).join('')}<button class="btn danger sm" id="wReset">元に戻す</button></div>
       <span class="hint">1.2〜1.4 くらいが目安です。1.6 以上は、絵がくずれやすくなります。0 にすると、このタグはプロンプトに入りません（部品はそのまま）。このシーンだけの設定です。</span>
-    </div>`:`${Object.keys(sc.weights).length?'<div class="row" style="margin:10px 0 0"><button class="btn danger sm" id="wAll">重みをすべて元に戻す</button></div>':''}`}`;
+    </div>`:'';
+    const G=(cls,st,lab,L)=>`<div class="wg ${cls}" ${st}><div class="wgl">${lab}</div><div class="tgs">${chips(L)}</div>${sel&&L.includes(sel)?ED:''}</div>`;
+    const grp=pers.length?[...pers.map(i=>{const L=p.tagList.filter(t=>t.si===i);return G('wper','',`👤 ${pLab(L[0])}`,L);}),
+        ...rcats.map(c=>G('',`style="--c:${CATC[c]||'#888'}"`,`${CATI[c]||'＋'} ${catLab(c)}`,rest.filter(t=>t.cat===c)))]
+      :cats.map(c=>G('',`style="--c:${CATC[c]||'#888'}"`,`${CATI[c]||'＋'} ${catLab(c)}`,p.tagList.filter(t=>t.cat===c)));
+    const pHint=pers.length?`<p class="hint" style="margin:0 0 8px">人物ごとに重みを付けられます。同じタグでも、人物1と人物2で別の重みにできます。${p.fmt==='tag'?'ただし「タグの形」では、2人に同じタグがあると1つにまとまるので、後の人物のほうには出ません。人物ごとにはっきり分けたいときは「かっこでまとめる」形がおすすめです。':''}</p>`:'';
+    box.innerHTML=pHint+`<div class="wgrp">${grp.join('')}</div>`+`
+    ${sel?'':`${Object.keys(sc.weights).length?'<div class="row" style="margin:10px 0 0"><button class="btn danger sm" id="wAll">重みをすべて元に戻す</button></div>':''}`}`;
     $$('[data-wk]',box).forEach(b=>b.onclick=()=>{wSel=wSel===b.dataset.wk?null:b.dataset.wk;drawW(buildPrompt(sc));});
     const wa=$('#wAll');if(wa)wa.onclick=()=>{if(!confirm('このシーンの重みを、すべて元に戻しますか？'))return;sc.weights={};save('scenes',sc);upd();};
     if(!sel)return;
@@ -1578,6 +1583,7 @@ function vScene(c){
     $('#wDn').onclick=()=>setW(wOf(sel)-0.05);
     $$('[data-wv]',box).forEach(b=>b.onclick=()=>{setW(+b.dataset.wv);$$('[data-wv]',box).forEach(x=>x.classList.toggle('on',x===b));});
     $('#wReset').onclick=()=>setW(sel.own??1);
+    $('#wClose').onclick=()=>{wSel=null;drawW(buildPrompt(sc));};
   };
   /* 重複しているタグの欄。ボタンを押すと sc.dups に入れて、プロンプトを作り直す */
   const drawDup=p=>{
