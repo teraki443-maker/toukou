@@ -206,7 +206,7 @@ export async function open3D(o){o=o||{};
   document.querySelectorAll('#p3d').forEach(x=>x.remove());
   const el=document.createElement('div');el.id='p3d';
   el.innerHTML=`<div class="p3top"><button type="button" class="p3x" data-a="close" aria-label="閉じる">✕</button><b>3Dで深度ポーズを作る</b>
-      <button type="button" class="p3lb" data-a="undo">↶ 戻す<i class="p3un"></i></button><button type="button" class="p3lb" data-a="lib">📂 ポーズ</button></div>
+      <button type="button" class="p3ur" data-a="undo" aria-label="戻す">↶ 戻す<i class="p3un"></i></button><button type="button" class="p3ur" data-a="redo" aria-label="進む" hidden>↷ 進む<i class="p3rn"></i></button><button type="button" class="p3lb" data-a="lib">📂 ポーズ</button></div>
     <div class="p3stage"><canvas class="p3cv"></canvas><div class="p3msg">人形を読み込んでいます…</div>
       <div class="p3view">${[['front','正面'],['side','横'],['back','後ろ'],['above','上から'],['below','下から']].map(([k,l])=>`<button type="button" data-view="${k}">${l}</button>`).join('')}</div>
       <div class="p3zoom"><button type="button" data-zoom="-1" aria-label="小さく">－</button><button type="button" data-zoom="1" aria-label="大きく">＋</button></div>
@@ -350,7 +350,7 @@ vec4 dqDual(vec4 q,vec3 t){return .5*vec4(q.w*t+cross(t,q.xyz),-dot(t,q.xyz));}
   const ball=new THREE.Mesh(new THREE.SphereGeometry(.06,12,8),new THREE.MeshBasicMaterial({color:0xffffff,depthTest:false}));ball.renderOrder=1001;mgiz.add(ball);
   /* 選んだ物体のオレンジの枠 */
   const obox=new THREE.BoxHelper(undefined,0xff8a00);obox.visible=false;obox.material.depthTest=false;obox.renderOrder=998;scene.add(obox);
-  const S={figs:[],cur:0,sel:null,ax:0,depthView:false,undo:[],meta:null,objs:[],osel:null,oax:1,mv:null,hlink:true,spinG:null};/* hlink：頭と首の連動（v112）。spinG：長押しで回している相手（ガイドの輪） *//* mv：移動の矢印を出している相手 {t:'fig'|'obj',i} *//* oax：物体の －5°・＋5° で回す軸（0 X・1 Y・2 Z） */el.__p3=S;/* 確かめるとき用 */
+  const S={figs:[],cur:0,sel:null,ax:0,depthView:false,undo:[],redo:[],meta:null,objs:[],osel:null,oax:1,mv:null,hlink:true,spinG:null};/* hlink：頭と首の連動（v112）。spinG：長押しで回している相手（ガイドの輪） *//* mv：移動の矢印を出している相手 {t:'fig'|'obj',i} *//* oax：物体の －5°・＋5° で回す軸（0 X・1 Y・2 Z） */el.__p3=S;/* 確かめるとき用 */
   const F=()=>S.figs[S.cur];
   let raf=0;const draw=()=>{if(!raf)raf=requestAnimationFrame(()=>{raf=0;render();});};
   const size=()=>{const w=stage.clientWidth,h=Math.round(w*OH/OW);const mh=Math.max(240,Math.round(window.innerHeight*.5));const ww=h>mh?Math.round(mh*OW/OH):w,hh=Math.min(h,mh);
@@ -694,8 +694,10 @@ vec4 dqDual(vec4 q,vec3 t){return .5*vec4(q.w*t+cross(t,q.xyz),-dot(t,q.xyz));}
   /* ===== 戻す（直近5回まで） ===== */
   const snapData=()=>({figs:S.figs.map(f=>({model:f.model,ang:JSON.parse(JSON.stringify(f.ang)),pos:f.pos.slice(),yaw:f.yaw||0,tilt:f.tilt||0,scale:f.scale,scl:f.scl.slice(),tags:f.tags||'',body:Object.assign({},f.body)})),cur:S.cur,
     objs:S.objs.map(o=>{const a=attData(o);return{id:o.id,name:o.name,pos:o.pos.slice(),rot:o.rot.slice(),scl:o.scl.slice(),...(a?{att:a}:{})};}),osel:S.osel});
-  const snap=()=>{S.undo.push(snapData());if(S.undo.length>UNDO)S.undo.shift();drawUndo();};
-  const drawUndo=()=>{const n=S.undo.length;$('.p3un').textContent=n?`（${n}）`:'';$('[data-a="undo"]').disabled=!n;};
+  /* 進む（v151）：戻すと、戻す前の形を S.redo にしまう。新しく変えると S.redo は消える（変えずに終わったときは、元に戻す） */
+  const snap=()=>{S.undo.push(snapData());if(S.undo.length>UNDO)S.undo.shift();S.redoBak=S.redo;S.redo=[];drawUndo();};
+  const drawUndo=()=>{const n=S.undo.length,r=S.redo.length;$('.p3un').textContent=n?`（${n}）`:'';$('[data-a="undo"]').disabled=!n;
+    const rb=$('[data-a="redo"]');rb.hidden=!r;$('.p3rn').textContent=r?`（${r}）`:'';};
   const restore=async d=>{const same=d.figs.length===S.figs.length&&d.figs.every((x,i)=>x.model===S.figs[i].model);
     if(!same){const c={p:cam.position.toArray(),t:ctl.target.toArray()};await loadPose({figs:d.figs.map(x=>({model:x.model,a:x.ang,pos:x.pos,yaw:x.yaw,tilt:x.tilt,scale:x.scale,scl:x.scl,tags:x.tags,body:x.body})),cam:c},true);}
     else d.figs.forEach((x,i)=>{const f=S.figs[i];for(const b in f.ang)f.ang[b]=(x.ang[b]||[0,0,0]).slice();f.pos=x.pos.slice();f.yaw=x.yaw||0;f.tilt=x.tilt||0;f.scale=x.scale;f.scl=(x.scl||[1,1,1]).slice();f.tags=x.tags||'';
@@ -733,7 +735,7 @@ vec4 dqDual(vec4 q,vec3 t){return .5*vec4(q.w*t+cross(t,q.xyz),-dot(t,q.xyz));}
     snap();n.ang=JSON.parse(JSON.stringify(f.ang));n.pos=f.pos.slice();n.yaw=f.yaw||0;n.tilt=f.tilt||0;/* 向き・傾き（v110・v111）も引きつぐ */n.scale=f.scale;n.scl=f.scl.slice();n.tags=f.tags;n.body=Object.assign({},f.body);applyBody(n);for(const x of S.objs)if(x.att&&x.att.fig===f)x.att.fig=n;/* 体に付けた物体は、新しい人形に付けかえる */removeFig(f);scene.add(n.G);S.figs[S.cur]=n;msg.hidden=true;selJoint(null);drawFigs();draw();};
   /* ポーズを丸ごと読みこむ（keep が true なら、戻すの記録は消さない） */
   const loadPose=async(ps,keep)=>{msg.hidden=false;msg.textContent='人形を読み込んでいます…';
-    for(const f of S.figs)removeFig(f);S.figs=[];S.cur=0;if(!keep){S.undo=[];drawUndo();}
+    for(const f of S.figs)removeFig(f);S.figs=[];S.cur=0;if(!keep){S.undo=[];S.redo=[];drawUndo();}
     const figs=ps&&ps.figs&&ps.figs.length?ps.figs:[{model:'female'}];
     try{for(const d of figs.slice(0,2))await addFig(d);}catch(e){msg.textContent='人形を読み込めませんでした。はじめはネットにつないで開いてください。';return;}
     /* 物体：ポーズに objs があれば入れかえる（ない古いポーズを呼び出したときは、今の物体をそのまま残す） */
@@ -982,7 +984,7 @@ vec4 dqDual(vec4 q,vec3 t){return .5*vec4(q.w*t+cross(t,q.xyz),-dot(t,q.xyz));}
   cv.addEventListener('pointerup',e=>{if(pd&&pd.lp)clearTimeout(pd.lp);if((pan&&pan.id===e.pointerId)||(spin&&spin.id===e.pointerId)){endPan();pd=null;return;}/* 輪・矢印をつかんでも、ほとんど動かさずに離したときは「タップ」として扱う（v101。輪の上からでもダブルタップできるように）。
        そのときは、つかんだときの戻すの記録も取り消す */
     const grab=(rd&&rd.id===e.pointerId)||(mvd&&mvd.id===e.pointerId)||(fd&&fd.id===e.pointerId);
-    if(grab){const tapped=pd&&pd.id===e.pointerId&&!pd.moved;rd=null;mvd=null;fd=null;pd=null;if(!tapped)return;S.undo.pop();drawUndo();
+    if(grab){const tapped=pd&&pd.id===e.pointerId&&!pd.moved;rd=null;mvd=null;fd=null;pd=null;if(!tapped)return;S.undo.pop();S.redo=S.redoBak||[];drawUndo();
       /* 1回目は覚えるだけ（選んでいる関節・物体はそのまま）。2回目ならダブルタップ */
       const now=Date.now();if(lastTap&&now-lastTap.t<350&&Math.hypot(e.clientX-lastTap.x,e.clientY-lastTap.y)<30){lastTap=null;const tg=pickAt(e)||(O()?{t:'obj',i:S.osel}:{t:'fig',i:S.cur});enterMove({t:tg.t,i:tg.i});}
       else lastTap={t:now,x:e.clientX,y:e.clientY};return;}
@@ -1090,7 +1092,8 @@ vec4 dqDual(vec4 q,vec3 t){return .5*vec4(q.w*t+cross(t,q.xyz),-dot(t,q.xyz));}
   window.__p3dOk=()=>leaving||confirm(LEAVE_Q);
   const act={
     close:()=>{if(!confirm(LEAVE_Q))return;leaving=true;history.back();},
-    undo:()=>{const d=S.undo.pop();drawUndo();if(d)restore(d);},
+    undo:()=>{const d=S.undo.pop();if(!d)return;S.redo.push(snapData());if(S.redo.length>UNDO)S.redo.shift();drawUndo();restore(d);},
+    redo:()=>{const d=S.redo.pop();if(!d)return;S.undo.push(snapData());if(S.undo.length>UNDO)S.undo.shift();drawUndo();restore(d);},
     ref:()=>{const r=$('.p3ref');r.hidden=!r.hidden;if(!r.hidden)r.scrollIntoView({block:'nearest'});refApply();},
     refClose:()=>{$('.p3ref').hidden=true;$('.p3rpb').hidden=true;},
     refPaste:async()=>{try{if(!navigator.clipboard||!navigator.clipboard.read)throw 0;for(const it of await navigator.clipboard.read()){const t=it.types.find(x=>/^image\//.test(x));if(t){await refLoad(await it.getType(t));return;}}toast3('コピーした画像がありません。画像をコピーしてから押してください');}
