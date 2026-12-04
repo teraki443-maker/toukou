@@ -269,6 +269,16 @@ body.editing .cwrap{max-height:44dvh}
 .stc small{font-size:11px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .stc .acts{display:flex;gap:4px}.stc .acts button{flex:1;font-size:11px;padding:3px 0;border-radius:6px;border:1px solid var(--line);background:var(--card)}
 .stc .acts button.d{color:var(--warn)}
+/* 切り抜きの画面（v157） */
+.crop{position:fixed;inset:0;z-index:300;background:#1b1c20;display:flex;flex-direction:column;color:#fff;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
+.crtop{display:flex;flex-direction:column;gap:2px;padding:10px 14px 6px}.crtop b{font-size:15px}.crtop small{font-size:11px;color:#b8bac4;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.crwrap{flex:1;min-height:0;position:relative;touch-action:none}.crwrap canvas{position:absolute;inset:0;touch-action:none;display:block}
+.crbar{display:flex;gap:6px;justify-content:center;padding:8px 10px 2px}
+.crz{min-width:44px;min-height:38px;padding:0 12px;border-radius:10px;border:1px solid #555a66;background:#2a2c33;color:#fff;font-size:14px;font-weight:600}
+.crz:active{background:#3a3d46}
+.crhint{margin:4px 14px 0;font-size:11px;color:#b8bac4;text-align:center}
+.crbtn{display:flex;gap:8px;padding:10px 12px 12px;flex-wrap:wrap}.crbtn .btn{flex:1;min-width:0;margin:0}
+.crbtn .btn.ghost{background:#2a2c33;color:#fff;border-color:#555a66}
 .stc{position:relative}.stc.sel{border-color:var(--acc);box-shadow:0 0 0 2px var(--acc)}
 .stc.sel::after{content:'✓';position:absolute;top:4px;right:4px;width:22px;height:22px;border-radius:50%;background:var(--acc);color:#fff;font-size:13px;font-weight:700;display:flex;align-items:center;justify-content:center}
 .setb{flex:1;min-width:0}
@@ -792,7 +802,7 @@ const FMT={
 
 /* ========== データベース（IndexedDB） ========== */
 let db=null;
-const APP_VER='v156';/* sw.js の VERSION と同じにする */
+const APP_VER='v157';/* sw.js の VERSION と同じにする */
 const STORES=['parts','scenes','works','images','meta','fonts','stamps'];
 function openDB(){return new Promise((res,rej)=>{const r=indexedDB.open('manga4koma',3);r.onupgradeneeded=()=>{const d=r.result;for(const s of STORES)if(!d.objectStoreNames.contains(s))d.createObjectStore(s,{keyPath:'id'});};r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error);});}
 function tx(store,mode,fn){return new Promise((res,rej)=>{if(!db)return res(undefined);const t=db.transaction(store,mode);const req=fn(t.objectStore(store));let out;if(req)req.onsuccess=()=>{out=req.result;};t.oncomplete=()=>res(out);t.onerror=()=>rej(t.error);t.onabort=()=>rej(t.error);});}
@@ -1256,6 +1266,7 @@ function go(v,p){stack.push(Object.assign({v},p||{}));history.pushState({n:stack
 function goBack(){if(stack.length>1)history.back();}
 addEventListener('popstate',()=>{
   if(ignorePop>0){ignorePop--;return;}
+  if(document.querySelector('.crop'))return;/* 切り抜きの画面：その画面が自分で閉じる（v157） */
   if($('#p3d')){if(window.__p3dOk&&!window.__p3dOk()){history.pushState({p3d:1},'');return;}if(window.__p3dClose)window.__p3dClose();return;}/* 3Dの画面：戻る前に聞く（v122）。やめたら履歴を足し直す */
   if($('#opt')){closeOpt();return;}
   if($('#sheet').classList.contains('open')){hideSheet();return;}
@@ -1833,13 +1844,14 @@ function loadStamp(id){if(!id)return Promise.resolve(null);if(stampImg[id])retur
   stampImg[id]=o;return o.p;}
 const preloadStamps=bs=>Promise.all((bs||[]).flatMap(b=>b.type==='img'?[b.stamp]:b.type==='scatter'?(b.src||[]).filter(x=>String(x).startsWith('st:')).map(x=>x.slice(3)):[]).map(id=>loadStamp(id)));
 function stampSrc(r){return stampUrl[r.id]||(stampUrl[r.id]=URL.createObjectURL(r.blob));}
-async function addStamp(file,white){
+async function addStamp(file,white,rect,name){
   if(!/^image\//.test(file.type||'')&&!/\.(png|jpe?g|webp|gif|bmp)$/i.test(file.name||''))throw new Error('type');
   const u=URL.createObjectURL(file);
   const im=await new Promise((res,rej)=>{const i=new Image();i.onload=()=>res(i);i.onerror=rej;i.src=u;}).finally(()=>URL.revokeObjectURL(u));
-  const sc=Math.min(1,1600/Math.max(im.naturalWidth,im.naturalHeight));
-  let c=document.createElement('canvas');c.width=Math.max(1,Math.round(im.naturalWidth*sc));c.height=Math.max(1,Math.round(im.naturalHeight*sc));
-  let x=c.getContext('2d',{willReadFrequently:true});x.drawImage(im,0,0,c.width,c.height);
+  const R=rect||{x:0,y:0,w:im.naturalWidth,h:im.naturalHeight};
+  const sc=Math.min(1,1600/Math.max(R.w,R.h));
+  let c=document.createElement('canvas');c.width=Math.max(1,Math.round(R.w*sc));c.height=Math.max(1,Math.round(R.h*sc));
+  let x=c.getContext('2d',{willReadFrequently:true});x.imageSmoothingQuality='high';x.drawImage(im,R.x,R.y,R.w,R.h,0,0,c.width,c.height);
   const d=x.getImageData(0,0,c.width,c.height),p=d.data;
   if(white){/* 白に近いところを透明に。うすい灰色（文字のふち）は、白から外した色に戻して半透明にする */
     for(let k=0;k<p.length;k+=4){const v=Math.min(p[k],p[k+1],p[k+2]);if(v>=242){p[k+3]=0;continue;}if(v>150){const a=(242-v)/92;for(let j=0;j<3;j++)p[k+j]=Math.max(0,Math.min(255,Math.round((p[k+j]-255*(1-a))/a)));p[k+3]=Math.round(p[k+3]*a);}}
@@ -1851,9 +1863,74 @@ async function addStamp(file,white){
   const m=4;x0=Math.max(0,x0-m);y0=Math.max(0,y0-m);x1=Math.min(c.width-1,x1+m);y1=Math.min(c.height-1,y1+m);
   if(x0>0||y0>0||x1<c.width-1||y1<c.height-1){const c2=document.createElement('canvas');c2.width=x1-x0+1;c2.height=y1-y0+1;c2.getContext('2d').drawImage(c,x0,y0,c2.width,c2.height,0,0,c2.width,c2.height);c=c2;}
   const blob=await new Promise(r=>c.toBlob(r,'image/png'));
-  const rec={id:uid(),name:(file.name||'').replace(/\.[^.]+$/,'')||'セリフ画像',blob,w:c.width,h:c.height,created:Date.now()};
+  const rec={id:uid(),name:name||(file.name||'').replace(/\.[^.]+$/,'')||'セリフ画像',blob,w:c.width,h:c.height,created:Date.now()};
   await dbPut('stamps',rec);STAMPS.push(rec);return rec;
 }
+/* ===== 使う部分を選ぶ（v157） =====
+   cropStamp(im,{title,sub}) → {x,y,w,h}（元の画像の px）／'all'（全部使う）／null（やめる）
+   2本指で広げる・ホイール・＋－で拡大。枠の角・辺を動かすと大きさ、枠の中を動かすと位置、枠の外を動かすと画像が動く */
+function cropStamp(im,o){o=o||{};return new Promise(done=>{
+  const IW=im.naturalWidth,IH=im.naturalHeight;
+  const ov=document.createElement('div');ov.className='crop';
+  ov.innerHTML=`<div class="crtop"><b>使う部分を枠で囲む</b>${o.sub?`<small>${esc(o.sub)}</small>`:''}</div>
+    <div class="crwrap"><canvas></canvas></div>
+    <div class="crbar"><button type="button" class="crz" data-z="-1" aria-label="縮小">－</button><button type="button" class="crz" data-z="0">全体</button><button type="button" class="crz" data-z="1" aria-label="拡大">＋</button><button type="button" class="crz" data-z="r">枠を全体に</button></div>
+    <p class="crhint">角や辺を動かすと枠の大きさ、枠の中を動かすと枠の位置が変わります。2本指で広げると拡大できます。</p>
+    <div class="crbtn"><button type="button" class="btn" data-a="ok">この範囲で使う</button><button type="button" class="btn ghost" data-a="all">全部使う</button><button type="button" class="btn ghost" data-a="no">やめる</button></div>`;
+  document.body.appendChild(ov);
+  const cv=ov.querySelector('canvas'),wrap=ov.querySelector('.crwrap'),g=cv.getContext('2d');
+  let W=0,H=0,dpr=1,z=1,ox=0,oy=0;const r={x:0,y:0,w:IW,h:IH};
+  const fitZ=()=>Math.min((W-32)/IW,(H-32)/IH);
+  const fit=()=>{z=fitZ();ox=(W-IW*z)/2;oy=(H-IH*z)/2;};
+  const size=()=>{const b=wrap.getBoundingClientRect();dpr=Math.min(2,window.devicePixelRatio||1);W=b.width;H=b.height;cv.width=Math.round(W*dpr);cv.height=Math.round(H*dpr);cv.style.width=W+'px';cv.style.height=H+'px';};
+  const draw=()=>{g.setTransform(dpr,0,0,dpr,0,0);g.fillStyle='#1b1c20';g.fillRect(0,0,W,H);
+    g.fillStyle='#fff';g.fillRect(ox,oy,IW*z,IH*z);/* 透明なところは白で見せる */
+    g.imageSmoothingQuality='high';g.drawImage(im,ox,oy,IW*z,IH*z);
+    const X=ox+r.x*z,Y=oy+r.y*z,RW=r.w*z,RH=r.h*z;
+    g.fillStyle='rgba(0,0,0,.55)';g.beginPath();g.rect(0,0,W,H);g.rect(X,Y,RW,RH);g.fill('evenodd');
+    g.strokeStyle='rgba(0,0,0,.6)';g.lineWidth=4;g.strokeRect(X,Y,RW,RH);g.strokeStyle='#fff';g.lineWidth=2;g.strokeRect(X,Y,RW,RH);
+    g.strokeStyle='rgba(255,255,255,.35)';g.lineWidth=1;g.beginPath();for(const k of[1,2]){g.moveTo(X+RW*k/3,Y);g.lineTo(X+RW*k/3,Y+RH);g.moveTo(X,Y+RH*k/3);g.lineTo(X+RW,Y+RH*k/3);}g.stroke();
+    g.fillStyle='#fff';g.shadowColor='rgba(0,0,0,.85)';g.shadowBlur=3;const L=18,T=4;
+    for(const[cx,cy,sx,sy]of[[X,Y,1,1],[X+RW,Y,-1,1],[X,Y+RH,1,-1],[X+RW,Y+RH,-1,-1]]){g.fillRect(cx-(sx<0?T:0),cy-(sy<0?T:0),L*sx,T*sy);g.fillRect(cx-(sx<0?T:0),cy-(sy<0?T:0),T*sx,L*sy);}
+    for(const[cx,cy]of[[X+RW/2,Y],[X+RW/2,Y+RH],[X,Y+RH/2],[X+RW,Y+RH/2]]){g.beginPath();g.arc(cx,cy,6,0,7);g.fill();}g.shadowBlur=0;g.shadowColor='transparent';};
+  const clampR=()=>{const m=Math.max(4,Math.min(IW,IH)*.01);r.w=Math.max(m,Math.min(IW,r.w));r.h=Math.max(m,Math.min(IH,r.h));r.x=Math.max(0,Math.min(IW-r.w,r.x));r.y=Math.max(0,Math.min(IH-r.h,r.y));};
+  const zoomAt=(nz,px,py)=>{const f=fitZ();nz=Math.max(f*.5,Math.min(f*16,nz));ox=px-(px-ox)*nz/z;oy=py-(py-oy)*nz/z;z=nz;draw();};
+  /* どこを押したか：角・辺（枠を変える）、中（枠を動かす）、外（画像を動かす） */
+  const hitAt=(px,py)=>{const X=ox+r.x*z,Y=oy+r.y*z,X2=X+r.w*z,Y2=Y+r.h*z,t=22;
+    const nl=Math.abs(px-X)<t,nr=Math.abs(px-X2)<t,nt=Math.abs(py-Y)<t,nb=Math.abs(py-Y2)<t,inX=px>X-t&&px<X2+t,inY=py>Y-t&&py<Y2+t;
+    let e='';if(nt&&inX)e+='t';else if(nb&&inX)e+='b';if(nl&&inY)e+='l';else if(nr&&inY)e+='r';
+    if(e)return e;if(px>X&&px<X2&&py>Y&&py<Y2)return'm';return'p';};
+  const pts=new Map();let act=null;
+  const pos=e=>{const b=cv.getBoundingClientRect();return[e.clientX-b.left,e.clientY-b.top];};
+  cv.onpointerdown=e=>{cv.setPointerCapture(e.pointerId);const[px,py]=pos(e);pts.set(e.pointerId,[px,py]);
+    if(pts.size===2){const[a,b]=[...pts.values()];act={k:'pinch',d:Math.hypot(a[0]-b[0],a[1]-b[1]),z,mx:(a[0]+b[0])/2,my:(a[1]+b[1])/2,ox,oy};}
+    else if(pts.size===1)act={k:hitAt(px,py),px,py,r:{...r},ox,oy};};
+  cv.onpointermove=e=>{if(!pts.has(e.pointerId)){const k=hitAt(...pos(e));cv.style.cursor=k==='m'?'move':k==='p'?'grab':/^(tl|br|lt|rb)$/.test(k)?'nwse-resize':/^(tr|bl|rt|lb)$/.test(k)?'nesw-resize':/[tb]/.test(k)?'ns-resize':'ew-resize';return;}
+    const[px,py]=pos(e);pts.set(e.pointerId,[px,py]);if(!act)return;
+    if(act.k==='pinch'){if(pts.size<2)return;const[a,b]=[...pts.values()],d=Math.hypot(a[0]-b[0],a[1]-b[1]),mx=(a[0]+b[0])/2,my=(a[1]+b[1])/2;
+      const f=fitZ(),nz=Math.max(f*.5,Math.min(f*16,act.z*d/act.d));ox=mx-(act.mx-act.ox)*nz/act.z;oy=my-(act.my-act.oy)*nz/act.z;z=nz;draw();return;}
+    const dx=(px-act.px)/z,dy=(py-act.py)/z,o0=act.r;
+    if(act.k==='p'){ox=act.ox+px-act.px;oy=act.oy+py-act.py;draw();return;}
+    if(act.k==='m'){r.x=o0.x+dx;r.y=o0.y+dy;r.w=o0.w;r.h=o0.h;clampR();draw();return;}
+    const m=Math.max(4,Math.min(IW,IH)*.01);let x1=o0.x,y1=o0.y,x2=o0.x+o0.w,y2=o0.y+o0.h;
+    if(act.k.includes('l'))x1=Math.max(0,Math.min(x2-m,x1+dx));if(act.k.includes('r'))x2=Math.min(IW,Math.max(x1+m,x2+dx));
+    if(act.k.includes('t'))y1=Math.max(0,Math.min(y2-m,y1+dy));if(act.k.includes('b'))y2=Math.min(IH,Math.max(y1+m,y2+dy));
+    r.x=x1;r.y=y1;r.w=x2-x1;r.h=y2-y1;draw();};
+  cv.onpointerup=cv.onpointercancel=e=>{pts.delete(e.pointerId);if(pts.size===1){const[q]=[...pts.values()];act={k:'p',px:q[0],py:q[1],r:{...r},ox,oy};}else if(!pts.size)act=null;};
+  cv.onwheel=e=>{e.preventDefault();const[px,py]=pos(e);zoomAt(z*Math.exp(-e.deltaY*.0015),px,py);};
+  ov.querySelectorAll('[data-z]').forEach(b=>b.onclick=()=>{const k=b.dataset.z;if(k==='0'){fit();draw();}else if(k==='r'){Object.assign(r,{x:0,y:0,w:IW,h:IH});draw();}
+    else{/* 枠のまん中を中心に拡大・縮小 */const cx=ox+(r.x+r.w/2)*z,cy=oy+(r.y+r.h/2)*z;zoomAt(z*(k==='1'?1.5:1/1.5),cx,cy);if(k==='1'){ox+=W/2-cx;oy+=H/2-cy;draw();}}});
+  const onR=()=>{const k=z/fitZ();size();const f=fitZ();z=f*k;draw();};window.addEventListener('resize',onR);
+  /* 戻る（スマホの戻る）で閉じる */
+  history.pushState({crop:1},'');let closed=false;
+  const end=v=>{if(closed)return;closed=true;window.removeEventListener('resize',onR);window.removeEventListener('popstate',onPop);ov.remove();done(v);};
+  const onPop=()=>end(null);window.addEventListener('popstate',onPop);
+  const fin=v=>{if(closed)return;window.removeEventListener('popstate',onPop);ignorePop++;history.back();end(v);};
+  ov.querySelectorAll('[data-a]').forEach(b=>b.onclick=()=>{const a=b.dataset.a;
+    if(a==='ok'){const R={x:Math.round(r.x),y:Math.round(r.y),w:Math.round(r.w),h:Math.round(r.h)};fin(R.w>=IW-1&&R.h>=IH-1?'all':R);}else fin(a==='all'?'all':null);});
+  requestAnimationFrame(()=>{size();fit();draw();});
+});}
+const imgOfBlob=b=>new Promise((res,rej)=>{const u=URL.createObjectURL(b),i=new Image();i.onload=()=>{URL.revokeObjectURL(u);res(i);};i.onerror=e=>{URL.revokeObjectURL(u);rej(e);};i.src=u;});
 /* 色・外枠を付けた絵を作っておく（同じ組み合わせは使い回す） */
 function stampCanvas(b,im){
   const tint=b.color||'',oc=b.oc||'',ow=b.ow||1;const key=`${b.stamp}|${tint}|${oc}|${ow}`;if(stampCv[key])return stampCv[key];
@@ -1872,13 +1949,23 @@ function openStamps(onPick,opt){opt=opt||{};const multi=!!(opt.multi&&onPick);if
   openSheet(`<h2>セリフ画像${multi?'を選ぶ（いくつでも）':''}</h2>
   <p class="hint" style="margin:-6px 0 12px">文字を書いた画像（手書きのセリフ・ロゴ・効果音など）を取り込んでおくと、あとから押すだけでコマに置けます。${multi?'<b>押すと選べます（もう一度押すと外れます）。選んだら、下の「選んだ画像を使う」を押します。</b>':onPick?'<b>押すとこのコマに置きます。</b>':'コマに置くときは、仕上げの画面の「セリフ画像」から選びます。'}</p>
   <label class="switch" style="margin-bottom:10px"><input type="checkbox" id="stWhite" ${S.meta.stWhite!==false?'checked':''}><span>白い背景を透明にする<span class="hint">白い紙に書いた文字・白地の画像に。もともと背景が透明な PNG なら、オフでも大丈夫です。</span></span></label>
+  <label class="switch" style="margin-bottom:10px"><input type="checkbox" id="stCrop" ${S.meta.stCrop!==false?'checked':''}><span>取り込むときに、使う部分を選ぶ<span class="hint">画像を拡大して、必要なところだけを枠で囲んで取り込めます。取り込んだあとも「切抜」で、一部だけの画像を作れます。</span></span></label>
   <div class="row"><label class="btn">＋ 画像を取り込む<input type="file" accept="image/*" multiple hidden id="stAdd"></label>${pasteBtn('stAdd')}</div>${pasteBox('stAdd')}
-  ${STAMPS.length?`<div class="stgrid">${STAMPS.map(r=>`<div class="stc${multi&&opt.sel.has(r.id)?' sel':''}"><button class="pick" data-stp="${r.id}" aria-label="${esc(r.name)}" ${multi?`aria-pressed="${opt.sel.has(r.id)}"`:''}><img src="${stampSrc(r)}" alt="" loading="lazy" decoding="async"></button><small>${esc(r.name)}</small><div class="acts"><button data-stren="${r.id}">名前</button><button class="d" data-stdel="${r.id}">削除</button></div></div>`).join('')}</div>`:'<p class="hint">まだありません。</p>'}
+  ${STAMPS.length?`<div class="stgrid">${STAMPS.map(r=>`<div class="stc${multi&&opt.sel.has(r.id)?' sel':''}"><button class="pick" data-stp="${r.id}" aria-label="${esc(r.name)}" ${multi?`aria-pressed="${opt.sel.has(r.id)}"`:''}><img src="${stampSrc(r)}" alt="" loading="lazy" decoding="async"></button><small>${esc(r.name)}</small><div class="acts"><button data-stcut="${r.id}" aria-label="${esc(r.name)}の一部を切り抜く">切抜</button><button data-stren="${r.id}">名前</button><button class="d" data-stdel="${r.id}">削除</button></div></div>`).join('')}</div>`:'<p class="hint">まだありません。</p>'}
   <div class="row">${multi?`<button class="btn" id="stUse">選んだ画像を使う（<b id="stN">${opt.sel.size}</b>枚）</button>`:''}<button class="btn ghost" id="stClose">${multi?'やめる':'閉じる'}</button></div>`);
   if(multi)$('#stUse').onclick=()=>{closeSheet();onPick([...opt.sel]);};
   $('#stWhite').onchange=e=>{S.meta.stWhite=e.target.checked;dbPut('meta',S.meta);};
+  $('#stCrop').onchange=e=>{S.meta.stCrop=e.target.checked;dbPut('meta',S.meta);};
+  /* 切抜：元はそのまま残して、切り抜いた画像を新しく足す */
+  $$('[data-stcut]').forEach(b=>b.onclick=async()=>{const r0=STAMPS.find(x=>x.id===b.dataset.stcut);if(!r0)return;let im;try{im=await imgOfBlob(r0.blob);}catch(_){return toast('画像を開けませんでした');}
+    const R=await cropStamp(im,{sub:r0.name});if(!R||R==='all')return;
+    try{const nr=await addStamp(r0.blob,false,R,r0.name+'（切り抜き）');toast('切り抜いた画像を足しました');if(multi)opt.sel.add(nr.id);}catch(_){toast('切り抜けませんでした（透明なところだけです）');}again();});
   $('#stAdd').onchange=async e=>{const fs=[...e.target.files];e.target.value='';const white=$('#stWhite').checked;let n=0,last=null;
-    for(const f of fs){try{last=await addStamp(f,white);n++;}catch(_){toast((f.name||'画像')+' は取り込めませんでした');}}
+    const crop=$('#stCrop').checked;let i=0;
+    for(const f of fs){i++;let R=null;
+      if(crop){let im=null;try{im=await imgOfBlob(f);}catch(_){}
+        if(im){R=await cropStamp(im,{sub:(fs.length>1?`${i}／${fs.length}枚目　`:'')+(f.name||'')});if(R===null)continue;if(R==='all')R=null;}}
+      try{last=await addStamp(f,white,R);n++;}catch(_){toast((f.name||'画像')+' は取り込めませんでした');}}
     if(n){toast(n+'枚取り込みました');if(multi){/* 取り込んだものは選んだことにする */for(const r of STAMPS.slice(-n))opt.sel.add(r.id);again();return;}if(onPick&&n===1&&fs.length===1){closeSheet();onPick(last.id);return;}again();}};
   $$('[data-stp]').forEach(b=>b.onclick=()=>{if(!onPick)return toast('仕上げの画面で選ぶと、コマに置けます');
     if(multi){const id=b.dataset.stp,on=!opt.sel.has(id);if(on)opt.sel.add(id);else opt.sel.delete(id);b.closest('.stc').classList.toggle('sel',on);b.setAttribute('aria-pressed',on);$('#stN').textContent=opt.sel.size;return;}
