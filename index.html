@@ -269,6 +269,8 @@ body.editing .cwrap{max-height:44dvh}
 .stc small{font-size:11px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .stc .acts{display:flex;gap:4px}.stc .acts button{flex:1;font-size:11px;padding:3px 0;border-radius:6px;border:1px solid var(--line);background:var(--card)}
 .stc .acts button.d{color:var(--warn)}
+.stc .acts{flex-wrap:wrap}.stc .acts button{flex:1 1 40%}
+.secv{border-radius:10px;margin:0 0 10px;background:repeating-conic-gradient(var(--soft) 0 25%,#fff 0 50%) 0 0/14px 14px}.secv canvas{width:100%;height:auto;display:block}
 /* 仕上げの戻す・進む（v158） */
 .cur{display:flex;gap:8px;justify-content:flex-end;margin:0 0 8px}.cur .p3ur{min-height:38px;padding:6px 14px;font-size:14px}
 /* 切り抜きの画面（v157） */
@@ -804,7 +806,7 @@ const FMT={
 
 /* ========== データベース（IndexedDB） ========== */
 let db=null;
-const APP_VER='v159';/* sw.js の VERSION と同じにする */
+const APP_VER='v160';/* sw.js の VERSION と同じにする */
 const STORES=['parts','scenes','works','images','meta','fonts','stamps'];
 function openDB(){return new Promise((res,rej)=>{const r=indexedDB.open('manga4koma',3);r.onupgradeneeded=()=>{const d=r.result;for(const s of STORES)if(!d.objectStoreNames.contains(s))d.createObjectStore(s,{keyPath:'id'});};r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error);});}
 function tx(store,mode,fn){return new Promise((res,rej)=>{if(!db)return res(undefined);const t=db.transaction(store,mode);const req=fn(t.objectStore(store));let out;if(req)req.onsuccess=()=>{out=req.result;};t.oncomplete=()=>res(out);t.onerror=()=>rej(t.error);t.onabort=()=>rej(t.error);});}
@@ -1949,6 +1951,31 @@ function stampCanvas(b,im){
 }
 function newStampB(id,k){k=k||0;return{id:uid(),type:'img',stamp:id,sz:0.16,rot:0,color:'',oc:'',ow:1,text:'',tail:false,fs:0.034,wrap:6,vertical:true,x:k%2?0.3:0.7,y:Math.min(0.85,0.22+k*0.15),tx:0.5,ty:0.5};}
 const stampUses=id=>{let n=0;for(const w of S.works)for(const c of w.comps||[])for(const x of(c&&c.bubbles)||[])if((x.type==='img'&&x.stamp===id)||(x.type==='scatter'&&(x.src||[]).includes('st:'+id)))n++;return n;};
+/* stampColorEd(r0,back)：色を付けた画像は、新しいセリフ画像として保存する（元はそのまま）。ちりばめ・コマのどちらでも使える */
+function stampColorEd(r0,back){const e={color:'#ff5fa2',g2:'',ga:0,oc:'',ow:1};let im=null;
+  const sw=(k,none)=>`<div class="sw">${none?`<button type="button" class="nn ${!e[k]?'on':''}" data-ek="${k}" data-ev="">${none}</button>`:''}${SWATCH.map(c=>`<button type="button" class="${e[k]===c?'on':''}" style="background:${c}" data-ek="${k}" data-ev="${c}" aria-label="色 ${c}"></button>`).join('')}<label class="cc ${e[k]&&!SWATCH.includes(e[k])?'on':''}"><input type="color" data-ek="${k}" value="${e[k]&&!SWATCH.includes(e[k])?e[k]:'#888888'}">ほかの色</label></div>`;
+  const paint=()=>{const cv=$('#seCv');if(!cv||!im)return;const{c}=stampCanvas(Object.assign({stamp:'ed:'+r0.id},e),im),g=cv.getContext('2d'),W=cv.width,H=cv.height,k=Math.min((W-16)/c.width,(H-16)/c.height);
+    g.clearRect(0,0,W,H);g.drawImage(c,(W-c.width*k)/2,(H-c.height*k)/2,c.width*k,c.height*k);};
+  const show=()=>{openSheet(`<h2>色を付ける</h2><p class="hint" style="margin:-6px 0 10px">「${esc(r0.name)}」の形（シルエット）だけを残して塗ります。保存すると新しいセリフ画像として増えます（元の画像はそのまま）。</p>
+    <div class="secv"><canvas id="seCv" width="560" height="320"></canvas></div>
+    <div class="f"><span>シルエットの色</span>${sw('color')}</div>
+    <div class="f"><span>グラデーション（2つめの色）</span>${sw('g2','なし')}</div>
+    ${e.g2?`<div class="f"><span>グラデーションの向き</span><div class="tgs">${[[0,'↓ 上から下'],[180,'↑ 下から上'],[90,'→ 左から右'],[270,'← 右から左'],[45,'↘ 斜め'],[135,'↗ 斜め']].map(([v,l])=>`<button type="button" class="tg ${e.ga===v?'on':''}" data-ega="${v}">${l}</button>`).join('')}<button type="button" class="tg" id="seSwap">⇄ 色を入れ替える</button></div></div>
+    <div class="rg"><span>向き（細かく）<br><b id="seGav">${e.ga}°</b></span><input type="range" id="seGa" min="0" max="359" step="1" value="${e.ga}" aria-label="向き"></div>`:''}
+    <div class="f"><span>外枠の色</span>${sw('oc','なし')}</div>
+    ${e.oc?`<div class="rg"><span>外枠の太さ<br><b id="seOwv">${e.ow.toFixed(1)}</b></span><input type="range" id="seOw" min="0.3" max="3" step="0.1" value="${e.ow}" aria-label="外枠の太さ"></div>`:''}
+    <div class="row"><button class="btn" id="seSave">新しいセリフ画像として保存</button><button class="btn ghost" id="seBack">やめる</button></div>`);
+    $$('[data-ek]').forEach(x=>{const k=x.dataset.ek;if(x.tagName==='INPUT'){x.oninput=ev=>{e[k]=ev.target.value;paint();};x.onchange=show;}else x.onclick=()=>{if(k==='color'&&!x.dataset.ev)return;e[k]=x.dataset.ev;show();};});
+    $$('[data-ega]').forEach(x=>x.onclick=()=>{e.ga=+x.dataset.ega;show();});
+    const ga=$('#seGa');if(ga)ga.oninput=ev=>{e.ga=+ev.target.value;$('#seGav').textContent=e.ga+'°';$$('[data-ega]').forEach(x=>x.classList.toggle('on',+x.dataset.ega===e.ga));paint();};
+    const ow=$('#seOw');if(ow)ow.oninput=ev=>{e.ow=+ev.target.value;$('#seOwv').textContent=e.ow.toFixed(1);paint();};
+    const swp=$('#seSwap');if(swp)swp.onclick=()=>{[e.color,e.g2]=[e.g2,e.color];show();};
+    $('#seBack').onclick=back;
+    $('#seSave').onclick=async()=>{if(!im)return;const{c}=stampCanvas(Object.assign({stamp:'ed:'+r0.id},e),im);const blob=await new Promise(r=>c.toBlob(r,'image/png'));
+      const rec={id:uid(),name:r0.name+'（色）',blob,w:c.width,h:c.height,created:Date.now()};await dbPut('stamps',rec);STAMPS.push(rec);
+      for(const k of Object.keys(stampCv))if(k.startsWith('ed:'))delete stampCv[k];toast('色を付けた画像を保存しました');back(rec);};
+    paint();};
+  show();imgOfBlob(r0.blob).then(i=>{im=i;paint();}).catch(()=>toast('画像を開けませんでした'));}
 function openStamps(onPick,opt){opt=opt||{};const multi=!!(opt.multi&&onPick);if(multi&&!(opt.sel instanceof Set))opt.sel=new Set((opt.sel||[]).filter(id=>STAMPS.some(r=>r.id===id)));
   const again=()=>openStamps(onPick,opt);
   openSheet(`<h2>セリフ画像${multi?'を選ぶ（いくつでも）':''}</h2>
@@ -1956,11 +1983,12 @@ function openStamps(onPick,opt){opt=opt||{};const multi=!!(opt.multi&&onPick);if
   <label class="switch" style="margin-bottom:10px"><input type="checkbox" id="stWhite" ${S.meta.stWhite!==false?'checked':''}><span>白い背景を透明にする<span class="hint">白い紙に書いた文字・白地の画像に。もともと背景が透明な PNG なら、オフでも大丈夫です。</span></span></label>
   <label class="switch" style="margin-bottom:10px"><input type="checkbox" id="stCrop" ${S.meta.stCrop!==false?'checked':''}><span>取り込むときに、使う部分を選ぶ<span class="hint">画像を拡大して、必要なところだけを枠で囲んで取り込めます。取り込んだあとも「切抜」で、一部だけの画像を作れます。</span></span></label>
   <div class="row"><label class="btn">＋ 画像を取り込む<input type="file" accept="image/*" multiple hidden id="stAdd"></label>${pasteBtn('stAdd')}</div>${pasteBox('stAdd')}
-  ${STAMPS.length?`<div class="stgrid">${STAMPS.map(r=>`<div class="stc${multi&&opt.sel.has(r.id)?' sel':''}"><button class="pick" data-stp="${r.id}" aria-label="${esc(r.name)}" ${multi?`aria-pressed="${opt.sel.has(r.id)}"`:''}><img src="${stampSrc(r)}" alt="" loading="lazy" decoding="async"></button><small>${esc(r.name)}</small><div class="acts"><button data-stcut="${r.id}" aria-label="${esc(r.name)}の一部を切り抜く">切抜</button><button data-stren="${r.id}">名前</button><button class="d" data-stdel="${r.id}">削除</button></div></div>`).join('')}</div>`:'<p class="hint">まだありません。</p>'}
+  ${STAMPS.length?`<div class="stgrid">${STAMPS.map(r=>`<div class="stc${multi&&opt.sel.has(r.id)?' sel':''}"><button class="pick" data-stp="${r.id}" aria-label="${esc(r.name)}" ${multi?`aria-pressed="${opt.sel.has(r.id)}"`:''}><img src="${stampSrc(r)}" alt="" loading="lazy" decoding="async"></button><small>${esc(r.name)}</small><div class="acts"><button data-stcut="${r.id}" aria-label="${esc(r.name)}の一部を切り抜く">切抜</button><button data-stcol="${r.id}" aria-label="${esc(r.name)}に色を付ける">色</button><button data-stren="${r.id}">名前</button><button class="d" data-stdel="${r.id}">削除</button></div></div>`).join('')}</div>`:'<p class="hint">まだありません。</p>'}
   <div class="row">${multi?`<button class="btn" id="stUse">選んだ画像を使う（<b id="stN">${opt.sel.size}</b>枚）</button>`:''}<button class="btn ghost" id="stClose">${multi?'やめる':'閉じる'}</button></div>`);
   if(multi)$('#stUse').onclick=()=>{closeSheet();onPick([...opt.sel]);};
   $('#stWhite').onchange=e=>{S.meta.stWhite=e.target.checked;dbPut('meta',S.meta);};
   $('#stCrop').onchange=e=>{S.meta.stCrop=e.target.checked;dbPut('meta',S.meta);};
+  $$('[data-stcol]').forEach(b=>b.onclick=()=>{const r0=STAMPS.find(x=>x.id===b.dataset.stcol);if(!r0)return;stampColorEd(r0,nr=>{if(nr&&multi)opt.sel.add(nr.id);again();});});
   /* 切抜：元はそのまま残して、切り抜いた画像を新しく足す */
   $$('[data-stcut]').forEach(b=>b.onclick=async()=>{const r0=STAMPS.find(x=>x.id===b.dataset.stcut);if(!r0)return;let im;try{im=await imgOfBlob(r0.blob);}catch(_){return toast('画像を開けませんでした');}
     const R=await cropStamp(im,{sub:r0.name});if(!R||R==='all')return;
