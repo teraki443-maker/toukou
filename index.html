@@ -743,7 +743,7 @@ const FMT={
 
 /* ========== データベース（IndexedDB） ========== */
 let db=null;
-const APP_VER='v138';/* sw.js の VERSION と同じにする */
+const APP_VER='v139';/* sw.js の VERSION と同じにする */
 const STORES=['parts','scenes','works','images','meta','fonts','stamps'];
 function openDB(){return new Promise((res,rej)=>{const r=indexedDB.open('manga4koma',3);r.onupgradeneeded=()=>{const d=r.result;for(const s of STORES)if(!d.objectStoreNames.contains(s))d.createObjectStore(s,{keyPath:'id'});};r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error);});}
 function tx(store,mode,fn){return new Promise((res,rej)=>{if(!db)return res(undefined);const t=db.transaction(store,mode);const req=fn(t.objectStore(store));let out;if(req)req.onsuccess=()=>{out=req.result;};t.oncomplete=()=>res(out);t.onerror=()=>rej(t.error);t.onabort=()=>rej(t.error);});}
@@ -5031,6 +5031,10 @@ async function dpDraw(sc,cv,opt){opt=opt||{};const W=cv.width,H=cv.height,g=cv.g
 function dpRenderBlob(sc,trans,noBlur){const c=document.createElement('canvas');c.width=DP_W;c.height=DP_H;return dpDraw(sc,c,{trans,noBlur}).then(()=>new Promise(r=>c.toBlob(r,'image/png')));}
 
 /* ===== シーンの欄 ===== */
+/* 戻す（v139）：シーンごとに、位置・大きさ・左右反転の前の形を5つまで覚える（この端末の、開いている間だけ） */
+const DP_UNDO_N=5,dpUndo={};
+const dpSnap=D=>JSON.stringify((D.L||[]).map(e=>e?{x:e.x,y:e.y,s:e.s,flip:!!e.flip}:null));
+function dpPushUndo(sc,snap){const D=dpGet(sc);snap=snap||dpSnap(D);const L=dpUndo[sc.id]=dpUndo[sc.id]||[];if(L[L.length-1]===snap)return;L.push(snap);if(L.length>DP_UNDO_N)L.shift();}
 function dpSecHTML(sc){const D=dpGet(sc),chars=sc.chars||[],n=chars.length;
   const posed=chars.map((_,i)=>D.L[i]&&P_(D.L[i].id)?i:-1).filter(i=>i>=0);
   if(!posed.includes(dpSelI))dpSelI=posed.length?posed[0]:0;
@@ -5048,7 +5052,7 @@ function dpSecHTML(sc){const D=dpGet(sc),chars=sc.chars||[],n=chars.length;
     ${posed.length?`<div class="dpstage"><canvas id="dpCv" width="${DP_W}" height="${DP_H}" aria-label="深度ポーズを重ねた画像"></canvas></div>
       ${posed.length>1?`<div class="dpwho">${posed.map(i=>`<button type="button" data-dpsel="${i}" class="${i===dpSelI?'on':''}">人物${i+1}</button>`).join('')}</div>`:''}
       <label class="f dprng"><span>人物${dpSelI+1}の大きさ <b id="dpSV"></b></span><input type="range" id="dpS" min="0.3" max="1.6" step="0.01"></label>
-      <div class="row" style="margin:0 0 6px"><label class="switch" style="margin:0"><input type="checkbox" id="dpFlip" ${(D.L[dpSelI]||{}).flip?'checked':''}><span>左右を反転</span></label><button type="button" class="btn ghost sm" id="dpAuto">位置と大きさを自動に戻す</button></div>
+      <div class="row" style="margin:0 0 6px"><label class="switch" style="margin:0"><input type="checkbox" id="dpFlip" ${(D.L[dpSelI]||{}).flip?'checked':''}><span>左右を反転</span></label><button type="button" class="btn ghost sm" id="dpUndo" ${(dpUndo[sc.id]||[]).length?'':'disabled'}>↶ 戻す（<b id="dpUndoN">${(dpUndo[sc.id]||[]).length}</b>）</button><button type="button" class="btn ghost sm" id="dpAuto">位置と大きさを自動に戻す</button></div>
       <div class="dpseg" id="dpBlur"><span>ぼかし</span>${DP_BLUR_L.map((l,v)=>`<button type="button" data-v="${v}" class="${(D.blur||0)===v?'on':''}">${l}</button>`).join('')}</div>
       <p class="hint" style="margin:0 0 4px">ぼかすと、姿勢と前後の位置は伝わり、体の太さ・長さ・細かい形は伝わりにくくなります。体型をプロンプトや LoRA に任せたいときに使います（強くすると、手足の向きも伝わりにくくなります）。保存する PNG にも入ります。</p>
       <label class="switch" style="margin:4px 0"><input type="checkbox" id="dpTrans" ${D.trans?'checked':''}><span>保存する PNG の背景を透明にする</span></label>
@@ -5067,9 +5071,15 @@ function dpSecWire(sc){const box=$('#dpSec');if(!box)return;const D=dpGet(sc);
   const cv=$('#dpCv',box);if(!cv)return;
   let G=null,raf=0;const draw=()=>{raf=0;dpDraw(sc,cv,{sel:$$('[data-dpsel]',box).length?dpSelI:null}).then(r=>{G=r;const g=G.geo[dpSelI];const sv=$('#dpSV',box),si=$('#dpS',box);if(g&&si&&document.activeElement!==si){si.value=g.s.toFixed(2);}if(g&&sv)sv.textContent=Math.round(g.s*100)+'%';});};
   const redraw=()=>{if(!raf)raf=requestAnimationFrame(draw);};redraw();
-  const si=$('#dpS',box);si.oninput=()=>{const e=ent(dpSelI);if(G&&G.geo[dpSelI]&&e.x==null){e.x=G.geo[dpSelI].ax/DP_W;e.y=G.geo[dpSelI].ay/DP_H;}e.s=+si.value;$('#dpSV',box).textContent=Math.round(e.s*100)+'%';redraw();save('scenes',sc);};
-  $('#dpFlip',box).onchange=e=>{ent(dpSelI).flip=e.target.checked;redraw();save('scenes',sc);};
-  $('#dpAuto',box).onclick=()=>{for(const e of D.L)if(e){e.x=null;e.y=null;e.s=null;}save('scenes',sc);redraw();};
+  const undoBtn=()=>{const n=(dpUndo[sc.id]||[]).length,b=$('#dpUndo',box);if(b){b.disabled=!n;$('#dpUndoN',box).textContent=n;}};
+  const pushU=snap=>{dpPushUndo(sc,snap);undoBtn();};
+  $('#dpUndo',box).onclick=()=>{const L=dpUndo[sc.id]||[];if(!L.length)return;const a=JSON.parse(L.pop());
+    a.forEach((v,i)=>{const e=D.L[i];if(e&&v){e.x=v.x;e.y=v.y;e.s=v.s;e.flip=v.flip;}});
+    const f=$('#dpFlip',box);if(f)f.checked=!!(D.L[dpSelI]||{}).flip;save('scenes',sc);undoBtn();redraw();};
+  let sliding=false;
+  const si=$('#dpS',box);si.onchange=()=>{sliding=false;};si.oninput=()=>{if(!sliding){sliding=true;pushU();}const e=ent(dpSelI);if(G&&G.geo[dpSelI]&&e.x==null){e.x=G.geo[dpSelI].ax/DP_W;e.y=G.geo[dpSelI].ay/DP_H;}e.s=+si.value;$('#dpSV',box).textContent=Math.round(e.s*100)+'%';redraw();save('scenes',sc);};
+  $('#dpFlip',box).onchange=e=>{pushU();ent(dpSelI).flip=e.target.checked;redraw();save('scenes',sc);};
+  $('#dpAuto',box).onclick=()=>{pushU();for(const e of D.L)if(e){e.x=null;e.y=null;e.s=null;}save('scenes',sc);redraw();};
   $('#dpTrans',box).onchange=e=>{D.trans=e.target.checked;save('scenes',sc);};
   $$('#dpBlur button',box).forEach(b=>b.onclick=()=>{D.blur=+b.dataset.v;$$('#dpBlur button',box).forEach(x=>x.classList.toggle('on',x===b));save('scenes',sc);redraw();});
   const fname=()=>`depth_${String(sc.title||'scene').replace(/[\\/:*?"<>|\s]+/g,'_')}_${ymdhm()}.png`;
@@ -5080,10 +5090,10 @@ function dpSecWire(sc){const box=$('#dpSec');if(!box)return;const D=dpGet(sc);
   /* ドラッグで動かす（前にある人物から当てる） */
   let drag=null;const pt=ev=>{const r=cv.getBoundingClientRect();return[(ev.clientX-r.left)*DP_W/r.width,(ev.clientY-r.top)*DP_H/r.height];};
   cv.onpointerdown=ev=>{if(!G)return;const[x,y]=pt(ev);const hit=Object.keys(G.geo).map(Number).sort((a,b)=>((DP_Z[(D.L[a]||{}).z]||DP_Z.m).r-(DP_Z[(D.L[b]||{}).z]||DP_Z.m).r)||b-a).find(i=>{const q=G.geo[i].box;return x>=q[0]&&x<=q[0]+q[2]&&y>=q[1]&&y<=q[1]+q[3];});
-    if(hit==null)return;ev.preventDefault();cv.setPointerCapture(ev.pointerId);const g=G.geo[hit],e=ent(hit);
+    if(hit==null)return;ev.preventDefault();cv.setPointerCapture(ev.pointerId);const snap=dpSnap(D),g=G.geo[hit],e=ent(hit);
     const chg=dpSelI!==hit;dpSelI=hit;for(const k of Object.keys(G.geo)){const ee=D.L[k];if(ee&&ee.x==null){ee.x=G.geo[k].ax/DP_W;ee.y=G.geo[k].ay/DP_H;if(ee.s==null)ee.s=G.geo[k].s;}}
-    drag={x0:x,y0:y,ex:e.x,ey:e.y,chg};redraw();};
-  cv.onpointermove=ev=>{if(!drag)return;const[x,y]=pt(ev),e=ent(dpSelI);e.x=Math.max(-.2,Math.min(1.2,drag.ex+(x-drag.x0)/DP_W));e.y=Math.max(0,Math.min(1.4,drag.ey+(y-drag.y0)/DP_H));redraw();};
+    drag={x0:x,y0:y,ex:e.x,ey:e.y,chg,snap,moved:false};redraw();};
+  cv.onpointermove=ev=>{if(!drag)return;const[x,y]=pt(ev),e=ent(dpSelI);if(!drag.moved&&Math.hypot(x-drag.x0,y-drag.y0)>2){drag.moved=true;pushU(drag.snap);}e.x=Math.max(-.2,Math.min(1.2,drag.ex+(x-drag.x0)/DP_W));e.y=Math.max(0,Math.min(1.4,drag.ey+(y-drag.y0)/DP_H));redraw();};
   const up=()=>{if(!drag)return;const c=drag.chg;drag=null;save('scenes',sc);if(c)render(true);};
   cv.onpointerup=up;cv.onpointercancel=up;
 }
