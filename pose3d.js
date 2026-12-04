@@ -758,7 +758,14 @@ vec4 dqDual(vec4 q,vec3 t){return .5*vec4(q.w*t+cross(t,q.xyz),-dot(t,q.xyz));}
     if(miss)toast3(miss+'個の物体が見つかりませんでした（この端末に取り込まれていない glb です）');
     msg.hidden=true;if(first>=0)S.cur=first;S.osel=null;selJoint(null);drawFigs();drawObjs();render();for(const f of S.figs)overLim(f);return fs.length-take.length;};
   /* 深度ポーズとして保存するときに渡す情報。tags は人物1、tags2 は人物2 のタグ、n は人数 */
-  const metaOut=()=>({name:(S.meta&&S.meta.name)||'',cat:(S.meta&&S.meta.cat)||'',tags:(S.figs[0]&&S.figs[0].tags)||'',tags2:(S.figs[1]&&S.figs[1].tags)||'',n:S.figs.length,view:figView()});
+  /* 頭・肩・胸の位置（v145）：保存する深度の画像の中での位置（左上 0,0 → 右下 1,1）。シーンで部位を表示し、顔の見切れを人物ごとに合わせるのに使う。
+     head：頭の真ん中（Head の骨から首の向きにのばした所）、top：頭のてっぺん、neck：首の付け根、shL・shR：両肩、chest：胸 */
+  const figKp=()=>{if(!S.figs.length)return[];poseAll();const c2=cam.clone();c2.aspect=OW/OH;c2.updateProjectionMatrix();c2.updateMatrixWorld();
+    const P2=v=>{if(!v)return null;const q=v.clone().project(c2);return[+((q.x+1)/2).toFixed(4),+((1-q.y)/2).toFixed(4)];};
+    return S.figs.map(f=>{const w=n=>f.bones[n]?f.bones[n].getWorldPosition(V()):null,hd=w('Head'),nk=w('neck_01');
+      const up=hd&&nk?hd.clone().sub(nk):null,hc=up?hd.clone().add(up.clone().multiplyScalar(1.1)):hd,tp=up?hd.clone().add(up.clone().multiplyScalar(2.3)):null;
+      return{head:P2(hc),top:P2(tp),neck:P2(nk),shL:P2(w('upperarm_l')),shR:P2(w('upperarm_r')),chest:P2(w('spine_03')||w('spine_02'))};});};
+  const metaOut=()=>({name:(S.meta&&S.meta.name)||'',cat:(S.meta&&S.meta.cat)||'',tags:(S.figs[0]&&S.figs[0].tags)||'',tags2:(S.figs[1]&&S.figs[1].tags)||'',n:S.figs.length,view:figView(),kp:figKp()});
   /* 人物ごとの、深度の画像の中での左右の位置と体の向き（v127）。シーンで、立ち位置・向きのタグを作るのに使う。
      x：体のまん中（骨盤と首の間）の横の位置（画像の左端 0〜右端 1）。
      f：体の前（左肩→右肩と、骨盤→首から求める）がカメラに対してどちらを向くか。'v' こちら向き・'a' 背中・'r' 画像の右向き・'l' 左向き・'' わからない（寝そべって上や下を向くなど） */
@@ -1200,7 +1207,7 @@ vec4 dqDual(vec4 q,vec3 t){return .5*vec4(q.w*t+cross(t,q.xyz),-dot(t,q.xyz));}
   const thumb=(figs,c2)=>{const k=depthCanvas(120,137,figs,c2);if(!k)return null;const t=document.createElement('canvas');t.width=120;t.height=137;const g=t.getContext('2d');g.fillStyle='#000';g.fillRect(0,0,120,137);g.drawImage(k,0,0);return t.toDataURL('image/jpeg',.8);};
   window.__p3dClose=()=>{window.__p3dClose=null;window.__p3dOk=null;window.removeEventListener('paste',onPaste,true);cancelAnimationFrame(raf);ctl.dispose();renderer.dispose();window.removeEventListener('resize',size);el.remove();};
   el.__dqk=DQKU;/* 確かめるとき用 */
-  el.__api={figView,metaOut,draw,render,applyOne,setView,loadPose,cam,pickAt,scr,thumb:()=>thumb(),toGround:()=>{for(const f of S.figs)toGround(f);draw();}};/* 確かめるとき用 */
+  el.__api={figView,figKp,metaOut,draw,render,applyOne,setView,loadPose,cam,pickAt,scr,thumb:()=>thumb(),toGround:()=>{for(const f of S.figs)toGround(f);draw();}};/* 確かめるとき用 */
   window.addEventListener('resize',size);size();drawUndo();drawObjs();
   /* 新しく開いたとき：「☆ 最初の人物1」のセットがあれば、その人形・体型・付けた物ではじめる（v106） */
   const d1=!o.pose&&(BL.list()||[]).find(x=>x.def===1);
