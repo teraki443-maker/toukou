@@ -421,6 +421,19 @@ body.editing #toast{bottom:calc(24px + env(safe-area-inset-bottom))}
 .pgrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin-top:8px}
 .pgrid button{border:2px solid transparent;border-radius:10px;background:var(--card);padding:0;overflow:hidden;display:flex;flex-direction:column;text-align:center}
 .pgrid button.on{border-color:var(--acc)}
+/* 選んでいる部品を見やすく（v142） */
+.selbar{display:flex;flex-wrap:wrap;align-items:center;gap:5px;margin:2px 0 6px;padding:6px 8px;border-radius:10px;background:color-mix(in srgb,var(--c,var(--acc)) 10%,var(--card));border:1px dashed color-mix(in srgb,var(--c,var(--acc)) 45%,transparent)}
+.selbar b{font-size:12px;color:color-mix(in srgb,var(--c,var(--acc)) 80%,var(--ink));margin-right:2px}
+.selbar small{font-size:12px;color:var(--sub)}
+.selbar button{display:inline-flex;align-items:center;gap:6px;border:0;border-radius:999px;background:var(--c,var(--acc));color:#fff;font-size:12px;font-weight:700;padding:4px 6px 4px 11px;min-height:28px}
+.selbar button i{font-style:normal;display:inline-flex;align-items:center;justify-content:center;width:18px;height:18px;border-radius:50%;background:rgba(255,255,255,.3);font-size:10px}
+.f.cat .pgrid button.on{border:3px solid var(--c,var(--acc));box-shadow:0 0 0 2px color-mix(in srgb,var(--c,var(--acc)) 25%,transparent)}
+.f.cat .pgrid button.on small{background:var(--c,var(--acc));color:#fff;font-weight:700}
+.pgrid button{position:relative}
+.pgrid button .ck{position:absolute;top:4px;right:4px;width:22px;height:22px;border-radius:50%;background:var(--c,var(--acc));color:#fff;font-style:normal;font-size:13px;font-weight:700;display:flex;align-items:center;justify-content:center;box-shadow:0 1px 3px rgba(0,0,0,.3);z-index:1}
+.f.cat .pgrid.has-on button:not(.on):not(.new) .gi{opacity:.45}
+.f.cat .tgs.has-on .tg:not(.on):not(.new){opacity:.6}
+.f.cat .tg.on{box-shadow:0 0 0 2px color-mix(in srgb,var(--c) 30%,transparent)}
 /* 表情のカードは、ふつうの見本の並び（3列）の7割の大きさ（v133） */
 .fgrid{grid-template-columns:repeat(auto-fill,calc((100% - 12px)*.7/3))}.fgrid button.on small{color:var(--acc);font-weight:700}.fgrid button.new .gi{font-size:26px;color:var(--acc)}
 .pgrid .gi{aspect-ratio:1;width:100%;background:var(--soft) center/cover no-repeat;display:flex;align-items:center;justify-content:center;color:var(--sub);font-size:11px;padding:4px}
@@ -743,7 +756,7 @@ const FMT={
 
 /* ========== データベース（IndexedDB） ========== */
 let db=null;
-const APP_VER='v141';/* sw.js の VERSION と同じにする */
+const APP_VER='v142';/* sw.js の VERSION と同じにする */
 const STORES=['parts','scenes','works','images','meta','fonts','stamps'];
 function openDB(){return new Promise((res,rej)=>{const r=indexedDB.open('manga4koma',3);r.onupgradeneeded=()=>{const d=r.result;for(const s of STORES)if(!d.objectStoreNames.contains(s))d.createObjectStore(s,{keyPath:'id'});};r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error);});}
 function tx(store,mode,fn){return new Promise((res,rej)=>{if(!db)return res(undefined);const t=db.transaction(store,mode);const req=fn(t.objectStore(store));let out;if(req)req.onsuccess=()=>{out=req.result;};t.oncomplete=()=>res(out);t.onerror=()=>rej(t.error);t.onabort=()=>rej(t.error);});}
@@ -1411,12 +1424,15 @@ function chipSel(label,type,arr,attrs){arr=A_(arr);const ps=S.parts.filter(p=>p.
   const vrow=ps.filter(p=>(p.vars||[]).length&&selOf(p)).map(p=>{const cur=selOf(p);
     return `<div class="vpick"><small>${esc(p.name||'名前なし')}の派生：</small>${[['','基本'],...p.vars.map(v=>[v.id,v.name||'派生'])].map(([vid,n])=>{const id=vid?p.id+VSEP+vid:p.id;return `<button type="button" class="vp ${cur===id?'on':''}" ${attrs} data-vb="${p.id}" data-vid="${id}">${esc(n)}</button>`;}).join('')}</div>`;}).join('');
   /* 表情（v132）：見本の画像を並べて、押すたびに選ぶ・外す（いくつでも）。画像は部品の画面で「画像を選ぶ」「貼り付け」から入れる */
+  /* 選んでいる部品（v142）：欄の名前のすぐ下に並べる。✕ を押すと外せる（押すと選ぶ・外すの切りかえと同じ動き） */
+  const onL=ps.filter(p=>selOf(p)),selBar=`<div class="selbar">${onL.length?`<b>選んでいる ${onL.length}</b>${onL.map(p=>{const cur=selOf(p),v=cur!==p.id?P_(cur):null;return `<button type="button" ${attrs} data-pid="${p.id}" title="外す">${esc(v?v.name:(p.name||'名前なし'))}<i aria-hidden="true">✕</i></button>`;}).join('')}`:'<small>選んでいる部品はありません</small>'}</div>`;
+  const has=onL.length?' has-on':'';
   const giSt=q=>q.img?`style="${cropBg(q)}"`:(type==='angle'&&cgAutoUrl(q)?`style="background-image:url(${cgAutoUrl(q)})"`:'');
-  if(type==='face'||type==='angle'||(IMG_TYPES.includes(type)&&ps.some(p=>p.img)))return `<div class="f cat" ${catAttr(type)}><span>${pic(type)}${label}（いくつでも・長押しで直す）</span><div class="pgrid fgrid">${ps.map(p=>{const cur=selOf(p),v=cur&&cur!==p.id?P_(cur):null,im=(v&&v.img)?v:p;
-      return `<button type="button" class="${cur?'on':''}" ${attrs} data-pid="${p.id}" title="${esc(p.tags||'')}"><span class="gi" ${giSt(im)}>${giSt(im)?'':'画像なし'}</span><small>${cur?'✓ ':''}${esc(v?v.name:(p.name||'名前なし'))}</small></button>`;}).join('')}<button type="button" class="new" ${attrs} data-pid="__new"><span class="gi">＋</span><small>登録</small></button></div>${vrow}
+  if(type==='face'||type==='angle'||(IMG_TYPES.includes(type)&&ps.some(p=>p.img)))return `<div class="f cat" ${catAttr(type)}><span>${pic(type)}${label}（いくつでも・長押しで直す）</span>${selBar}<div class="pgrid fgrid${has}">${ps.map(p=>{const cur=selOf(p),v=cur&&cur!==p.id?P_(cur):null,im=(v&&v.img)?v:p;
+      return `<button type="button" class="${cur?'on':''}" ${attrs} data-pid="${p.id}" title="${esc(p.tags||'')}">${cur?'<em class="ck" aria-hidden="true">✓</em>':''}<span class="gi" ${giSt(im)}>${giSt(im)?'':'画像なし'}</span><small>${cur?'✓ ':''}${esc(v?v.name:(p.name||'名前なし'))}</small></button>`;}).join('')}<button type="button" class="new" ${attrs} data-pid="__new"><span class="gi">＋</span><small>登録</small></button></div>${vrow}
     ${ps.length&&!ps.some(p=>p.img||giSt(p))?`<span class="hint">${(PT[type]||{}).label||''}の部品を長押しして「見本の画像」に画像を入れると（貼り付けもできます）、ここに画像が出ます。</span>`:''}</div>`;
-  return `<div class="f cat" ${catAttr(type)}><span>${pic(type)}${label}（いくつでも・長押しで直す）</span><div class="tgs">${ps.map(p=>{const cur=selOf(p),v=cur&&cur!==p.id?P_(cur):null;
-    return `<button type="button" class="tg ${cur?'on':''}" ${attrs} data-pid="${p.id}">${esc(v?v.name:(p.name||'名前なし'))}${(p.vars||[]).length&&!cur?' <small class="vn">＋派生</small>':''}</button>`;}).join('')}<button type="button" class="tg new" ${attrs} data-pid="__new">＋ 登録</button></div>${vrow}</div>`;}
+  return `<div class="f cat" ${catAttr(type)}><span>${pic(type)}${label}（いくつでも・長押しで直す）</span>${selBar}<div class="tgs${has}">${ps.map(p=>{const cur=selOf(p),v=cur&&cur!==p.id?P_(cur):null;
+    return `<button type="button" class="tg ${cur?'on':''}" ${attrs} data-pid="${p.id}">${cur?'✓ ':''}${esc(v?v.name:(p.name||'名前なし'))}${(p.vars||[]).length&&!cur?' <small class="vn">＋派生</small>':''}</button>`;}).join('')}<button type="button" class="tg new" ${attrs} data-pid="__new">＋ 登録</button></div>${vrow}</div>`;}
 let wSel=null;
 /* ===== シーンの画面の欄をたたむ =====
    見出し（プロンプト・人物・絡み・背景など）を押すと、たたむ・ひらく。人物は1人ずつたためる。
@@ -1425,7 +1441,7 @@ let wSel=null;
 /* たたんだ欄の中で選んでいるもの（部品の名前・足すタグ）を短く並べる */
 function foldSum(el){const a=[];
   $$('select',el).forEach(x=>{if(x.value){const o=x.options[x.selectedIndex],pp=P_(x.value);if(pp)a.push(pp.name||'名前なし');else if(o)a.push(o.textContent.trim());}});
-  $$('.tg.on:not(.new)',el).forEach(x=>a.push(x.textContent.trim()));
+  $$('.tg.on:not(.new)',el).forEach(x=>a.push(x.textContent.replace(/^✓\s*/,'').trim()));
   $$('.fgrid button.on small',el).forEach(x=>a.push(x.textContent.replace(/^✓\s*/,'').trim()));
   $$('input[data-t="add"],input[data-st="add"]',el).forEach(x=>{if(x.value.trim())a.push('＋'+x.value.trim());});
   $$('input[data-lora]:checked',el).forEach(x=>{const n=x.closest('.lrow');const ln=n&&$('.ln',n);if(ln)a.push(ln.firstChild.textContent.trim());});
