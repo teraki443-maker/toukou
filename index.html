@@ -260,6 +260,7 @@ body.editing .cwrap{max-height:44dvh}
 .sw button{width:30px;height:30px;border-radius:50%;border:2px solid var(--line2);padding:0;flex:0 0 30px}
 .sw button.on,.sw label.on{outline:2px solid var(--acc);outline-offset:2px}
 .sw button.nn{width:auto;flex:0 0 auto;border-radius:999px;padding:0 12px;font-size:12px;background:var(--card);color:var(--ink)}
+.sw .rcl{font-size:11px;color:var(--sub,#888);margin-left:4px;padding-left:8px;border-left:1px solid var(--line2)}
 .sw label.cc{display:flex;align-items:center;gap:4px;border:1px solid var(--line2);border-radius:999px;padding:2px 10px 2px 3px;font-size:12px;background:var(--card)}
 .sw label.cc input{width:26px;height:26px;border:0;padding:0;background:none;border-radius:50%}
 .stgrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-bottom:12px}
@@ -806,7 +807,7 @@ const FMT={
 
 /* ========== データベース（IndexedDB） ========== */
 let db=null;
-const APP_VER='v160';/* sw.js の VERSION と同じにする */
+const APP_VER='v161';/* sw.js の VERSION と同じにする */
 const STORES=['parts','scenes','works','images','meta','fonts','stamps'];
 function openDB(){return new Promise((res,rej)=>{const r=indexedDB.open('manga4koma',3);r.onupgradeneeded=()=>{const d=r.result;for(const s of STORES)if(!d.objectStoreNames.contains(s))d.createObjectStore(s,{keyPath:'id'});};r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error);});}
 function tx(store,mode,fn){return new Promise((res,rej)=>{if(!db)return res(undefined);const t=db.transaction(store,mode);const req=fn(t.objectStore(store));let out;if(req)req.onsuccess=()=>{out=req.result;};t.oncomplete=()=>res(out);t.onerror=()=>rej(t.error);t.onabort=()=>rej(t.error);});}
@@ -1953,7 +1954,7 @@ function newStampB(id,k){k=k||0;return{id:uid(),type:'img',stamp:id,sz:0.16,rot:
 const stampUses=id=>{let n=0;for(const w of S.works)for(const c of w.comps||[])for(const x of(c&&c.bubbles)||[])if((x.type==='img'&&x.stamp===id)||(x.type==='scatter'&&(x.src||[]).includes('st:'+id)))n++;return n;};
 /* stampColorEd(r0,back)：色を付けた画像は、新しいセリフ画像として保存する（元はそのまま）。ちりばめ・コマのどちらでも使える */
 function stampColorEd(r0,back){const e={color:'#ff5fa2',g2:'',ga:0,oc:'',ow:1};let im=null;
-  const sw=(k,none)=>`<div class="sw">${none?`<button type="button" class="nn ${!e[k]?'on':''}" data-ek="${k}" data-ev="">${none}</button>`:''}${SWATCH.map(c=>`<button type="button" class="${e[k]===c?'on':''}" style="background:${c}" data-ek="${k}" data-ev="${c}" aria-label="色 ${c}"></button>`).join('')}<label class="cc ${e[k]&&!SWATCH.includes(e[k])?'on':''}"><input type="color" data-ek="${k}" value="${e[k]&&!SWATCH.includes(e[k])?e[k]:'#888888'}">ほかの色</label></div>`;
+  const sw=(k,none)=>`<div class="sw">${none?`<button type="button" class="nn ${!e[k]?'on':''}" data-ek="${k}" data-ev="">${none}</button>`:''}${SWATCH.map(c=>`<button type="button" class="${e[k]===c?'on':''}" style="background:${c}" data-ek="${k}" data-ev="${c}" aria-label="色 ${c}"></button>`).join('')}${recentSw(e[k],c=>`data-ek="${k}" data-ev="${c}"`)}<label class="cc ${e[k]&&!SWATCH.includes(e[k])&&!recentColors().includes(e[k])?'on':''}"><input type="color" data-ek="${k}" value="${e[k]&&!SWATCH.includes(e[k])?e[k]:'#888888'}">ほかの色</label></div>`;
   const paint=()=>{const cv=$('#seCv');if(!cv||!im)return;const{c}=stampCanvas(Object.assign({stamp:'ed:'+r0.id},e),im),g=cv.getContext('2d'),W=cv.width,H=cv.height,k=Math.min((W-16)/c.width,(H-16)/c.height);
     g.clearRect(0,0,W,H);g.drawImage(c,(W-c.width*k)/2,(H-c.height*k)/2,c.width*k,c.height*k);};
   const show=()=>{openSheet(`<h2>色を付ける</h2><p class="hint" style="margin:-6px 0 10px">「${esc(r0.name)}」の形（シルエット）だけを残して塗ります。保存すると新しいセリフ画像として増えます（元の画像はそのまま）。</p>
@@ -2016,8 +2017,18 @@ function openStamps(onPick,opt){opt=opt||{};const multi=!!(opt.multi&&onPick);if
 }
 /* 色えらび（よく使う色＋好きな色） */
 const SWATCH=['#111111','#ffffff','#e53935','#ff7a00','#ffd400','#2e9e44','#1e88e5','#7b3fc4','#ff5fa2'];
+/* 最近選んだ色（v161）：「ほかの色」で選んだ色を、新しい順に5つまで S.meta.recentColors にしまい、色の見本の後ろに並べる。
+   どの色の欄（セリフ画像・吹き出し・文字など）でも同じ一覧を使う */
+const RECENT_MAX=5;
+const recentColors=()=>((S.meta&&S.meta.recentColors)||[]).filter(c=>/^#[0-9a-f]{6}$/.test(c)&&!SWATCH.includes(c)).slice(0,RECENT_MAX);
+function addRecentColor(c){c=String(c||'').toLowerCase();if(!/^#[0-9a-f]{6}$/.test(c)||SWATCH.includes(c)||!S.meta)return;
+  const L=[c,...recentColors().filter(x=>x!==c)].slice(0,RECENT_MAX);S.meta.recentColors=L;dbPut('meta',S.meta).catch(()=>{});}
+/* 見本の後ろに付ける「最近」のボタン。at(c) はボタンに付ける data-… の文字 */
+const recentSw=(cur,at)=>{const L=recentColors();return L.length?`<span class="rcl">最近</span>${L.map(c=>`<button type="button" class="${cur===c?'on':''}" style="background:${c}" ${at(c)} aria-label="最近の色 ${c}"></button>`).join('')}`:'';};
+/* 「ほかの色」で色を決めたら覚える（どの画面の色の欄でも。画面を描き直す前に覚えるので、すぐ「最近」に出る） */
+document.addEventListener('change',ev=>{const t=ev.target;if(t&&t.type==='color'&&t.closest&&t.closest('.sw'))addRecentColor(t.value);},true);
 function colorRow(label,key,val,none){val=(val||'').toLowerCase();const custom=val&&!SWATCH.includes(val);
-  return `<div class="f"><span>${label}</span><div class="sw">${none?`<button type="button" class="nn ${!val?'on':''}" data-ck="${key}" data-cv="">${none}</button>`:''}${SWATCH.map(c=>`<button type="button" class="${val===c?'on':''}" style="background:${c}" data-ck="${key}" data-cv="${c}" aria-label="色 ${c}"></button>`).join('')}<label class="cc ${custom?'on':''}"><input type="color" data-ck="${key}" value="${custom?val:'#888888'}">ほかの色</label></div></div>`;}
+  return `<div class="f"><span>${label}</span><div class="sw">${none?`<button type="button" class="nn ${!val?'on':''}" data-ck="${key}" data-cv="">${none}</button>`:''}${SWATCH.map(c=>`<button type="button" class="${val===c?'on':''}" style="background:${c}" data-ck="${key}" data-cv="${c}" aria-label="色 ${c}"></button>`).join('')}${recentSw(val,c=>`data-ck="${key}" data-cv="${c}"`)}<label class="cc ${custom&&!recentColors().includes(val)?'on':''}"><input type="color" data-ck="${key}" value="${custom?val:'#888888'}">ほかの色</label></div></div>`;}
 /* 文字の外枠：決めていなければ「文字だけ」の形のときだけ白 */
 const textOC=b=>b.oc!==undefined?b.oc:(b.type==='none'?'#ffffff':'');
 const expWH=()=>EXP_SIZES[S.meta.expSize]||EXP_SIZES['1600x1824'];
