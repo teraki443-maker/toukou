@@ -431,8 +431,8 @@ body.editing #toast{bottom:calc(24px + env(safe-area-inset-bottom))}
 .f.cat .pgrid button.on small{background:var(--c,var(--acc));color:#fff;font-weight:700}
 .pgrid button{position:relative}
 .pgrid button .ck{position:absolute;top:4px;right:4px;width:22px;height:22px;border-radius:50%;background:var(--c,var(--acc));color:#fff;font-style:normal;font-size:13px;font-weight:700;display:flex;align-items:center;justify-content:center;box-shadow:0 1px 3px rgba(0,0,0,.3);z-index:1}
-.f.cat .pgrid.has-on button:not(.on):not(.new) .gi{opacity:.45}
-.f.cat .tgs.has-on .tg:not(.on):not(.new){opacity:.6}
+.f.cat .pgrid.has-on button:not(.on):not(.new) .gi{opacity:.8}
+.f.cat .tgs.has-on .tg:not(.on):not(.new){opacity:.85}
 .f.cat .tg.on{box-shadow:0 0 0 2px color-mix(in srgb,var(--c) 30%,transparent)}
 /* 表情のカードは、ふつうの見本の並び（3列）の7割の大きさ（v133） */
 .fgrid{grid-template-columns:repeat(auto-fill,calc((100% - 12px)*.7/3))}.fgrid button.on small{color:var(--acc);font-weight:700}.fgrid button.new .gi{font-size:26px;color:var(--acc)}
@@ -756,7 +756,7 @@ const FMT={
 
 /* ========== データベース（IndexedDB） ========== */
 let db=null;
-const APP_VER='v142';/* sw.js の VERSION と同じにする */
+const APP_VER='v143';/* sw.js の VERSION と同じにする */
 const STORES=['parts','scenes','works','images','meta','fonts','stamps'];
 function openDB(){return new Promise((res,rej)=>{const r=indexedDB.open('manga4koma',3);r.onupgradeneeded=()=>{const d=r.result;for(const s of STORES)if(!d.objectStoreNames.contains(s))d.createObjectStore(s,{keyPath:'id'});};r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error);});}
 function tx(store,mode,fn){return new Promise((res,rej)=>{if(!db)return res(undefined);const t=db.transaction(store,mode);const req=fn(t.objectStore(store));let out;if(req)req.onsuccess=()=>{out=req.result;};t.oncomplete=()=>res(out);t.onerror=()=>rej(t.error);t.onabort=()=>rej(t.error);});}
