@@ -804,7 +804,7 @@ const FMT={
 
 /* ========== データベース（IndexedDB） ========== */
 let db=null;
-const APP_VER='v158';/* sw.js の VERSION と同じにする */
+const APP_VER='v159';/* sw.js の VERSION と同じにする */
 const STORES=['parts','scenes','works','images','meta','fonts','stamps'];
 function openDB(){return new Promise((res,rej)=>{const r=indexedDB.open('manga4koma',3);r.onupgradeneeded=()=>{const d=r.result;for(const s of STORES)if(!d.objectStoreNames.contains(s))d.createObjectStore(s,{keyPath:'id'});};r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error);});}
 function tx(store,mode,fn){return new Promise((res,rej)=>{if(!db)return res(undefined);const t=db.transaction(store,mode);const req=fn(t.objectStore(store));let out;if(req)req.onsuccess=()=>{out=req.result;};t.oncomplete=()=>res(out);t.onerror=()=>rej(t.error);t.onabort=()=>rej(t.error);});}
@@ -1935,12 +1935,15 @@ function cropStamp(im,o){o=o||{};return new Promise(done=>{
 const imgOfBlob=b=>new Promise((res,rej)=>{const u=URL.createObjectURL(b),i=new Image();i.onload=()=>{URL.revokeObjectURL(u);res(i);};i.onerror=e=>{URL.revokeObjectURL(u);rej(e);};i.src=u;});
 /* 色・外枠を付けた絵を作っておく（同じ組み合わせは使い回す） */
 function stampCanvas(b,im){
-  const tint=b.color||'',oc=b.oc||'',ow=b.ow||1;const key=`${b.stamp}|${tint}|${oc}|${ow}`;if(stampCv[key])return stampCv[key];
+  const tint=b.color||'',oc=b.oc||'',ow=b.ow||1,g2=tint&&b.g2||'',ga=+(b.ga??0);const key=`${b.stamp}|${tint}|${oc}|${ow}|${g2}|${ga}`;if(stampCv[key])return stampCv[key];
   const iw=im.naturalWidth,ih=im.naturalHeight;const pd=oc?Math.max(1,Math.round(Math.min(iw,ih)*0.06*ow)):0;
-  const solid=col=>{const c=document.createElement('canvas');c.width=iw;c.height=ih;const x=c.getContext('2d');x.drawImage(im,0,0);x.globalCompositeOperation='source-in';x.fillStyle=col;x.fillRect(0,0,iw,ih);return c;};
+  const solid=(col,c2)=>{const c=document.createElement('canvas');c.width=iw;c.height=ih;const x=c.getContext('2d');x.drawImage(im,0,0);x.globalCompositeOperation='source-in';
+    if(c2){/* 向き ga（度）で、画像の端から端まで col → c2 */const a=ga*Math.PI/180,dx=Math.sin(a),dy=Math.cos(a),L=Math.abs(iw/2*dx)+Math.abs(ih/2*dy);
+      const gr=x.createLinearGradient(iw/2-dx*L,ih/2-dy*L,iw/2+dx*L,ih/2+dy*L);gr.addColorStop(0,col);gr.addColorStop(1,c2);x.fillStyle=gr;}else x.fillStyle=col;
+    x.fillRect(0,0,iw,ih);return c;};
   const c=document.createElement('canvas');c.width=iw+pd*2;c.height=ih+pd*2;const x=c.getContext('2d');
   if(oc){const sl=solid(oc);const n=28;for(const r of[pd,pd*0.66,pd*0.33])for(let k=0;k<n;k++){const a=k/n*Math.PI*2;x.drawImage(sl,pd+Math.cos(a)*r,pd+Math.sin(a)*r);}}
-  x.drawImage(tint?solid(tint):im,pd,pd);
+  x.drawImage(tint?solid(tint,g2):im,pd,pd);
   const ks=Object.keys(stampCv);if(ks.length>40)delete stampCv[ks[0]];
   return stampCv[key]={c,pd};
 }
@@ -2434,10 +2437,17 @@ function vComic(c){
         ${rng('bRot','傾き',b.rot||0,-180,180,1,(b.rot||0)+'°',0)}
         <div class="row" style="margin:4px 0 0"><button class="btn ghost sm" id="bSwap">ほかの画像に替える</button><button class="btn ghost sm" id="bSet">セットに登録</button><button class="btn ghost sm" id="bFront">いちばん前へ</button></div>
         <p class="hint" style="margin:8px 0 0">${esc(r?r.name:'画像が見つかりません')}</p>`
-        :`${colorRow('色（文字の部分を塗りかえる）','color',b.color,'元の色')}${colorRow('外枠の色','oc',b.oc,'なし')}${owRow(b.oc)}${aRow('bIa','ia','画像の濃さ')}`;
+        :`${colorRow('シルエットの色（形だけ残して塗る）','color',b.color,'元の色')}
+        ${b.color?`${colorRow('グラデーション（2つめの色）','g2',b.g2,'なし')}
+        ${b.g2?`<div class="f"><span>グラデーションの向き</span><div class="tgs">${[[0,'↓ 上から下'],[180,'↑ 下から上'],[90,'→ 左から右'],[270,'← 右から左'],[45,'↘ 斜め'],[135,'↗ 斜め']].map(([v,l])=>`<button type="button" class="tg ${(+(b.ga??0))===v?'on':''}" data-ga="${v}">${l}</button>`).join('')}<button type="button" class="tg" id="gSwap">⇄ 色を入れ替える</button></div></div>
+        ${rng('bGa','向き（細かく）',+(b.ga??0),0,359,1,(+(b.ga??0))+'°',0)}`:''}`:'<p class="hint" style="margin:-4px 0 8px">色を選ぶと、画像の形（シルエット）だけを残してその色で塗ります。2つめの色でグラデーションにできます。</p>'}
+        ${colorRow('外枠の色','oc',b.oc,'なし')}${owRow(b.oc)}${aRow('bIa','ia','画像の濃さ')}`;
       box.innerHTML=`<div class="sec">${bar}${T}${body}</div>`;
       const sz=$('#bSz');if(sz)sz.oninput=e=>{b.sz=+e.target.value/100;$('#bSzv').textContent=e.target.value;save('works',w);redraw();};
       bindR('bRot',v=>b.rot=v,dg);
+      bindR('bGa',v=>{b.ga=v;$$('[data-ga]',box).forEach(x=>x.classList.toggle('on',+x.dataset.ga===v));},dg);
+      $$('[data-ga]',box).forEach(x=>x.onclick=()=>{b.ga=+x.dataset.ga;save('works',w);draw();ctl();});
+      const gs=$('#gSwap');if(gs)gs.onclick=()=>{[b.color,b.g2]=[b.g2,b.color];save('works',w);draw();ctl();};
       const sw=$('#bSwap');if(sw)sw.onclick=()=>{stampPickReplace=true;openStamps(placeStamp);};
       common();
     }else if(b){
