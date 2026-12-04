@@ -360,14 +360,14 @@ body.editing #toast{bottom:calc(24px + env(safe-area-inset-bottom))}
 .scard .sb{min-width:0;flex:1}
 .scard .sb b{display:block;font-size:14px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
 .scard .pp{margin:2px 0 0;font-size:12px;color:var(--sub);font-family:ui-monospace,Menlo,Consolas,monospace;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;word-break:break-all}
-/* シーンの一覧を2列に（v152）。画像が上、名前・札・プロンプトが下 */
-#slist{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;align-items:start}
+/* シーンの一覧を3列に（v153）。画像が上、名前・札・プロンプトが下 */
+#slist{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;align-items:start}
 #slist>.empty{grid-column:1/-1}
-#slist .scard{flex-direction:column;gap:6px;margin:0;padding:8px;height:100%}
+#slist .scard{flex-direction:column;gap:5px;margin:0;padding:6px;height:100%}
 #slist .scard .th{flex:none;width:100%;height:auto;aspect-ratio:4/5}
-#slist .scard .sb b{font-size:13px}
+#slist .scard .sb b{font-size:12px}
 #slist .scard .chip{font-size:10px;padding:1px 6px;margin:2px 4px 0 0}
-#slist .scard .pp{font-size:11px;-webkit-line-clamp:3}
+#slist .scard .pp{font-size:10px;-webkit-line-clamp:3}
 .pickbar{background:var(--ink);color:#fff;border-radius:10px;padding:10px 12px;font-size:13px;margin-bottom:12px;display:flex;gap:8px;align-items:center;justify-content:space-between}
 .pickbar .btn{background:var(--card);color:var(--ink);border-color:#fff}
 
@@ -776,7 +776,7 @@ const FMT={
 
 /* ========== データベース（IndexedDB） ========== */
 let db=null;
-const APP_VER='v152';/* sw.js の VERSION と同じにする */
+const APP_VER='v153';/* sw.js の VERSION と同じにする */
 const STORES=['parts','scenes','works','images','meta','fonts','stamps'];
 function openDB(){return new Promise((res,rej)=>{const r=indexedDB.open('manga4koma',3);r.onupgradeneeded=()=>{const d=r.result;for(const s of STORES)if(!d.objectStoreNames.contains(s))d.createObjectStore(s,{keyPath:'id'});};r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error);});}
 function tx(store,mode,fn){return new Promise((res,rej)=>{if(!db)return res(undefined);const t=db.transaction(store,mode);const req=fn(t.objectStore(store));let out;if(req)req.onsuccess=()=>{out=req.result;};t.oncomplete=()=>res(out);t.onerror=()=>rej(t.error);t.onabort=()=>rej(t.error);});}
