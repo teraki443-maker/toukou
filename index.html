@@ -804,6 +804,35 @@ details.nh .nhb .sec{border:0;padding:0;background:none;box-shadow:none}
 .dpwho{margin:6px 0 4px}
 .dpstage{margin:10px 0 6px;background:#000;border-radius:10px;overflow:hidden}
 .dpstage canvas{display:block;width:100%;height:auto;touch-action:none}
+/* 深度ポーズのロック（v177） */
+.dpstage.lk{outline:3px solid #f59e0b;outline-offset:-3px}.dpstage.lk canvas{touch-action:auto}
+.dplock{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;width:100%;min-height:48px;margin:4px 0 6px;border-radius:12px;border:2px solid var(--line2);background:var(--card);color:var(--ink);font-size:14px;font-weight:700;padding:6px 12px;transition:background .2s,border-color .2s}
+.dplock.on{border-color:#f59e0b;background:color-mix(in srgb,#f59e0b 14%,var(--card))}
+.dplock small{font-weight:400;color:var(--sub);font-size:12px}
+fieldset.dped{border:0;padding:0;margin:0;min-width:0;transition:opacity .2s}fieldset.dped:disabled{opacity:.45}
+/* 人物ごとの色（v177） */
+.slot.pc{position:relative;padding-left:24px;background:color-mix(in srgb,var(--pc) 7%,var(--soft))}
+.slot.pc>.sh{position:sticky;top:52px;z-index:4;margin:-12px -12px 8px -10px;padding:6px 12px;min-height:48px;border-radius:0 8px 0 0;background:color-mix(in srgb,var(--pc) 16%,var(--card));box-shadow:0 6px 8px -8px rgba(0,0,0,.3)}
+.shb{display:flex;gap:6px;align-items:center;flex-shrink:0}.shb .btn{min-height:44px}
+.btn.sm.leadb{min-height:48px;border:2px solid #f59e0b;background:var(--card);color:#b45309;font-weight:700;transition:background .2s,color .2s}.btn.sm.leadb.on{background:#f59e0b;color:#fff}
+.slot.pc.lead{box-shadow:0 0 0 3px #f59e0b}
+.leadt{display:inline-block;margin-left:4px;padding:1px 8px;border-radius:999px;background:#f59e0b;color:#fff;font-size:11px;font-weight:700}
+.leadh code{white-space:normal}
+.slot.pc.fold>.sh{margin-bottom:-12px;border-radius:0 8px 8px 0}
+/* 左端の形（v178）：人物1＝凸凹、2＝波線、3＝ギザギザ、4＝まる、5＝二重線、6＝まっすぐ（7人目からくり返し） */
+.slot.pc::before,.dprow.pc::before{content:'';position:absolute;left:0;top:0;bottom:0;width:12px;background:var(--pc);-webkit-mask:var(--pm) 0 0/12px 16px repeat-y;mask:var(--pm) 0 0/12px 16px repeat-y;pointer-events:none}
+.slot.pc::before{border-radius:9px 0 0 9px}
+.pc.ps0{--pm:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='16'%3E%3Crect width='5' height='16'/%3E%3Crect x='5' width='7' height='8'/%3E%3C/svg%3E")}
+.pc.ps1{--pm:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='16'%3E%3Cpath d='M0 0H7Q13 4 7 8Q1 12 7 16H0Z'/%3E%3C/svg%3E")}
+.pc.ps2{--pm:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='16'%3E%3Cpath d='M0 0H3L12 8L3 16H0Z'/%3E%3C/svg%3E")}
+.pc.ps3{--pm:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='16'%3E%3Crect width='3' height='16'/%3E%3Ccircle cx='7.5' cy='8' r='4.5'/%3E%3C/svg%3E")}
+.pc.ps4{--pm:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='16'%3E%3Crect width='4' height='16'/%3E%3Crect x='7' width='4' height='16'/%3E%3C/svg%3E")}
+.pc.ps5{--pm:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='16'%3E%3Crect width='9' height='16'/%3E%3C/svg%3E")}
+.slot.pc>.sh.fh{padding-left:30px}.slot.pc>.sh.fh::after{left:12px}
+.pcb{display:inline-flex;align-items:center;gap:6px;color:color-mix(in srgb,var(--pc) 75%,var(--ink))}
+.pcb i{display:inline-flex;align-items:center;justify-content:center;width:26px;height:26px;border-radius:50%;background:var(--pc);color:#fff;font-style:normal;font-size:14px;font-weight:800}
+.dprow.pc{position:relative;padding-left:18px}
+.dpwho button.pc{border-color:var(--pc);border-width:2px;min-height:40px}.dpwho button.pc.on{background:var(--pc);border-color:var(--pc)}
 .dprng{margin:6px 0}
 .dprng input{width:100%}
 .dpedit{background:#000;border-radius:10px;overflow:hidden;min-height:60px;display:flex;align-items:center;justify-content:center}
@@ -876,7 +905,7 @@ const FMT={
 
 /* ========== データベース（IndexedDB） ========== */
 let db=null;
-const APP_VER='v174';/* sw.js の VERSION と同じにする */
+const APP_VER='v180';/* sw.js の VERSION と同じにする */
 const STORES=['parts','scenes','works','images','meta','fonts','stamps'];
 function openDB(){return new Promise((res,rej)=>{const r=indexedDB.open('manga4koma',3);r.onupgradeneeded=()=>{const d=r.result;for(const s of STORES)if(!d.objectStoreNames.contains(s))d.createObjectStore(s,{keyPath:'id'});};r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error);});}
 function tx(store,mode,fn){return new Promise((res,rej)=>{if(!db)return res(undefined);const t=db.transaction(store,mode);const req=fn(t.objectStore(store));let out;if(req)req.onsuccess=()=>{out=req.result;};t.oncomplete=()=>res(out);t.onerror=()=>rej(t.error);t.onabort=()=>rej(t.error);});}
@@ -1097,7 +1126,8 @@ const baseOf=t=>parseTag(t).base;
 const wKey=(t,si)=>si!=null?(si+1)+'|'+norm(t):norm(t);
 function wVal(ws,k,fb,own){return(k in ws)?ws[k]:(fb&&fb in ws)?ws[fb]:own;}
 /* 重みが 0 のタグは、プロンプトに入れない（'' を返す） */
-function weigh(t,sc,si){const p=parseTag(t);const ws=(sc&&sc.weights)||{};const w=wVal(ws,wKey(t,si),si!=null?norm(t):null,p.w);if(w!=null&&Math.abs(w)<1e-9)return'';return(w!=null&&Math.abs(w-1)>1e-9)?`(${p.base}:${+(+w).toFixed(2)})`:p.base;}
+/* boost（v180）：主役の人物のタグで、重みを決めていないものは LEAD_W にする */
+function weigh(t,sc,si,boost){const p=parseTag(t);const ws=(sc&&sc.weights)||{};let w=wVal(ws,wKey(t,si),si!=null?norm(t):null,p.w);if(w==null&&boost)w=LEAD_W;if(w!=null&&Math.abs(w)<1e-9)return'';return(w!=null&&Math.abs(w-1)>1e-9)?`(${p.base}:${+(+w).toFixed(2)})`:p.base;}
 /* KEEP：重複の欄で「残す」にしたタグ。プロンプトを組み立てている間だけ入る */
 let KEEP=null;
 function uniq(arr,remove){const rm=new Set((remove||[]).map(norm));const seen=new Set();return arr.filter(t=>{const k=norm(t);if(rm.has(k)||(seen.has(k)&&!(KEEP&&KEEP.has(k))))return false;seen.add(k);return true;});}
@@ -1203,7 +1233,7 @@ function dupScan(sc){
     addIds([sl.chara,...(sl.phys||[]),...A_(sl.outfit),...A_(sl.action),...(sl.act||[]),...A_(sl.face),...(sl.body||[]),...(sl.other||[])],rm,scope,pre);addT(splitTags(sl.add),pre+'足すタグ',rm,scope);addT(PIC.per[i]||[],pre+'向き・位置',rm,scope);addT(OPA.per[i]||[],pre+'深度ポーズ（自動）',rm,scope);});
   const srm=new Set(splitTags(sc.remove).map(norm));
   addIds([...(sc.inter||[]),sc.bg,...(sc.angle||[]),...A_(sc.camera),sc.light,...(sc.fx||[]),...(sc.np||[]),...(sc.other||[]),...A_(sc.style)],srm,'g','');
-  addT(splitTags(sc.add),'足すタグ（人物以外）',srm,'g');addT(PIC.scene,'向き・位置',srm,'g');addT(OPA.scene,'深度ポーズ（自動）',srm,'g');
+  addT(splitTags(sc.add),'足すタグ（人物以外）',srm,'g');addT(PIC.scene,'向き・位置',srm,'g');addT(OPA.scene,'深度ポーズ（自動）',srm,'g');addT(leadTags(sc),'主役（自動）',srm,'g');
   const nsrc=[];const negOf=(id,suf)=>{const p=P_(id);if(p)for(const t of splitTags(p.neg))nsrc.push({t,label:lab(id)+suf});};
   for(const id of A_(sc.style))negOf(id,'のネガティブ');for(const id of sc.np||[])negOf(id,'のネガティブ');for(const id of sc.negp||[]){const p=P_(id);if(p)for(const t of splitTags(p.tags))nsrc.push({t,label:lab(id)});}for(const t of splitTags(sc.neg))nsrc.push({t,label:'ネガティブに足すタグ'});
   const wt=t=>{const w=parseTag(t).w;return w!=null?`（${w}）`:'';};
@@ -1261,11 +1291,12 @@ function buildPrompt0(sc,D){
   const ordI=(()=>{const o=(OPA.order||[]).filter(i=>i<slots.length);return[...o,...slots.map((_,i)=>i).filter(i=>!o.includes(i))];})();
   const I=(arr,cat,si)=>arr.map(t=>({t,cat,si:multi?si:null,p:si}));
   const slotItems=(s,i)=>[...I(s.feat,'chara',i),...I(s.phys,'phys',i),...I(s.out,'outfit',i),...I(s.pose,'action',i),...I(s.act,'act',i),...I(s.face,'face',i),...I(s.body,'body',i),...I(s.other,'other',i),...I(s.add,'add',i),...I(s.pic,'pic',i),...I(s.opa,'depth',i)];
-  const restItems=()=>[...I(inter,'inter'),...I(picS,'pic'),...I(bg,'bg'),...I(ang,'angle'),...I(opT,'depth'),...I(add,'add'),...I(oth,'other'),...I(cam,'camera'),...I(lit,'light'),...I(fx,'fx'),...I(npP,'np'),...I(style,'style')];
+  const restItems=()=>[...I(inter,'inter'),...I(picS,'pic'),...I(bg,'bg'),...I(ang,'angle'),...I(opT,'depth'),...I(add,'add'),...I(oth,'other'),...I(cam,'camera'),...I(uniq(leadTags(sc),srm),'lead'),...I(lit,'light'),...I(fx,'fx'),...I(npP,'np'),...I(style,'style')];
   /* uniq と同じ決まりで、同じタグを1つにする（重複の欄で「残す」にしたものは残す） */
   const uniqI=arr=>{const seen=new Set();return arr.filter(x=>{const k=norm(x.t);if(seen.has(k)&&!(KEEP&&KEEP.has(k)))return false;seen.add(k);return true;});};
   const pfI=()=>{const f=D.pf();return x=>f(x.t);};
-  const W=x=>weigh(x.t,sc,x.si);
+  const leadI=(sc.chars||[]).findIndex(s=>s&&s.lead);
+  const W=x=>weigh(x.t,sc,x.si,x.si!=null&&x.si===leadI&&x.cat!=='pic'&&x.cat!=='depth');
   /* 見やすくするため、項目（セクション）が変わるところで改行する。コピーしたプロンプトにも改行が入る（カンマは残すので、タグの区切りは変わらない） */
   const secOf=x=>x.si!=null?'p'+x.si:x.cat;
   const secs=L=>{const o=[];let k=null;for(const x of L){const s=secOf(x);if(s!==k){o.push([]);k=s;}const w=W(x);if(w)o[o.length-1].push(w);}return o.map(a=>a.join(', '));};
@@ -1572,7 +1603,7 @@ function vScenes(c){
 /* ========== シーンの編集 ========== */
 function opts(type,sel){const ps=S.parts.filter(p=>p.type===type).sort((a,b)=>(a.name||'').localeCompare(b.name||'','ja'));return `<option value="">（なし）</option>${ps.map(p=>`<option value="${p.id}"${p.id===sel?' selected':''}>${esc(p.name||'名前なし')}${(p.vars||[]).length?'（派生あり）':''}</option>`+(p.vars||[]).map(v=>`<option value="${p.id}${VSEP}${v.id}"${p.id+VSEP+v.id===sel?' selected':''}>　└ ${esc(v.name||'派生')}</option>`).join('')).join('')}<option value="__new">＋ 新しく登録…</option>`;}
 /* 部品の種類ごとの色（シーンの欄と部品の一覧で同じ色を使う） */
-const CATC={add:'#9ca3af',pic:'#0d9488',act:'#f43f5e',chara:'#3b82f6',phys:'#0ea5a4',outfit:'#8b5cf6',action:'#f97316',face:'#ec4899',body:'#ef4444',inter:'#d946ef',bg:'#22a34a',angle:'#6366f1',camera:'#0891b2',light:'#eab308',fx:'#84cc16',np:'#64748b',negp:'#b91c1c',other:'#78716c',openpose:'#0f766e',depth:'#334155',style:'#a16207',lora:'#475569'};
+const CATC={add:'#9ca3af',pic:'#0d9488',act:'#f43f5e',chara:'#3b82f6',phys:'#0ea5a4',outfit:'#8b5cf6',action:'#f97316',face:'#ec4899',body:'#ef4444',inter:'#d946ef',bg:'#22a34a',angle:'#6366f1',camera:'#0891b2',light:'#eab308',fx:'#84cc16',np:'#64748b',negp:'#b91c1c',other:'#78716c',openpose:'#0f766e',depth:'#334155',lead:'#f59e0b',style:'#a16207',lora:'#475569'};
 /* 長押し：0.5秒押し続けたら fn を呼ぶ。そのあとの「押した」はなかったことにする */
 function longPress(el,fn){let t=0,x=0,y=0,fired=false;
   const stop=()=>{clearTimeout(t);t=0;};
@@ -1582,8 +1613,8 @@ function longPress(el,fn){let t=0,x=0,y=0,fired=false;
   el.addEventListener('click',e=>{if(fired){fired=false;e.stopImmediatePropagation();e.preventDefault();}},true);
   el.addEventListener('contextmenu',e=>e.preventDefault());}
 /* 種類ごとの小さな絵（ピクトグラム） */
-const CATI={pic:'🕴',chara:'👤',phys:'🧍',outfit:'👕',action:'🤸',act:'✋',face:'😊',body:'💧',inter:'🤝',bg:'🏞️',angle:'🎥',camera:'🖼️',light:'💡',fx:'✨',np:'⚖️',negp:'🚫',other:'📦',openpose:'🦴',depth:'🌗',style:'🎨',lora:'🧩'};
-const catLab=c=>c==='add'?'足すタグ':c==='pic'?'向き・位置':PT[c].label;
+const CATI={pic:'🕴',chara:'👤',phys:'🧍',outfit:'👕',action:'🤸',act:'✋',face:'😊',body:'💧',inter:'🤝',bg:'🏞️',angle:'🎥',camera:'🖼️',light:'💡',fx:'✨',np:'⚖️',negp:'🚫',other:'📦',openpose:'🦴',depth:'🌗',lead:'⭐',style:'🎨',lora:'🧩'};
+const catLab=c=>c==='add'?'足すタグ':c==='pic'?'向き・位置':c==='lead'?'主役（自動）':(PT[c]||{label:c}).label;
 const pic=t=>CATI[t]?`<i class="pic" aria-hidden="true">${CATI[t]}</i>`:'';
 const catAttr=t=>`data-cat="${t}" style="--c:${CATC[t]||'#888'}"`;
 function partSel(label,type,val,attrs){const p=byId('parts',val);
@@ -1663,7 +1694,7 @@ function vScene(c){
 
   <div class="sec"><h2>人物 <small>人数のタグ（1girl・2girls など）は自動で付きます</small></h2>
     <datalist id="subjList2"><option value="girl"><option value="boy"><option value="woman"><option value="man"><option value="mature female"><option value="mature male"><option value="old man"><option value="old woman"></datalist>
-    ${sc.chars.map((sl,i)=>`<div class="slot"><div class="sh">人物 ${i+1}<button class="btn sm danger" data-delslot="${i}">外す</button></div>
+    ${sc.chars.map((sl,i)=>`<div class="slot pc ps${i%6}${sl.lead?' lead':''}" style="--pc:${pcol(i)}"><div class="sh"><span class="pcb"><i>${i+1}</i>人物 ${i+1}${P_(sl.chara)?`<small style="font-weight:400">（${esc(P_(sl.chara).name||'')}）</small>`:''}</span><span class="shb"><button type="button" class="btn sm leadb ${sl.lead?'on':''}" data-lead="${i}" aria-pressed="${!!sl.lead}">${sl.lead?'★ 主役':'☆ 主役'}</button><button class="btn sm danger" data-delslot="${i}">外す</button></span></div>
       ${partSel('人物','chara',sl.chara,`data-slot="${i}" data-f="chara"`)}
       <label class="f"><span>呼び方 <small class="hint">空のときは部品の呼び方（${esc((P_(sl.chara)&&P_(sl.chara).subject)||'girl')}）</small></span><input data-slot="${i}" data-t="subj" list="subjList2" value="${esc(sl.subj||'')}" placeholder="${esc((P_(sl.chara)&&P_(sl.chara).subject)||'girl')}"></label>
       ${chipSel('身体の特徴','phys',sl.phys,`data-chip="phys" data-slot="${i}"`)}
@@ -1679,6 +1710,7 @@ function vScene(c){
       </div>
       <span class="hint">このシーンだけの変更です。部品はそのまま。</span>
     </div>`).join('')}
+    ${leadTags(sc).length?`<p class="hint leadh">⭐ 主役のタグ（自動でシーン全体に入ります）：<code>${esc(leadTags(sc).join(', '))}</code><br>${(sc.chars||[]).length>1?`主役の人物のタグは、自動で少し強く（${LEAD_W}）します（「重み」で決めたものはそちらが優先）。`:''}入れたくないタグは、シーン全体の「外すタグ」に書くか、「重み」で 0 にします。前後（手前・奥）は変えないので、同じ奥行きのままでも使えます。</p>`:''}
     <button class="btn ghost sm" id="addSlot">＋ 人物を足す</button>
   </div>
   ${dpSecHTML(sc)}
@@ -1832,6 +1864,7 @@ function vScene(c){
   $$('[data-chip][data-pid]:not([data-pid="__new"]),[data-gpick]',view).forEach(b=>longPress(b,()=>openPart(b.dataset.pid||b.dataset.gpick,null,()=>render(true))));
   $$('input[data-t]',view).forEach(i=>i.oninput=()=>{sc.chars[+i.dataset.slot][i.dataset.t]=i.value;save('scenes',sc);upd();});
   $$('input[data-st]',view).forEach(i=>i.oninput=()=>{sc[i.dataset.st]=i.value;save('scenes',sc);upd();});
+  $$('[data-lead]',view).forEach(b=>b.onclick=()=>setLead(sc,+b.dataset.lead));
   $$('[data-delslot]',view).forEach(b=>b.onclick=()=>{sc.chars.splice(+b.dataset.delslot,1);save('scenes',sc);render(true);});
   $('#addSlot').onclick=()=>{sc.chars.push(newSlot());save('scenes',sc);render(true);};
   /* 体の状態・絡み（いくつでも） */
@@ -2636,9 +2669,9 @@ function vComic(c){
   setHead('仕上げ：'+(w.title||'無題の4コマ'));
   const[EW,EH]=expWH();
   view.innerHTML=`
-  <div class="cstick"><div class="ptabs">${ROLE.map((r,k)=>`<button data-pi="${k}" class="${k===i?'on':''}"><span class="role r${k}">${r}</span>${(getComp(w,k).bubbles||[]).length?`<small>${getComp(w,k).bubbles.length}</small>`:''}</button>`).join('')}</div>
+  <div class="cstick">${/* 起承転結のタブは外した（v175）。コマは作品の画面の各コマの「仕上げ」から開く */''}
   <div class="cwrap" id="cwrap" style="aspect-ratio:${EW}/${EH};--arn:${EW/EH}"><canvas id="cv"></canvas><button type="button" class="zbadge" id="zReset" hidden aria-label="拡大を元に戻す">🔍 <b id="zVal"></b>倍 ✕</button></div></div>
-  <div class="cur noedit"><button type="button" class="p3ur" id="cUndo" aria-label="戻す">↶ 戻す<i></i></button><button type="button" class="p3ur" id="cRedo" aria-label="進む" hidden>↷ 進む<i></i></button></div>
+  <div class="cur noedit">${/* 並びは「進む」→「戻す」（v176。戻すをいちばん右に） */''}<button type="button" class="p3ur" id="cRedo" aria-label="進む" hidden>↷ 進む<i></i></button><button type="button" class="p3ur" id="cUndo" aria-label="戻す">↶ 戻す<i></i></button></div>
   <div class="ctool noedit"><button class="btn sm" id="addB">＋ 吹き出し</button><button class="btn sm ghost" id="stampB">セリフ画像</button><button class="btn sm ghost" id="fromSet">セットから</button><button class="btn sm ghost" id="gachaB">🎲 画像ガチャ</button><button class="btn sm ghost ${panMode?'onb':''}" id="panB">${panMode?'✓ 絵を動かす':'絵を動かす'}</button><button class="btn sm ghost scb ${scatMode==='lock'?'sc2':scatMode?'sc1':''}" id="scatB" title="押す：1回だけ／ダブルタップ・長押し：続ける" aria-pressed="${!!scatMode}">${scatMode==='lock'?'♥ ちりばめ（続ける）':scatMode?'♥ ちりばめ（1回）':'♥ ちりばめ'}</button></div>
   <div id="cctl"></div>
   ${w.lines[i]?`<div class="sec noedit"><h2>セリフ・メモ <small>作品の画面で書いたもの</small></h2><p class="memo">${esc(w.lines[i])}</p></div>`:''}
@@ -2669,7 +2702,6 @@ function vComic(c){
   loadImg(compImg(w,i)).then(im=>{img=im;draw();});
   preloadStamps(comp.bubbles).then(redraw);
   /* 操作 */
-  $$('.ptabs button',view).forEach(b=>b.onclick=()=>{flush();cSel=null;cur().i=+b.dataset.pi;render();});
   $('#addB').onclick=()=>{ctlTab='text';const b=newBubble('セリフ',comp.bubbles.length);comp.bubbles.push(b);cSel=comp.bubbles.length-1;save('works',w);draw();ctl();setTimeout(()=>{const t=$('#bText');if(t){t.focus();t.select();}},50);};
   $('#fromSet').onclick=()=>openSets(w,i,comp,()=>cSel,(sel,focus)=>{cSel=sel;panMode=false;if(focus)ctlTab='text';render(true);if(focus)setTimeout(()=>{const t=$('#bText');if(t){t.focus();t.select();}},80);});
   /* gid：画像ガチャから出したときのガチャの id（v171。選んだときに「引き直す」が出る） */
@@ -5727,8 +5759,8 @@ async function dpDraw(sc,cv,opt){opt=opt||{};const W=cv.width,H=cv.height,g=cv.g
   for(const k of order){const x=items[k],G=geo[x.i],Lr=lays[k];g.save();if(G.rot){g.translate(G.px,G.py);g.rotate(G.rot);g.translate(-G.px,-G.py);}if(x.e.flip){g.translate(G.dx+G.dw,G.dy);g.scale(-1,1);g.drawImage(Lr.c,0,0,G.dw,G.dh);}else g.drawImage(Lr.c,G.dx,G.dy,G.dw,G.dh);g.restore();}
   g.restore();if(D.blur&&!opt.noBlur&&n)dpBlur(g,W,H,D.blur);
   if(opt.kp&&n)dpKpDraw(g,W,H,items,geo,opt.kpTmp);
-  if(opt.sel!=null&&geo[opt.sel]&&n>0){const b=geo[opt.sel].box;g.save();g.strokeStyle='#ffb020';g.lineWidth=3;g.setLineDash([10,7]);g.strokeRect(b[0],b[1],b[2],b[3]);
-    g.setLineDash([]);g.fillStyle='#ffb020';g.font='bold 26px system-ui,sans-serif';g.fillText('人物'+(opt.sel+1),b[0]+4,Math.max(26,b[1]-6));g.restore();}
+  if(opt.sel!=null&&geo[opt.sel]&&n>0){const b=geo[opt.sel].box;g.save();g.strokeStyle=pcol(opt.sel);g.lineWidth=4;g.setLineDash([10,7]);g.strokeRect(b[0],b[1],b[2],b[3]);
+    g.setLineDash([]);g.fillStyle=pcol(opt.sel);g.font='bold 26px system-ui,sans-serif';g.fillText('人物'+(opt.sel+1),b[0]+4,Math.max(26,b[1]-6));g.restore();}
   return{geo,items};}
 /* 頭（赤い丸）・肩（オレンジの線）・胸（黄色の点）を描く */
 const DP_KPC={head:'#ff4d4d',sh:'#ff9f1a',chest:'#ffd60a'};
@@ -5832,7 +5864,22 @@ function openCamGuide(sc){
 const DP_UNDO_N=5,dpUndo={};
 const dpSnap=D=>JSON.stringify((D.L||[]).map(e=>e?{x:e.x,y:e.y,s:e.s,flip:!!e.flip,r:+e.r||0}:null));
 function dpPushUndo(sc,snap){const D=dpGet(sc);snap=snap||dpSnap(D);const L=dpUndo[sc.id]=dpUndo[sc.id]||[];if(L[L.length-1]===snap)return;L.push(snap);if(L.length>DP_UNDO_N)L.shift();}
+/* 人物ごとの色（v177）：人物1＝青、人物2＝ピンク、人物3＝緑… シーンの「人物」と深度ポーズで同じ色 */
+const PCOL=['#3b82f6','#ec4899','#10b981','#f59e0b','#8b5cf6','#06b6d4'],pcol=i=>PCOL[i%PCOL.length];
+/* 主役（v179・v180）：人物の「☆ 主役」を押すと、主役を際立たせるタグをシーン全体に自動で入れ、主役の人物タグを少し強くする。
+   前後（手前・奥）は変えない（同じ奥行きのままでも主役を立たせられるように。v180）。
+   1シーンに主役は1人。入れたくないタグは、シーン全体の「外すタグ」に書くか、重みを 0 にする */
+const LEAD_W=1.15;/* 主役の人物タグの重み（人物が2人以上のとき。重みの欄で決めたものはそちらが優先） */
+const LEAD_T=['solo focus','depth of field','blurry background','(wide angle:0.7)','rim light'];
+function leadTags(sc){const c=sc.chars||[];if(!c.some(s=>s&&s.lead))return[];return LEAD_T.filter(t=>t!=='solo focus'||c.length>1);}
+function setLead(sc,i){const c=sc.chars||[],on=!c[i].lead;c.forEach((s,k)=>{if(s)s.lead=on&&k===i;});
+  save('scenes',sc);render(true);
+  toast(on?`★ 人物${i+1}を主役にしました（主役のタグを入れ${c.length>1?`、人物${i+1}のタグを少し強く（${LEAD_W}）し`:''}ます）`:'主役を外しました（主役のタグも外れます）');}
+/* 深度ポーズのロック（v177）：PNG・部品として保存したら、またはシーンを開き直したとき（位置を動かしてあれば）ロック。解除ボタンを押すまで位置・大きさ・回転・反転は変えられない */
+const dpSeen=new WeakSet();/* シーンの画面を開いた回ごと（stack の1件ごと）に1回だけ、ロックし直す */
 function dpSecHTML(sc){const D=dpGet(sc),chars=sc.chars||[],n=chars.length;
+  const top=stack[stack.length-1];if(top&&!dpSeen.has(top)){dpSeen.add(top);if(!D.lock&&(D.L||[]).some(e=>e&&(e.x!=null||e.s!=null||+e.r||e.flip))){D.lock=true;save('scenes',sc);}}
+  const lk=!!D.lock;
   const posed=chars.map((_,i)=>D.L[i]&&P_(D.L[i].id)?i:-1).filter(i=>i>=0);
   if(!posed.includes(dpSelI))dpSelI=posed.length?posed[0]:0;
   const seg=(i,k,labels,cur)=>`<div class="dpseg" data-i="${i}" data-k="${k}"><span>${k==='hand'?'手が地面':k==='foot'?'足が地面':'前後'}</span>${labels.map(([v,l])=>`<button type="button" data-v="${v}" class="${String(cur)===String(v)?'on':''}">${l}</button>`).join('')}</div>`;
@@ -5843,19 +5890,22 @@ function dpSecHTML(sc){const D=dpGet(sc),chars=sc.chars||[],n=chars.length;
   const kpNo=posed.filter(i=>!dpKp(P_(D.L[i].id)));const sp=P_((D.L[dpSelI]||{}).id),spm=sp&&Array.isArray((sp.dp||{}).kpm)&&sp.dp.kpm.length;
   return `<div class="sec" id="dpSec"><h2>🌗 深度ポーズ <small>ポーズ・手足の接地・前後</small></h2>
     ${n?chars.map((sl,i)=>{const e=D.L[i]||{},p=P_(e.id),cn=P_(sl.chara);
-      return `<div class="dprow"><button type="button" class="dpth" data-dppick="${i}" aria-label="人物${i+1}の深度ポーズを選ぶ">${p&&p.img?`<img src="${partImgUrl(p)}" alt="">`:'<b>＋</b><small>ポーズ</small>'}</button>
-        <div class="dpinfo"><div class="dpnm"><b>人物${i+1}</b>${cn?`<small>${esc(cn.name||'')}</small>`:''}</div>
+      return `<div class="dprow pc ps${i%6}" style="--pc:${pcol(i)}"><button type="button" class="dpth" data-dppick="${i}" aria-label="人物${i+1}の深度ポーズを選ぶ">${p&&p.img?`<img src="${partImgUrl(p)}" alt="">`:'<b>＋</b><small>ポーズ</small>'}</button>
+        <div class="dpinfo"><div class="dpnm"><b class="pcb"><i>${i+1}</i>人物${i+1}</b>${sl.lead?'<span class="leadt">★ 主役</span>':''}${cn?`<small>${esc(cn.name||'')}</small>`:''}</div>
         ${p?`<div class="dppn">${esc(p.name||'名前なし')}${dpCatName(p)?` <span class="chip">${esc(dpCatName(p))}</span>`:''}${dpAngName(p)&&(p.dp||{}).ang?` <span class="chip">${esc(dpAngName(p))}</span>`:''} <button type="button" class="linkb" data-dpx="${i}">外す</button></div>
           ${seg(i,'hand',[[0,'なし'],[1,'片手'],[2,'両手']],e.hand||0)}${seg(i,'foot',[[0,'なし'],[1,'片足'],[2,'両足']],e.foot||0)}
           ${posed.length>1?seg(i,'z',[['f','手前'],['m','同じ位置'],['b','奥']],e.z||'m'):''}`:sub(i)?`<p class="hint" style="margin:4px 0 0">人物${i}の2人のポーズの2人目です（ほかのポーズにするときは左の「＋」）。</p>`
           :`<p class="hint" style="margin:4px 0 0">左の「＋」で深度ポーズを選びます。</p>`}</div></div>`;}).join('')
       :'<p class="hint">先に「人物」を足してください。</p>'}
-    ${posed.length?`<div class="dpstage"><canvas id="dpCv" width="${DP_W}" height="${DP_H}" aria-label="深度ポーズを重ねた画像"></canvas></div>
-      ${posed.length>1?`<div class="dpwho">${posed.map(i=>`<button type="button" data-dpsel="${i}" class="${i===dpSelI?'on':''}">人物${i+1}</button>`).join('')}</div>`:''}
-      <label class="f dprng"><span>人物${dpSelI+1}の大きさ <b id="dpSV"></b></span><input type="range" id="dpS" min="0.3" max="3" step="0.01"></label>
-      <label class="f dprng"><span>人物${dpSelI+1}の回転 <b id="dpRV"></b></span><input type="range" id="dpR" min="-180" max="180" step="1"></label>
+    ${posed.length?`<button type="button" class="dplock ${lk?'on':''}" id="dpLock" aria-pressed="${lk}">${lk?'🔒 ロック中 <small>押すと解除して、位置・大きさを変えられます</small>':'🔓 編集できます <small>押すとロック（PNG を保存してもロック）</small>'}</button>
+      <div class="dpstage ${lk?'lk':''}"><canvas id="dpCv" width="${DP_W}" height="${DP_H}" aria-label="深度ポーズを重ねた画像"></canvas></div>
+      ${posed.length>1?`<div class="dpwho">${posed.map(i=>`<button type="button" data-dpsel="${i}" class="pc ${i===dpSelI?'on':''}" style="--pc:${pcol(i)}">人物${i+1}</button>`).join('')}</div>`:''}
+      <fieldset class="dped" id="dpEd" ${lk?'disabled':''}>
+      <label class="f dprng"><span><b class="pcb" style="--pc:${pcol(dpSelI)}"><i>${dpSelI+1}</i>人物${dpSelI+1}</b>の大きさ <b id="dpSV"></b></span><input type="range" id="dpS" min="0.3" max="3" step="0.01"></label>
+      <label class="f dprng"><span><b class="pcb" style="--pc:${pcol(dpSelI)}"><i>${dpSelI+1}</i>人物${dpSelI+1}</b>の回転 <b id="dpRV"></b></span><input type="range" id="dpR" min="-180" max="180" step="1"></label>
       <div class="row" style="margin:-4px 0 6px"><button type="button" class="btn ghost sm" data-dprot="-90">↺ 90°</button><button type="button" class="btn ghost sm" data-dprot="-5">－5°</button><button type="button" class="btn ghost sm" data-dprot="5">＋5°</button><button type="button" class="btn ghost sm" data-dprot="90">↻ 90°</button><button type="button" class="btn ghost sm" data-dprot="0">0°に戻す</button></div>
       <div class="row" style="margin:0 0 6px"><label class="switch" style="margin:0"><input type="checkbox" id="dpFlip" ${(D.L[dpSelI]||{}).flip?'checked':''}><span>左右を反転</span></label><button type="button" class="btn ghost sm" id="dpUndo" ${(dpUndo[sc.id]||[]).length?'':'disabled'}>↶ 戻す（<b id="dpUndoN">${(dpUndo[sc.id]||[]).length}</b>）</button><button type="button" class="btn ghost sm" id="dpAuto">位置と大きさを自動に戻す</button></div>
+      </fieldset>
       <label class="switch" style="margin:4px 0"><input type="checkbox" id="dpKpOn" ${D.kpShow?'checked':''}><span>頭・肩・胸の位置を表示（調整用。保存する PNG には入りません）</span></label>
       <div class="dpkpbox" id="dpKpBox" ${D.kpShow?'':'hidden'}>
         <p class="hint" style="margin:0 0 4px"><i class="kpc" style="background:${DP_KPC.head}"></i>頭 <i class="kpc" style="background:${DP_KPC.sh}"></i>肩 <i class="kpc" style="background:${DP_KPC.chest}"></i>胸。大きさ・位置・回転を合わせたら、このチェックを外すと、保存する深度ポーズの見え方に戻ります。</p>
@@ -5882,6 +5932,10 @@ function dpSecWire(sc){const box=$('#dpSec');if(!box)return;const D=dpGet(sc);
   const cv=$('#dpCv',box);if(!cv)return;
   let G=null,raf=0,pl=null;const draw=()=>{raf=0;dpDraw(sc,cv,{sel:$$('[data-dpsel]',box).length&&!pl?dpSelI:null,kp:!!D.kpShow||!!pl,kpTmp:pl?{i:pl.i,figs:pl.figs}:null}).then(r=>{G=r;const g=G.geo[dpSelI];const sv=$('#dpSV',box),si=$('#dpS',box);if(g&&si&&document.activeElement!==si){si.value=g.s.toFixed(2);}if(g&&sv)sv.textContent=Math.round(g.s*100)+'%';const ri=$('#dpR',box),rv=$('#dpRV',box),r0=+((D.L[dpSelI]||{}).r||0);if(ri&&document.activeElement!==ri)ri.value=r0;if(rv)rv.textContent=r0+'°';});};
   const redraw=()=>{if(!raf)raf=requestAnimationFrame(draw);};redraw();
+  /* ロック（v177） */
+  const lkB=$('#dpLock',box);if(lkB)lkB.onclick=()=>{D.lock=!D.lock;save('scenes',sc);render(true);toast(D.lock?'🔒 ロックしました':'🔓 ロックを解除しました。位置・大きさを変えられます');};
+  const lockNow=()=>{if(!D.lock){D.lock=true;save('scenes',sc);render(true);}};
+  let lkT=0;const lkMsg=()=>{const t=Date.now();if(t-lkT>1500){lkT=t;toast('🔒 ロック中です。上の「ロック中」を押すと解除できます');}};
   const undoBtn=()=>{const n=(dpUndo[sc.id]||[]).length,b=$('#dpUndo',box);if(b){b.disabled=!n;$('#dpUndoN',box).textContent=n;}};
   const pushU=snap=>{dpPushUndo(sc,snap);undoBtn();};
   $('#dpUndo',box).onclick=()=>{const L=dpUndo[sc.id]||[];if(!L.length)return;const a=JSON.parse(L.pop());
@@ -5910,15 +5964,15 @@ function dpSecWire(sc){const box=$('#dpSec');if(!box)return;const D=dpGet(sc);
   const kpC=$('#dpKpClr',box);if(kpC)kpC.onclick=async()=>{const p=P_((D.L[dpSelI]||{}).id);if(!p||!confirm('指で置いた頭・肩・胸の位置を消しますか？'))return;delete p.dp.kpm;await saveNow('parts',p);render(true);};
   $$('#dpBlur button',box).forEach(b=>b.onclick=()=>{D.blur=+b.dataset.v;$$('#dpBlur button',box).forEach(x=>x.classList.toggle('on',x===b));save('scenes',sc);redraw();});
   const fname=()=>`depth_${String(sc.title||'scene').replace(/[\\/:*?"<>|\s]+/g,'_')}_${ymdhm()}.png`;
-  $('#dpPng',box).onclick=async()=>{const b=await dpRenderBlob(sc,!!D.trans);if(b){downloadBlob(b,fname());toast('深度ポーズの画像を保存しました');}};
+  $('#dpPng',box).onclick=async()=>{const b=await dpRenderBlob(sc,!!D.trans);if(b){downloadBlob(b,fname());const was=D.lock;lockNow();toast('深度ポーズの画像を保存しました'+(was?'':'（位置・大きさをロックしました）'));}};
   $('#dpAsPart',box).onclick=async()=>{const b=await dpRenderBlob(sc,false,true);if(!b)return;const nm=prompt('部品の名前',(sc.title||'シーン')+'の深度ポーズ');if(nm===null)return;
     const p={id:uid(),type:'depth',name:nm.trim()||'深度ポーズ',tags:'',subject:'',weight:'',loraName:'',neg:'',memo:'シーン「'+(sc.title||'')+'」で重ねて作った画像',text:'',img:b,dp:{cat:'',ang:'',bg:8},created:Date.now()};
-    S.parts.push(p);await saveNow('parts',p);toast('深度ポーズの部品として保存しました');};
+    S.parts.push(p);await saveNow('parts',p);const was=D.lock;lockNow();toast('深度ポーズの部品として保存しました'+(was?'':'（位置・大きさをロックしました）'));};
   /* ドラッグで動かす（前にある人物から当てる） */
   let drag=null;const pt=ev=>{const r=cv.getBoundingClientRect();return[(ev.clientX-r.left)*DP_W/r.width,(ev.clientY-r.top)*DP_H/r.height];};
   cv.onpointerdown=ev=>{if(!G)return;const[x,y]=pt(ev);
     if(pl){ev.preventDefault();const g=G.geo[pl.i];if(!g||pl.step>2)return;const ux=x-g.px,uy=y-g.py,X=g.px+ux*g.cs+uy*g.sn,Y=g.py-ux*g.sn+uy*g.cs;let u=(X-g.dx)/g.dw;if((D.L[pl.i]||{}).flip)u=1-u;
-      pl.figs[pl.figs.length-1][PL_K[pl.step]]=[+u.toFixed(4),+((Y-g.dy)/g.dh).toFixed(4)];pl.step++;plBar();redraw();return;}const hit=Object.keys(G.geo).map(Number).sort((a,b)=>((DP_Z[(D.L[a]||{}).z]||DP_Z.m).r-(DP_Z[(D.L[b]||{}).z]||DP_Z.m).r)||b-a).find(i=>{const q=G.geo[i].box;return x>=q[0]&&x<=q[0]+q[2]&&y>=q[1]&&y<=q[1]+q[3];});
+      pl.figs[pl.figs.length-1][PL_K[pl.step]]=[+u.toFixed(4),+((Y-g.dy)/g.dh).toFixed(4)];pl.step++;plBar();redraw();return;}if(D.lock){lkMsg();return;}const hit=Object.keys(G.geo).map(Number).sort((a,b)=>((DP_Z[(D.L[a]||{}).z]||DP_Z.m).r-(DP_Z[(D.L[b]||{}).z]||DP_Z.m).r)||b-a).find(i=>{const q=G.geo[i].box;return x>=q[0]&&x<=q[0]+q[2]&&y>=q[1]&&y<=q[1]+q[3];});
     if(hit==null)return;ev.preventDefault();cv.setPointerCapture(ev.pointerId);const snap=dpSnap(D),g=G.geo[hit],e=ent(hit);
     const chg=dpSelI!==hit;dpSelI=hit;for(const k of Object.keys(G.geo)){const ee=D.L[k];if(ee&&ee.x==null){ee.x=G.geo[k].ax/DP_W;ee.y=G.geo[k].ay/DP_H;if(ee.s==null)ee.s=G.geo[k].s;}}
     drag={x0:x,y0:y,ex:e.x,ey:e.y,chg,snap,moved:false};redraw();};
