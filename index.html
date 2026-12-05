@@ -905,7 +905,7 @@ const FMT={
 
 /* ========== データベース（IndexedDB） ========== */
 let db=null;
-const APP_VER='v180';/* sw.js の VERSION と同じにする */
+const APP_VER='v181';/* sw.js の VERSION と同じにする */
 const STORES=['parts','scenes','works','images','meta','fonts','stamps'];
 function openDB(){return new Promise((res,rej)=>{const r=indexedDB.open('manga4koma',3);r.onupgradeneeded=()=>{const d=r.result;for(const s of STORES)if(!d.objectStoreNames.contains(s))d.createObjectStore(s,{keyPath:'id'});};r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error);});}
 function tx(store,mode,fn){return new Promise((res,rej)=>{if(!db)return res(undefined);const t=db.transaction(store,mode);const req=fn(t.objectStore(store));let out;if(req)req.onsuccess=()=>{out=req.result;};t.oncomplete=()=>res(out);t.onerror=()=>rej(t.error);t.onabort=()=>rej(t.error);});}
@@ -1601,7 +1601,7 @@ function vScenes(c){
 }
 
 /* ========== シーンの編集 ========== */
-function opts(type,sel){const ps=S.parts.filter(p=>p.type===type).sort((a,b)=>(a.name||'').localeCompare(b.name||'','ja'));return `<option value="">（なし）</option>${ps.map(p=>`<option value="${p.id}"${p.id===sel?' selected':''}>${esc(p.name||'名前なし')}${(p.vars||[]).length?'（派生あり）':''}</option>`+(p.vars||[]).map(v=>`<option value="${p.id}${VSEP}${v.id}"${p.id+VSEP+v.id===sel?' selected':''}>　└ ${esc(v.name||'派生')}</option>`).join('')).join('')}<option value="__new">＋ 新しく登録…</option>`;}
+function opts(type,sel){const ps=pRecSort(S.parts.filter(p=>p.type===type));return `<option value="">（なし）</option>${ps.map(p=>`<option value="${p.id}"${p.id===sel?' selected':''}>${esc(p.name||'名前なし')}${(p.vars||[]).length?'（派生あり）':''}</option>`+(p.vars||[]).map(v=>`<option value="${p.id}${VSEP}${v.id}"${p.id+VSEP+v.id===sel?' selected':''}>　└ ${esc(v.name||'派生')}</option>`).join('')).join('')}<option value="__new">＋ 新しく登録…</option>`;}
 /* 部品の種類ごとの色（シーンの欄と部品の一覧で同じ色を使う） */
 const CATC={add:'#9ca3af',pic:'#0d9488',act:'#f43f5e',chara:'#3b82f6',phys:'#0ea5a4',outfit:'#8b5cf6',action:'#f97316',face:'#ec4899',body:'#ef4444',inter:'#d946ef',bg:'#22a34a',angle:'#6366f1',camera:'#0891b2',light:'#eab308',fx:'#84cc16',np:'#64748b',negp:'#b91c1c',other:'#78716c',openpose:'#0f766e',depth:'#334155',lead:'#f59e0b',style:'#a16207',lora:'#475569'};
 /* 長押し：0.5秒押し続けたら fn を呼ぶ。そのあとの「押した」はなかったことにする */
@@ -1619,11 +1619,27 @@ const pic=t=>CATI[t]?`<i class="pic" aria-hidden="true">${CATI[t]}</i>`:'';
 const catAttr=t=>`data-cat="${t}" style="--c:${CATC[t]||'#888'}"`;
 function partSel(label,type,val,attrs){const p=byId('parts',val);
   /* 表情・画風は、見本画像があれば画像を並べて選べるようにする */
-  const ps=IMG_TYPES.includes(type)?S.parts.filter(x=>x.type===type).sort((a,b)=>(a.name||'').localeCompare(b.name||'','ja')):[];
+  const ps=IMG_TYPES.includes(type)?pRecSort(S.parts.filter(x=>x.type===type)):[];
   const grid=ps.some(x=>x.img)?`<div class="pgrid">${ps.map(x=>`<button type="button" class="${x.id===val?'on':''}" data-gpick="${x.id}"><span class="gi" ${x.img?`style="${cropBg(x)}"`:''}>${x.img?'':'画像なし'}</span><small>${esc(x.name||'名前なし')}</small></button>`).join('')}</div>`:'';
   return `<div class="f cat" ${catAttr(type)}><span>${pic(type)}${label}</span><div class="sel"><select ${attrs} data-type="${type}" aria-label="${label}">${opts(type,val)}</select>${p?`<button class="ico" data-editpart="${p.id}" title="この部品を直す" aria-label="この部品を直す">✎</button>`:''}</div>${p&&p.tags?`<div class="ptags">${esc(p.tags)}</div>`:''}${grid}</div>`;}
 /* いくつでも選べる部品（体の状態・絡み） */
-function chipSel(label,type,arr,attrs){arr=A_(arr);const ps=S.parts.filter(p=>p.type===type).sort((a,b)=>(a.name||'').localeCompare(b.name||'','ja'));
+/* ===== 直近で使った順（v181） =====
+   シーンの欄（表情・服装・背景など）の部品を、直近で使った順に並べる。
+   ・使った時刻＝そのシーンで選んだ時刻（S.meta.pUsed）か、その部品を選んでいるシーンを最後に直した時刻の、新しいほう
+   ・並びはシーンの画面を開いたときに決め、開いている間は変えない（押すたびに並びが動くと選びにくいため）
+   ・その画面で新しく登録した部品は、いちばん前 */
+const pRecSnap=new WeakMap();
+const SC_PART_KEYS=['bg','light','openpose','style','inter','angle','fx','np','negp','other','camera'],SL_PART_KEYS=['chara','phys','outfit','action','body','act','other','face'];
+function pRecMap(){const top=stack[stack.length-1]||pRecSnap;let r=pRecSnap.get(top);if(r)return r;
+  const m=new Map(),put=(id,t)=>{if(!id||typeof id!=='string')return;const k=vBase(id);if(!(m.get(k)>=t))m.set(k,t);};
+  for(const s of S.scenes){const t=s.updated||s.created||0;for(const k of SC_PART_KEYS)A_(s[k]).forEach(id=>put(id,t));for(const l of s.loras||[])put(l.id,t);
+    for(const c of s.chars||[])if(c)for(const k of SL_PART_KEYS)A_(c[k]).forEach(id=>put(id,t));}
+  for(const[id,t]of Object.entries(S.meta.pUsed||{}))put(id,t);
+  r={m,t:Date.now()};pRecSnap.set(top,r);return r;}
+function pRecSort(ps){const{m,t}=pRecMap(),rec=p=>m.has(p.id)?m.get(p.id):((p.created||0)>t?9e15:0);
+  return ps.sort((a,b)=>rec(b)-rec(a)||(a.name||'').localeCompare(b.name||'','ja'));}
+function pUse(id){if(!id||id==='__new')return;S.meta.pUsed=S.meta.pUsed||{};S.meta.pUsed[vBase(id)]=Date.now();dbPut('meta',S.meta);}
+function chipSel(label,type,arr,attrs){arr=A_(arr);const ps=pRecSort(S.parts.filter(p=>p.type===type));
   /* 派生のある部品を選ぶと、下に「基本・派生」のボタンが出る */
   const selOf=p=>arr.find(x=>vBase(x)===p.id);
   const vrow=ps.filter(p=>(p.vars||[]).length&&selOf(p)).map(p=>{const cur=selOf(p);
@@ -1857,7 +1873,7 @@ function vScene(c){
     const setv=v=>{if(slot!=null)sc.chars[+slot][f]=v;else sc[scf]=v;};
     const getv=()=>slot!=null?sc.chars[+slot][f]:sc[scf];
     if(s.value==='__new'){s.value=getv()||'';openPart(null,s.dataset.type,p=>{setv(p.id);saveNow('scenes',sc);render(true);});return;}
-    setv(s.value);save('scenes',sc);render(true);
+    setv(s.value);pUse(s.value);save('scenes',sc);render(true);
   });
   $$('[data-editpart]',view).forEach(b=>b.onclick=()=>openPart(b.dataset.editpart,null,()=>render(true)));
   /* 部品のボタン・見本画像は、長押しで部品を直す */
@@ -1881,7 +1897,7 @@ function vScene(c){
     const id=b.dataset.pid,a=arr(),cur=a.find(x=>vBase(x)===id);
     /* 絡みを外す：一緒に選んだ部品も外すか聞く */
     if(kind==='inter'&&cur){const L=unlinkList(sc,cur);if(L.length&&confirm(`この絡みで呼び出した設定も外しますか？\n\n${L.map(lkName).join('\n')}\n\n「キャンセル」なら、絡みだけを外します。`))removeLinks(sc,L);}
-    setArr(cur?a.filter(x=>vBase(x)!==id):[...a,id]);
+    setArr(cur?a.filter(x=>vBase(x)!==id):[...a,id]);if(!cur)pUse(id);
     if(kind==='inter'&&!cur)lkMsg(applyLinks(sc,id));
     save('scenes',sc);render(true);
   });
