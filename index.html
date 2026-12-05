@@ -217,6 +217,24 @@ body.editing .cwrap{max-width:calc(44dvh * var(--arn));margin-bottom:0}
 body.editing .cwrap{max-height:44dvh}
 #bText{scroll-margin-bottom:12px}
 @media (max-height:600px){body.editing .cwrap{max-width:calc(36dvh * var(--arn))}}
+/* スマホで操作しやすく（v172） */
+.cwrap{position:relative}
+.zbadge{position:absolute;top:6px;right:6px;z-index:2;min-height:40px;min-width:48px;padding:0 12px;border:0;border-radius:999px;background:rgba(20,22,30,.72);color:#fff;font-size:13px;font-weight:700;animation:zbIn .2s ease}
+.zbadge[hidden]{display:none}
+@keyframes zbIn{from{opacity:0;transform:scale(.9)}to{opacity:1;transform:none}}
+@media (max-width:600px){
+  /* 選んでいる間：見本を横いっぱい・少し高く（44% → 50%）して、指で動かしやすくする */
+  body.editing .cstick{padding:6px 0 4px}
+  body.editing .cwrap{max-width:min(100%,calc(50dvh * var(--arn)));max-height:50dvh;border-radius:0}
+}
+@media (pointer:coarse){
+  .ebar .btn.sm{min-height:48px;min-width:48px;padding:6px 12px;font-size:14px}
+  .ebar b{font-size:15px;text-align:center}
+  .etabs button{min-height:48px}
+  .rg .btn.sm{min-height:44px;min-width:48px}
+  .rg input[type=range]{height:36px}
+  .ctool .btn.sm{min-height:44px}
+}
 .ebar{display:flex;align-items:center;gap:6px;margin:0 0 6px}
 .ebar b{flex:1;font-size:14px;min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
 .ebar .btn.sm{padding:5px 9px}
@@ -269,6 +287,16 @@ body.editing .cwrap{max-height:44dvh}
 .sw label.cc{display:flex;align-items:center;gap:4px;border:1px solid var(--line2);border-radius:999px;padding:2px 10px 2px 3px;font-size:12px;background:var(--card)}
 .sw label.cc input{width:26px;height:26px;border:0;padding:0;background:none;border-radius:50%}
 .stgrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-bottom:12px}
+/* 画像ガチャ（v171） */
+.glist{display:flex;flex-direction:column;gap:10px;margin-bottom:12px}
+.gcard{display:flex;flex-direction:column;gap:6px}
+.gpull{display:flex;flex-direction:column;gap:8px;width:100%;min-height:72px;text-align:left;border:1px solid var(--line);border-left:5px solid #f59e0b;border-radius:12px;background:var(--card);color:var(--ink);padding:10px 12px;transition:transform .2s,box-shadow .2s}
+.gpull:active{transform:scale(.98)}.gpull:disabled{opacity:.55}
+.gtop{display:flex;align-items:baseline;gap:8px}.gtop b{font-size:16px;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.gtop small{color:var(--sub);font-size:12px}
+.gth{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.gth img{width:44px;height:44px;object-fit:contain;border-radius:6px;background:repeating-conic-gradient(var(--soft) 0 25%,#fff 0 50%) 0 0/10px 10px}
+.gth small{color:var(--sub);font-size:12px}
+.gacts{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}.gacts .btn{min-height:48px;justify-content:center}
 .stc{border:1px solid var(--line);border-radius:10px;background:var(--card);padding:6px;display:flex;flex-direction:column;gap:4px;min-width:0}
 .stc .pick{aspect-ratio:1;width:100%;border:0;border-radius:6px;padding:6px;background:repeating-conic-gradient(var(--soft) 0 25%,#fff 0 50%) 0 0/14px 14px}
 .stc .pick img{width:100%;height:100%;object-fit:contain;display:block}
@@ -838,7 +866,7 @@ const FMT={
 
 /* ========== データベース（IndexedDB） ========== */
 let db=null;
-const APP_VER='v170';/* sw.js の VERSION と同じにする */
+const APP_VER='v173';/* sw.js の VERSION と同じにする */
 const STORES=['parts','scenes','works','images','meta','fonts','stamps'];
 function openDB(){return new Promise((res,rej)=>{const r=indexedDB.open('manga4koma',3);r.onupgradeneeded=()=>{const d=r.result;for(const s of STORES)if(!d.objectStoreNames.contains(s))d.createObjectStore(s,{keyPath:'id'});};r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error);});}
 function tx(store,mode,fn){return new Promise((res,rej)=>{if(!db)return res(undefined);const t=db.transaction(store,mode);const req=fn(t.objectStore(store));let out;if(req)req.onsuccess=()=>{out=req.result;};t.oncomplete=()=>res(out);t.onerror=()=>rej(t.error);t.onabort=()=>rej(t.error);});}
@@ -1473,7 +1501,7 @@ function vWork(c){
     const i=+b.dataset.i,a=b.dataset.act;
     if(a==='pick')go('scenes',{pick:{work:w.id,i}});
     if(a==='open')go('scene',{id:w.panels[i]});
-    if(a==='comic'){cSel=null;panMode=false;scatMode=false;scatSavMore=false;go('comic',{id:w.id,i});}
+    if(a==='comic'){cSel=null;panMode=false;scatMode=false;scatSavMore=false;cZ.key='';go('comic',{id:w.id,i});}
     if(a==='copy')copyText(buildPrompt(byId('scenes',w.panels[i])).pos);
     if(a==='clear'){w.panels[i]='';await saveNow('works',w);render(true);}
     if(a==='newsc'){const s=newScene();if(i>=0)s.roles=[ROLE[i]];await saveNow('scenes',s);w.panels[i]=s.id;await saveNow('works',w);go('scene',{id:s.id});}
@@ -2078,6 +2106,43 @@ function stampColorEd(r0,back){const e={color:'#ff5fa2',g2:'',ga:0,oc:'#ffffff',
 const stFav=()=>(S.meta.stFav&&typeof S.meta.stFav==='object')?S.meta.stFav:{};
 /* 星の付いたものを先に（その中は取り込んだ順） */
 const stampsSorted=()=>{const F=stFav();return STAMPS.filter(r=>F[r.id]).concat(STAMPS.filter(r=>!F[r.id]));};
+/* ===== 画像ガチャ（v171） =====
+   セリフ画像をいくつか入れた「ガチャ」をいくつでも作れる。ガチャを押すと、中のセリフ画像が1つランダムで出て、コマに置く。
+   S.meta.gachas=[{id,name,ids:[セリフ画像のid…],used:最後に使った日時}]（最近使った順に並べる）。gachasT：同期で新しい方を残すための日時。
+   置いた画像には b.gacha（ガチャの id）を付けておき、選んだときに「🎲 引き直す」で同じガチャから出し直せる */
+function gachaList(){return Array.isArray(S.meta.gachas)?S.meta.gachas.filter(g=>g&&g.id):[];}
+function gachaSave(L){S.meta.gachas=L;S.meta.gachasT=Date.now();return dbPut('meta',S.meta).catch(()=>{});}
+const gachaIds=g=>(g.ids||[]).filter(id=>STAMPS.some(r=>r.id===id));/* 消したセリフ画像は数えない */
+/* ランダムに1つ。not：今出ているもの（2つ以上入っていれば、同じものは続けて出さない） */
+function gachaPick(g,not){const L=gachaIds(g),C=L.length>1&&not?L.filter(id=>id!==not):L;return C.length?C[Math.floor(Math.random()*C.length)]:'';}
+function gachaTouch(gid){const L=gachaList(),g=L.find(x=>x.id===gid);if(!g)return;g.used=Date.now();gachaSave(L);}
+const gachaAsk=(msg,def)=>{try{return prompt(msg,def);}catch(_){return def;}};/* 名前を聞く窓が出せないブラウザでは、そのままの名前にする */
+let gachaEd=false;
+function openGacha(onPull){const again=()=>openGacha(onPull);
+  const L=gachaList().map((g,k)=>[g,k]).sort((a,b)=>((b[0].used||0)-(a[0].used||0))||(b[1]-a[1])).map(x=>x[0]);
+  const card=g=>{const ids=gachaIds(g),th=ids.slice(0,6).map(id=>{const r=STAMPS.find(x=>x.id===id);return `<img src="${stampSrc(r)}" alt="" loading="lazy" decoding="async">`;}).join('');
+    return `<div class="gcard"><button type="button" class="gpull" data-gpull="${g.id}" ${ids.length?'':'disabled'} aria-label="${esc(g.name)}を引く">
+      <span class="gtop"><b>🎲 ${esc(g.name)}</b><small>${ids.length}枚</small></span><span class="gth">${th||'<small>画像が入っていません</small>'}${ids.length>6?`<small>＋${ids.length-6}</small>`:''}</span></button>
+      ${gachaEd?`<div class="gacts"><button type="button" class="btn ghost sm" data-gin="${g.id}">中身</button><button type="button" class="btn ghost sm" data-gren="${g.id}">名前</button><button type="button" class="btn ghost sm danger" data-gdel="${g.id}">削除</button></div>`:''}</div>`;};
+  openSheet(`<h2>🎲 画像ガチャ</h2>
+  <p class="hint" style="margin:-6px 0 12px">セリフ画像をいくつか入れた「ガチャ」を作っておくと、押すたびに中の画像が<b>ランダムで1つ</b>出て、このコマに置きます。置いた画像を選ぶと「🎲 引き直す」で出し直せます。</p>
+  ${L.length?`<div class="glist">${L.map(card).join('')}</div>`:'<p class="hint">まだガチャがありません。「＋ 新しいガチャを作る」で、入れるセリフ画像を選んで作ります。</p>'}
+  <div class="row"><button class="btn" id="gNew">＋ 新しいガチャを作る</button>${L.length?`<button class="btn ghost ${gachaEd?'onb':''}" id="gEd">${gachaEd?'✓ 整理を終える':'✎ 中身・名前・削除'}</button>`:''}</div>
+  <div class="row"><button class="btn ghost wide" id="gClose">閉じる</button></div>`);
+  $('#gClose').onclick=()=>{gachaEd=false;closeSheet();};
+  const ge=$('#gEd');if(ge)ge.onclick=()=>{gachaEd=!gachaEd;const y=$('#sheetBody').scrollTop;again();$('#sheetBody').scrollTop=y;};
+  $('#gNew').onclick=()=>{if(!STAMPS.length)toast('先にセリフ画像を取り込んでください（下の「＋ 画像を取り込む」から）');
+    openStamps(ids=>{if(!ids.length){toast('画像を選んでください');return again();}
+      const nm=gachaAsk('ガチャの名前を付けてください',`ガチャ${gachaList().length+1}`);if(nm===null)return again();
+      gachaSave([...gachaList(),{id:uid(),name:(nm||'').trim()||`ガチャ${gachaList().length+1}`,ids,used:Date.now()}]);toast(`ガチャを作りました（${ids.length}枚）`);again();},{multi:true,sel:[]});};
+  $$('[data-gpull]').forEach(b=>b.onclick=()=>{const g=gachaList().find(x=>x.id===b.dataset.gpull);if(!g)return;const id=gachaPick(g);if(!id)return toast('ガチャの中に画像がありません');
+    gachaTouch(g.id);gachaEd=false;closeSheet();onPull&&onPull(id,g.id);const r=STAMPS.find(x=>x.id===id);toast(`🎲「${r?r.name:'画像'}」が出ました`);});
+  $$('[data-gin]').forEach(b=>b.onclick=()=>{const g=gachaList().find(x=>x.id===b.dataset.gin);if(!g)return;
+    openStamps(ids=>{if(!ids.length){toast('1枚は入れてください');return again();}const L2=gachaList(),g2=L2.find(x=>x.id===g.id);if(g2){g2.ids=ids;gachaSave(L2);}toast(`中身を ${ids.length} 枚にしました`);again();},{multi:true,sel:gachaIds(g)});});
+  $$('[data-gren]').forEach(b=>b.onclick=()=>{const L2=gachaList(),g=L2.find(x=>x.id===b.dataset.gren);if(!g)return;const nm=gachaAsk('新しい名前',g.name);if(nm===null)return;g.name=nm.trim()||g.name;gachaSave(L2);again();});
+  $$('[data-gdel]').forEach(b=>b.onclick=()=>{const L2=gachaList(),g=L2.find(x=>x.id===b.dataset.gdel);if(!g)return;
+    let ok=true;try{ok=confirm(`ガチャ「${g.name}」を削除しますか？（中のセリフ画像と、もう置いた画像は消えません）`);}catch(_){}if(!ok)return;
+    const n=L2.filter(x=>x!==g);if(!n.length)gachaEd=false;gachaSave(n);again();});}
 function openStamps(onPick,opt){opt=opt||{};const multi=!!(opt.multi&&onPick);if(multi&&!(opt.sel instanceof Set))opt.sel=new Set((opt.sel||[]).filter(id=>STAMPS.some(r=>r.id===id)));
   const again=()=>openStamps(onPick,opt);
   openSheet(`<h2>セリフ画像${multi?'を選ぶ（いくつでも）':''}</h2>
@@ -2262,8 +2327,8 @@ function drawText(ctx,b,L,cx,cy){
    b={type:'scatter',x,y,path:[[dx,dy]…],seed,src:['heart'…,'st:セリフ画像のid'],sz,gap,spread,vary,rot,color,ia}
    path：なぞった線（x,y からのずれ。コマの幅・高さに対する割合）。並べ方は seed から毎回同じに計算するので、大きさや間隔を変えても形がくずれない。「並べ直す」で seed を変える */
 const SC_SHAPES=[['heart','♥ ハート'],['heartO','♡ 白抜きハート'],['spark','✦ キラキラ'],['star','★ 星'],['drop','💧 汗']];
-const SC_KEYS=['src','sz','gap','spread','vary','rot','color','ia'];
-const scatDef=()=>Object.assign({src:['heart'],sz:.045,gap:1.3,spread:.8,vary:.35,rot:25,color:'#ff5fa2',ia:1},S.meta.scat||{});
+const SC_KEYS=['src','sz','gap','spread','vary','rot','color','ia','sq'];/* sq：縦横の伸縮のばらつき（v173） */
+const scatDef=()=>{const d=Object.assign({src:['heart'],sz:.045,gap:1.3,spread:.8,vary:.35,rot:25,color:'#ff5fa2',ia:1},S.meta.scat||{});if(d.sq==null)d.sq=.2;return d;};/* 縦横の伸縮は、はじめ 20% */
 const scatPick=t=>{const o={};for(const k of SC_KEYS)o[k]=k==='src'?[...(t.src||['heart'])]:t[k];return o;};
 /* 最近の設定：S.meta.scatRecent=[{sid:ちりばめのid,c:設定}…]（新しい順に3つまで）。
    なぞって置いたとき・置いたちりばめの設定を変えたときに入る。同じ設定は1つにまとめる */
@@ -2330,9 +2395,13 @@ function scatShapeSpr(k,col,h){const n=scBucket(h*1.3);return scSprGet(`${k}|${c
 function scatStampSpr(id,im,h){const n=scBucket(h);return scSprGet(`st:${id}|${n}`,()=>{const{c:src}=stampCanvas({stamp:id,color:'',oc:'',ow:1},im),k=n/im.naturalHeight,c=document.createElement('canvas');
   c.width=Math.max(1,Math.round(src.width*k));c.height=Math.max(1,Math.round(src.height*k));const g=c.getContext('2d');g.imageSmoothingQuality='high';g.drawImage(src,0,0,c.width,c.height);return c;});}
 function drawScatter(ctx,b,W,H){const src=(b.src&&b.src.length?b.src:['heart']),pts=scatLayout(b,W/H),hp=[];
+  /* 縦横の伸縮のばらつき（v173）：b.sq（0〜0.8）。1つずつ、横に伸ばす（縦は縮める）か縦に伸ばすかをランダムに決める。
+     並び方の乱数とは別の乱数を使うので、前に置いたちりばめの並びは変わらない（sq がないものは伸縮なし） */
+  const sq=b.sq||0,R2=sq?scatRand(((b.seed||1)^0x5bd1e995)>>>0):null;
   ctx.save();ctx.globalAlpha=al(b.ia);
   for(const q of pts){const k=src[q.k%src.length],cx=q.x*H,cy=q.y*H,h=(b.sz||.045)*H*q.s;
     ctx.save();ctx.translate(cx,cy);ctx.rotate(q.r*DEG);
+    if(R2){const a=Math.max(.3,1+(R2()*2-1)*sq);ctx.scale(a,1/a);}
     if(k.startsWith('st:')){const id=k.slice(3),o=stampImg[id];
       if(o&&o.im){const c=scatStampSpr(id,o.im,h),dh=h*c.height/scBucket(h),dw=dh*c.width/c.height;ctx.drawImage(c,-dw/2,-dh/2,dw,dh);}
       else if(!o)loadStamp(id).then(()=>{if(stampRedraw)stampRedraw();});}
@@ -2347,7 +2416,8 @@ function drawBubble(ctx,b,W,H){
   if(b.type==='img'){
     const o=stampImg[b.stamp],im=o&&o.im,cx=b.x*W,cy=b.y*H;
     if(!im){if(!o)loadStamp(b.stamp).then(()=>{if(stampRedraw)stampRedraw();});const r=H*0.05;ctx.save();ctx.strokeStyle='#9aa1ab';ctx.lineWidth=Math.max(1,H*0.003);ctx.setLineDash([r*0.3,r*0.2]);ctx.strokeRect(cx-r,cy-r,r*2,r*2);ctx.restore();return{cx,cy,rx:r,ry:r,rect:true};}
-    const s=(b.sz||0.16)*H/im.naturalHeight;const{c}=stampCanvas(b,im);const dw=c.width*s,dh=c.height*s;
+    /* 横・縦の伸縮（v173）：b.sw・b.sh（1＝そのまま） */
+    const s=(b.sz||0.16)*H/im.naturalHeight;const{c}=stampCanvas(b,im);const dw=c.width*s*(b.sw||1),dh=c.height*s*(b.sh||1);
     ctx.save();ctx.globalAlpha=al(b.ia);ctx.translate(cx,cy);ctx.rotate((b.rot||0)*Math.PI/180);ctx.drawImage(c,-dw/2,-dh/2,dw,dh);ctx.restore();
     return{cx,cy,rx:dw/2,ry:dh/2,rect:true};
   }
@@ -2489,6 +2559,7 @@ function cHistBtns(){const u=document.getElementById('cUndo'),r=document.getElem
   u.disabled=!cHist.undo.length;u.querySelector('i').textContent=cHist.undo.length?`（${cHist.undo.length}）`:'';
   r.hidden=!cHist.redo.length;r.querySelector('i').textContent=cHist.redo.length?`（${cHist.redo.length}）`:'';}
 let cSel=null,panMode=false,stampPickReplace=false,ctlTab='text',colSub='text';
+const cZ={key:'',z:1,x:0,y:0};/* 仕上げの見本の拡大（v172）：z＝倍率、x・y＝ずらし（画面の px） */
 function vComic(c){
   const w=byId('works',c.id);if(!w){stack.pop();return render();}
   const i=c.i,comp=getComp(w,i),sc=byId('scenes',w.panels[i]);
@@ -2497,13 +2568,13 @@ function vComic(c){
   const[EW,EH]=expWH();
   view.innerHTML=`
   <div class="cstick"><div class="ptabs">${ROLE.map((r,k)=>`<button data-pi="${k}" class="${k===i?'on':''}"><span class="role r${k}">${r}</span>${(getComp(w,k).bubbles||[]).length?`<small>${getComp(w,k).bubbles.length}</small>`:''}</button>`).join('')}</div>
-  <div class="cwrap" id="cwrap" style="aspect-ratio:${EW}/${EH};--arn:${EW/EH}"><canvas id="cv"></canvas></div></div>
+  <div class="cwrap" id="cwrap" style="aspect-ratio:${EW}/${EH};--arn:${EW/EH}"><canvas id="cv"></canvas><button type="button" class="zbadge" id="zReset" hidden aria-label="拡大を元に戻す">🔍 <b id="zVal"></b>倍 ✕</button></div></div>
   <div class="cur noedit"><button type="button" class="p3ur" id="cUndo" aria-label="戻す">↶ 戻す<i></i></button><button type="button" class="p3ur" id="cRedo" aria-label="進む" hidden>↷ 進む<i></i></button></div>
-  <div class="ctool noedit"><button class="btn sm" id="addB">＋ 吹き出し</button><button class="btn sm ghost" id="stampB">セリフ画像</button><button class="btn sm ghost" id="fromSet">セットから</button><button class="btn sm ghost" id="fromLine">セリフから作る</button><button class="btn sm ghost ${panMode?'onb':''}" id="panB">${panMode?'✓ 絵を動かす':'絵を動かす'}</button><button class="btn sm ghost scb ${scatMode==='lock'?'sc2':scatMode?'sc1':''}" id="scatB" title="押す：1回だけ／ダブルタップ・長押し：続ける" aria-pressed="${!!scatMode}">${scatMode==='lock'?'♥ ちりばめ（続ける）':scatMode?'♥ ちりばめ（1回）':'♥ ちりばめ'}</button></div>
+  <div class="ctool noedit"><button class="btn sm" id="addB">＋ 吹き出し</button><button class="btn sm ghost" id="stampB">セリフ画像</button><button class="btn sm ghost" id="fromSet">セットから</button><button class="btn sm ghost" id="gachaB">🎲 画像ガチャ</button><button class="btn sm ghost ${panMode?'onb':''}" id="panB">${panMode?'✓ 絵を動かす':'絵を動かす'}</button><button class="btn sm ghost scb ${scatMode==='lock'?'sc2':scatMode?'sc1':''}" id="scatB" title="押す：1回だけ／ダブルタップ・長押し：続ける" aria-pressed="${!!scatMode}">${scatMode==='lock'?'♥ ちりばめ（続ける）':scatMode?'♥ ちりばめ（1回）':'♥ ちりばめ'}</button></div>
   <div id="cctl"></div>
   ${w.lines[i]?`<div class="sec noedit"><h2>セリフ・メモ <small>作品の画面で書いたもの</small></h2><p class="memo">${esc(w.lines[i])}</p></div>`:''}
   <div class="row noedit"><button class="btn ghost" id="saveOne">この1枚を保存</button><button class="btn" id="expAll">4枚を書き出す</button></div>
-  <p class="hint noedit">吹き出しは押すと選べます。選んだ吹き出しは指で動かせます。青い丸を動かすと、しっぽの向きが変わります。<br>${SC_HELP}</p>`;
+  <p class="hint noedit">吹き出しは押すと選べます。選んだ吹き出しは指で動かせます。青い丸を動かすと、しっぽの向きが変わります。<br>コマは2本指で広げると拡大できます（PC は Ctrl＋ホイール）。拡大中は、何もないところを1本指でなぞると見る場所が動きます。右上の「🔍 ✕」で元に戻ります。<br>${SC_HELP}</p>`;
   /* 戻す・進む：作品が替わったか、ほかの画面で変わっていたら、はじめから */
   {const j=JSON.stringify(w.comps||[]);if(cHist.wid!==w.id||cHist.last!==j){cHist.wid=w.id;cHist.undo=[];cHist.redo=[];cHist.last=j;cHist.t=0;}}
   const histGo=(from,to)=>{const d=from.pop();if(d==null)return;to.push(cHist.last);cHist.last=d;cHist.t=0;w.comps=JSON.parse(d);cSel=null;save('works',w);render(true);};
@@ -2511,10 +2582,18 @@ function vComic(c){
   const cv=$('#cv'),wrap=$('#cwrap');
   const dpr=Math.min(2,window.devicePixelRatio||1);
   const ctx=cv.getContext('2d');let img=null,geoms=[],raf=0,W=1,H=1,unit=1;
-  /* 見本の大きさが変わったら（選ぶ・キーボードが出る など）描き直す */
-  const fitCv=()=>{const cssW=wrap.clientWidth||1;const nw=Math.round(cssW*dpr);if(nw===cv.width&&W>1)return false;cv.width=nw;cv.height=Math.round(cssW*EH/EW*dpr);W=cv.width;H=cv.height;unit=W/cssW;return true;};
-  fitCv();
-  if(window.ResizeObserver){const ro=new ResizeObserver(()=>{if(!wrap.isConnected)return ro.disconnect();if(fitCv())draw();});ro.observe(wrap);}
+  /* 拡大（v172）：2本指で広げる・PC は Ctrl＋ホイール（トラックパッドのピンチ）。cZ は描き直し（render）をまたいで残し、コマや作品が替わったら元に戻す */
+  {const key=w.id+'|'+i;if(cZ.key!==key)Object.assign(cZ,{key,z:1,x:0,y:0});}
+  /* 見本の大きさが変わったら（選ぶ・キーボードが出る など）描き直す。拡大しているときは、その分こまかく描く（ぼやけないように。3倍・横2400px まで） */
+  const fitCv=()=>{const cssW=wrap.clientWidth||1,zq=Math.min(3,Math.max(1,Math.round(cZ.z*2)/2));const nw=Math.min(2400,Math.round(cssW*dpr*zq));unit=nw/(cssW*cZ.z);if(nw===cv.width&&W>1)return false;cv.width=nw;cv.height=Math.round(nw*EH/EW);W=cv.width;H=cv.height;unit=W/(cssW*cZ.z);return true;};
+  const applyZ=()=>{const cw=wrap.clientWidth,ch=wrap.clientHeight;cZ.z=Math.min(5,Math.max(1,cZ.z));if(cZ.z<1.02){cZ.z=1;cZ.x=0;cZ.y=0;}
+    cZ.x=Math.min(0,Math.max(cw-cw*cZ.z,cZ.x));cZ.y=Math.min(0,Math.max(ch-ch*cZ.z,cZ.y));
+    cv.style.transformOrigin='0 0';cv.style.transform=cZ.z>1?`translate(${cZ.x}px,${cZ.y}px) scale(${cZ.z})`:'';
+    const zb=$('#zReset');if(zb){zb.hidden=cZ.z<=1;$('#zVal').textContent=cZ.z.toFixed(1);}};
+  const zEnd=()=>{if(fitCv())draw();else unit=W/((wrap.clientWidth||1)*cZ.z);};/* 拡大が決まったら、こまかさを合わせて描き直す */
+  fitCv();applyZ();
+  $('#zReset').onclick=e=>{e.stopPropagation();Object.assign(cZ,{z:1,x:0,y:0});applyZ();zEnd();};
+  if(window.ResizeObserver){const ro=new ResizeObserver(()=>{if(!wrap.isConnected)return ro.disconnect();applyZ();if(fitCv())draw();});ro.observe(wrap);}
   const draw=()=>{raf=0;geoms=drawPanel(ctx,W,H,w,i,img,{sel:cSel,unit});};
   const redraw=()=>{if(!raf)raf=requestAnimationFrame(draw);};
   draw();stampRedraw=redraw;
@@ -2523,14 +2602,18 @@ function vComic(c){
   /* 操作 */
   $$('.ptabs button',view).forEach(b=>b.onclick=()=>{flush();cSel=null;cur().i=+b.dataset.pi;render();});
   $('#addB').onclick=()=>{ctlTab='text';const b=newBubble('セリフ',comp.bubbles.length);comp.bubbles.push(b);cSel=comp.bubbles.length-1;save('works',w);draw();ctl();setTimeout(()=>{const t=$('#bText');if(t){t.focus();t.select();}},50);};
-  $('#fromLine').onclick=()=>{const ts=linesToTexts(w.lines[i]);if(!ts.length)return toast('この コマのセリフ・メモが空です（作品の画面で書けます）');
-    if(comp.bubbles.length&&!confirm(`セリフ・メモから ${ts.length} 個の吹き出しを足します。今の吹き出しは残ります。よろしいですか？`))return;
-    ctlTab='text';const n=comp.bubbles.length;ts.forEach((t,k)=>comp.bubbles.push(newBubble(t,n+k)));cSel=comp.bubbles.length-1;save('works',w);draw();ctl();toast(ts.length+'個の吹き出しを作りました');};
   $('#fromSet').onclick=()=>openSets(w,i,comp,()=>cSel,(sel,focus)=>{cSel=sel;panMode=false;if(focus)ctlTab='text';render(true);if(focus)setTimeout(()=>{const t=$('#bText');if(t){t.focus();t.select();}},80);});
-  const placeStamp=id=>{loadStamp(id).then(()=>{const sb=cSel!=null?comp.bubbles[cSel]:null;
-      if(sb&&sb.type==='img'&&stampPickReplace){sb.stamp=id;}else{const nb=newStampB(id,comp.bubbles.length);const o=stampImg[id];if(o&&o.im){const[EW,EH]=expWH();nb.sz=Math.min(0.2,0.6*(EW/EH)*o.im.naturalHeight/o.im.naturalWidth);nb.x=0.5;}comp.bubbles.push(nb);cSel=comp.bubbles.length-1;}
+  /* gid：画像ガチャから出したときのガチャの id（v171。選んだときに「引き直す」が出る） */
+  const placeStamp=(id,gid)=>{loadStamp(id).then(()=>{const sb=cSel!=null?comp.bubbles[cSel]:null;
+      if(sb&&sb.type==='img'&&stampPickReplace){sb.stamp=id;if(!gid)delete sb.gacha;}else{const nb=newStampB(id,comp.bubbles.length);const o=stampImg[id];if(o&&o.im){const[EW,EH]=expWH();nb.sz=Math.min(0.2,0.6*(EW/EH)*o.im.naturalHeight/o.im.naturalWidth);nb.x=0.5;}if(gid)nb.gacha=gid;comp.bubbles.push(nb);cSel=comp.bubbles.length-1;}
       stampPickReplace=false;panMode=false;save('works',w);render(true);});};
   $('#stampB').onclick=()=>{stampPickReplace=false;openStamps(placeStamp);};
+  $('#gachaB').onclick=()=>{stampPickReplace=false;openGacha(placeStamp);};
+  /* 引き直す：同じガチャから、今とちがう画像を出して置きかえる（位置・傾き・色はそのまま） */
+  const gachaReroll=b=>{const g=gachaList().find(x=>x.id===b.gacha);if(!g)return toast('このガチャは消されています');
+    const id=gachaPick(g,b.stamp);if(!id)return toast('ガチャの中に画像がありません');gachaTouch(g.id);
+    loadStamp(id).then(()=>{b.stamp=id;const o=stampImg[id];if(o&&o.im){const[EW,EH]=expWH();b.sz=Math.min(0.2,0.6*(EW/EH)*o.im.naturalHeight/o.im.naturalWidth);}
+      save('works',w);draw();ctl();const r=STAMPS.find(x=>x.id===id);toast(`🎲「${r?r.name:'画像'}」が出ました`);});};
   $('#panB').onclick=()=>{panMode=!panMode;if(panMode){cSel=null;scatMode=false;}render(true);};
   scatBtnBind($('#scatB'),()=>{if(scatMode){cSel=null;panMode=false;ctlTab='items';}render(true);});/* はじめは「並べるもの」（v158） */
   $('#saveOne').onclick=async()=>{flush();const b=await renderFull(w,i);downloadBlob(b,fileName(w,i));};
@@ -2539,7 +2622,32 @@ function vComic(c){
   let drag=null;
   const pt=e=>{const r=cv.getBoundingClientRect();return{x:(e.clientX-r.left)/r.width*W,y:(e.clientY-r.top)/r.height*H};};
   const hit=p=>{for(let k=comp.bubbles.length-1;k>=0;k--){const g=geoms[k];if(!g)continue;if(g.hp){if(g.hp.some(([x,y,r])=>Math.hypot(p.x-x,p.y-y)<=Math.max(r*1.2,14*unit)))return k;continue;}const dx=(p.x-g.cx)/g.rx,dy=(p.y-g.cy)/g.ry;if(g.rect?(Math.abs(dx)<=1&&Math.abs(dy)<=1):(dx*dx+dy*dy<=1.05))return k;}return -1;};
-  cv.onpointerdown=e=>{
+  /* 2本指（v172）：さわっている指を覚えておき、2本目が来たら、1本目でしていた操作を取り消して拡大・移動にする */
+  const ptrs=new Map();let pinch=null,pinchHold=false;
+  const cancelDrag=()=>{const d=drag;drag=null;if(!d)return;
+    if(d.k==='move'){const b=comp.bubbles[cSel];if(b)Object.assign(b,{x:d.o.x,y:d.o.y,tx:d.o.tx,ty:d.o.ty});}
+    else if(d.k==='tail'){const b=comp.bubbles[cSel];if(b){b.tx=d.o.x;b.ty=d.o.y;}}
+    else if(d.k==='pan'){comp.ox=d.o.ox;comp.oy=d.o.oy;}
+    else if(d.k==='scat'){const k=comp.bubbles.indexOf(d.b);if(k>=0)comp.bubbles.splice(k,1);cSel=null;ctl();}
+    redraw();};
+  const two=()=>{const[a,b]=[...ptrs.values()],r=wrap.getBoundingClientRect();return{d:Math.hypot(a.x-b.x,a.y-b.y)||1,mx:(a.x+b.x)/2-r.left,my:(a.y+b.y)/2-r.top};};
+  cv.onpointerdown=e=>{ptrs.set(e.pointerId,{x:e.clientX,y:e.clientY});
+    if(ptrs.size===2){cancelDrag();const t=two();pinch={d0:t.d,z0:cZ.z,mx:t.mx,my:t.my,x0:cZ.x,y0:cZ.y};try{cv.setPointerCapture(e.pointerId);}catch(_){}return;}
+    if(ptrs.size>2||pinchHold)return;
+    downOne(e);};
+  cv.onpointermove=e=>{if(ptrs.has(e.pointerId))ptrs.set(e.pointerId,{x:e.clientX,y:e.clientY});
+    if(pinch&&ptrs.size>=2){const t=two(),z=Math.min(5,Math.max(1,pinch.z0*t.d/pinch.d0)),cx=(pinch.mx-pinch.x0)/pinch.z0,cy=(pinch.my-pinch.y0)/pinch.z0;
+      cZ.z=z;cZ.x=t.mx-cx*z;cZ.y=t.my-cy*z;applyZ();return;}
+    if(pinchHold)return;moveOne(e);};
+  const upAll=e=>{ptrs.delete(e.pointerId);
+    if(pinch){if(ptrs.size<2){pinch=null;pinchHold=ptrs.size>0;zEnd();}return;}
+    if(pinchHold){if(!ptrs.size)pinchHold=false;return;}
+    upOne(e);};
+  cv.onpointerup=upAll;cv.onpointercancel=upAll;
+  /* PC：Ctrl＋ホイール（トラックパッドで広げる）で拡大。ふつうのホイールは画面のスクロールのまま */
+  let wheelT=0;cv.onwheel=e=>{if(!e.ctrlKey)return;e.preventDefault();const r=wrap.getBoundingClientRect(),mx=e.clientX-r.left,my=e.clientY-r.top,z0=cZ.z,z=Math.min(5,Math.max(1,z0*Math.exp(-e.deltaY*.01)));
+    cZ.x=mx-(mx-cZ.x)/z0*z;cZ.y=my-(my-cZ.y)/z0*z;cZ.z=z;applyZ();clearTimeout(wheelT);wheelT=setTimeout(zEnd,200);};
+  function downOne(e){
     const p=pt(e);cv.setPointerCapture(e.pointerId);
     /* ちりばめ：なぞった線を記録して、その線にそってちりばめる */
     if(scatMode){const nb=Object.assign({id:uid(),type:'scatter',x:p.x/W,y:p.y/H,path:[[0,0]],seed:(Math.random()*4294967295)>>>0},scatPick(scatDef()));
@@ -2549,27 +2657,31 @@ function vComic(c){
     const h=panMode?-1:hit(p);
     if(h>=0){const b=comp.bubbles[h];const changed=cSel!==h;cSel=h;drag={k:'move',p,o:{x:b.x,y:b.y,tx:b.tx,ty:b.ty}};draw();if(changed)ctl();return;}
     if(panMode&&img){drag={k:'pan',p,o:{ox:comp.ox??.5,oy:comp.oy??.5}};return;}
-    drag={k:'none',p};
-  };
-  cv.onpointermove=e=>{if(!drag||drag.k==='none')return;const p=pt(e),dx=p.x-drag.p.x,dy=p.y-drag.p.y;
+    drag={k:'none',p,cx:e.clientX,cy:e.clientY,vx:cZ.x,vy:cZ.y};
+  }
+  function moveOne(e){if(!drag)return;
+    /* 拡大しているときは、何もないところを1本指でなぞると、見る場所を動かす（v172） */
+    if(drag.k==='none'){if(cZ.z>1){const mx=e.clientX-drag.cx,my=e.clientY-drag.cy;if(drag.panV||Math.hypot(mx,my)>6){drag.panV=true;cZ.x=drag.vx+mx;cZ.y=drag.vy+my;applyZ();}}return;}
+    const p=pt(e),dx=p.x-drag.p.x,dy=p.y-drag.p.y;
     if(drag.k==='scat'){const b=drag.b,L=b.path[b.path.length-1],qx=p.x/W-b.x,qy=p.y/H-b.y;if(Math.hypot((qx-L[0])*W,(qy-L[1])*H)>=4*unit&&b.path.length<2000){b.path.push([+qx.toFixed(4),+qy.toFixed(4)]);redraw();}return;}
     if(drag.k==='move'){const b=comp.bubbles[cSel];b.x=Math.min(1,Math.max(0,drag.o.x+dx/W));b.y=Math.min(1,Math.max(0,drag.o.y+dy/H));b.tx=drag.o.tx+(b.x-drag.o.x);b.ty=drag.o.ty+(b.y-drag.o.y);}
     else if(drag.k==='tail'){const b=comp.bubbles[cSel];b.tx=Math.min(1.05,Math.max(-0.05,drag.o.x+dx/W));b.ty=Math.min(1.05,Math.max(-0.05,drag.o.y+dy/H));}
     else if(drag.k==='pan'){const iw=img.naturalWidth,ih=img.naturalHeight;let s=comp.fit==='contain'?Math.min(W/iw,H/ih):Math.max(W/iw,H/ih);s*=comp.zoom||1;
       const ew=W-iw*s,eh=H-ih*s;if(ew<-1)comp.ox=Math.min(1,Math.max(0,drag.o.ox+dx/ew));if(eh<-1)comp.oy=Math.min(1,Math.max(0,drag.o.oy+dy/eh));}
-    redraw();};
-  const up=e=>{if(!drag)return;const d=drag;drag=null;
+    redraw();}
+  function upOne(e){if(!drag)return;const d=drag;drag=null;
     if(d.k==='scat'){scatRecentAdd(d.b);save('works',w);
       /* 1回だけのときは、ちりばめたら終わる。置いたちりばめは選んだままにして、すぐ直せるようにする（v169） */
       if(scatMode==='once'){scatMode=false;render(true);return;}
       draw();ctl();return;}
-    if(d.k==='none'){const p=pt(e);if(Math.hypot(p.x-d.p.x,p.y-d.p.y)<8*unit&&cSel!=null){cSel=null;draw();ctl();}return;}
-    save('works',w);};
-  cv.onpointerup=up;cv.onpointercancel=up;
+    if(d.k==='none'){if(!d.panV&&Math.hypot(e.clientX-d.cx,e.clientY-d.cy)<8&&cSel!=null){cSel=null;draw();ctl();}return;}
+    save('works',w);}
   /* 下の操作欄 */
   function ctl(){
     const box=$('#cctl');const b=cSel!=null?comp.bubbles[cSel]:null;
     document.body.classList.toggle('editing',!!b);if(!b)document.body.classList.remove('typing');
+    /* はじめて選んだときだけ、拡大できることを知らせる（スマホ・タブレット） */
+    if(b&&!S.meta.zTip&&window.matchMedia&&matchMedia('(pointer:coarse)').matches){S.meta.zTip=1;dbPut('meta',S.meta);toast('コマは2本指で広げると拡大できます');}
     /* 上の帯：何番目か・前後の吹き出し・よく使う操作 */
     const n=comp.bubbles.length;
     const bar=b?`<div class="ebar"><button class="btn ghost sm" id="bPrev" ${n<2?'disabled':''} aria-label="前の吹き出し">‹</button><b>${cSel+1}／${n}</b><button class="btn ghost sm" id="bNext" ${n<2?'disabled':''} aria-label="次の吹き出し">›</button><button class="btn ghost sm" id="bDup">複製</button><button class="btn danger sm" id="bDel">削除</button><button class="btn sm" id="bDone">完了</button></div>`:'';
@@ -2610,7 +2722,7 @@ function vComic(c){
       if(ctlTab==='items')body=`<div class="f"><span>ちりばめるもの（いくつでも。ランダムに混ぜます）</span><div class="tgs">${SC_SHAPES.map(([k,l])=>`<button type="button" class="tg ${has(k)?'on':''}" data-scs="${k}">${l}</button>`).join('')}</div></div>
         <div class="f"><span>セリフ画像も混ぜる</span><div class="scst">${sts.map(x=>{const r=STAMPS.find(y=>y.id===x.slice(3));return r?`<span class="scsi"><img src="${stampSrc(r)}" alt="${esc(r.name)}"><button type="button" data-scx="${x}" aria-label="${esc(r.name)}を外す">✕</button></span>`:'';}).join('')}<button type="button" class="btn ghost sm" id="scAddSt">${sts.length?'✎ 選び直す':'＋ セリフ画像から選ぶ'}</button></div></div>`;
       else if(ctlTab==='size')body=`${rng('scSz','大きさ',Math.round(t.sz*1000),12,160,1,Math.round(t.sz*1000),45)}${rng('scVary','大きさのばらつき',Math.round(t.vary*100),0,80,1,Math.round(t.vary*100)+'%',35)}
-        ${rng('scGap','間隔',t.gap,.4,4,.05,t.gap.toFixed(2),1.3)}${rng('scSpread','線からの広がり',t.spread,0,4,.05,t.spread.toFixed(2),.8)}${rng('scRot','傾きのばらつき',t.rot,0,180,1,Math.round(t.rot)+'°',25)}`;
+        ${rng('scGap','間隔',t.gap,.4,4,.05,t.gap.toFixed(2),1.3)}${rng('scSpread','線からの広がり',t.spread,0,4,.05,t.spread.toFixed(2),.8)}${rng('scRot','傾きのばらつき',t.rot,0,180,1,Math.round(t.rot)+'°',25)}${rng('scSq','縦横の伸縮のばらつき',Math.round((t.sq||0)*100),0,80,1,Math.round((t.sq||0)*100)+'%',20)}`;
       else body=`${colorRow('形の色（ハート・キラキラ・星・汗）','color',t.color)}${((v)=>`<div class="rg"><span>濃さ<br><b id="scIav">${v}%</b></span><input type="range" id="scIa" data-alpha="ia" min="0" max="100" step="1" value="${v}" aria-label="濃さ"><button type="button" class="btn ghost sm" data-rs="scIa">戻す</button></div>`)(Math.round(al(t.ia)*100))}<p class="hint" style="margin:4px 0 0">セリフ画像は、元の色のままです。</p>`;
       const hint=`<p class="hint scmh" style="margin:8px 0 0"><b>${scatMode==='lock'?'🔒 いまは「続ける」です。':scatMode?'☝ いまは「1回だけ」です。':''}</b>${SC_HELP}</p><p class="hint" style="margin:6px 0 0">${scatMode?'コマの上を指でなぞると、なぞったところにちりばめます（1回なぞるごとに1つ）。押しただけなら1つ置きます。':'「なぞって足す」をオンにすると、コマの上をなぞってちりばめられます。'}${isDef?'ここで決めたものが、次になぞったときに使われます。':'このちりばめを指で押すと、まとめて動かせます（「なぞって足す」がオフのとき）。'}</p>`;
       return{html:`${T}${mode}${scatSavedHtml()}${scatRecentHtml()}${body}${hint}`,wire:()=>{
@@ -2645,7 +2757,7 @@ function vComic(c){
           if(!nx.length)return toast('ひとつは選んでください');t.src=nx;sv();Promise.all(ids.map(loadStamp)).then(()=>{if(!isDef)draw();});render(true);},{multi:true,sel:t.src.filter(v=>v.startsWith('st:')).map(v=>v.slice(3))});
         const rb=(id,f)=>{const el=$('#'+id,box);if(!el)return;const ap=v=>{f(v);sv();};el.oninput=e=>ap(+e.target.value);const rs=$(`[data-rs="${id}"]`,box);if(rs)rs.onclick=()=>{el.value=rs.dataset.rv;el.dispatchEvent(new Event('input'));};};
         rb('scSz',v=>{t.sz=v/1000;$('#scSzv').textContent=v;});rb('scVary',v=>{t.vary=v/100;$('#scVaryv').textContent=v+'%';});
-        rb('scGap',v=>{t.gap=v;$('#scGapv').textContent=v.toFixed(2);});rb('scSpread',v=>{t.spread=v;$('#scSpreadv').textContent=v.toFixed(2);});rb('scRot',v=>{t.rot=v;$('#scRotv').textContent=Math.round(v)+'°';});
+        rb('scGap',v=>{t.gap=v;$('#scGapv').textContent=v.toFixed(2);});rb('scSpread',v=>{t.spread=v;$('#scSpreadv').textContent=v.toFixed(2);});rb('scRot',v=>{t.rot=v;$('#scRotv').textContent=Math.round(v)+'°';});rb('scSq',v=>{t.sq=v/100;$('#scSqv').textContent=v+'%';});
         $$('[data-ck]',box).forEach(x=>{if(x.tagName==='INPUT'){x.oninput=e=>{t.color=e.target.value;sv();};x.onchange=()=>ctl();}else x.onclick=()=>{t.color=x.dataset.cv;sv();if(!isDef)draw();ctl();};});
         $$('[data-alpha]',box).forEach(el=>{el.oninput=e=>{t.ia=+e.target.value/100;$('#'+el.id+'v').textContent=e.target.value+'%';sv();};const r=$(`[data-rs="${el.id}"]`,box);if(r)r.onclick=()=>{el.value=100;t.ia=1;$('#'+el.id+'v').textContent='100%';sv();};});}};};
     if(b&&b.type==='scatter'){const U=scatUI(b,false);box.innerHTML=`<div class="sec">${bar}${U.html}</div>`;common();U.wire();}
@@ -2655,7 +2767,8 @@ function vComic(c){
       const T=tabs([['size','大きさ・傾き'],['color','色・外枠']]);
       const body=ctlTab==='size'?`${rng('bSz','大きさ',Math.round((b.sz||.16)*100),3,90,1,Math.round((b.sz||.16)*100))}
         ${rng('bRot','傾き',b.rot||0,-180,180,1,(b.rot||0)+'°',0)}
-        <div class="row" style="margin:4px 0 0"><button class="btn ghost sm" id="bSwap">ほかの画像に替える</button><button class="btn ghost sm" id="bSet">セットに登録</button><button class="btn ghost sm" id="bFront">いちばん前へ</button></div>
+        ${rng('bSw','横の伸縮',Math.round((b.sw||1)*100),20,300,1,Math.round((b.sw||1)*100)+'%',100)}${rng('bSh','縦の伸縮',Math.round((b.sh||1)*100),20,300,1,Math.round((b.sh||1)*100)+'%',100)}
+        <div class="row" style="margin:4px 0 0">${b.gacha&&gachaList().some(x=>x.id===b.gacha)?`<button class="btn sm" id="bGacha">🎲 引き直す（${esc(gachaList().find(x=>x.id===b.gacha).name)}）</button>`:''}<button class="btn ghost sm" id="bSwap">ほかの画像に替える</button><button class="btn ghost sm" id="bSet">セットに登録</button><button class="btn ghost sm" id="bFront">いちばん前へ</button></div>
         <p class="hint" style="margin:8px 0 0">${esc(r?r.name:'画像が見つかりません')}</p>`
         :`${colorRow('シルエットの色（形だけ残して塗る）','color',b.color,'元の色')}
         ${b.color?`${colorRow('グラデーション（2つめの色）','g2',b.g2,'なし')}
@@ -2665,11 +2778,13 @@ function vComic(c){
       box.innerHTML=`<div class="sec">${bar}${T}${body}</div>`;
       const sz=$('#bSz');if(sz)sz.oninput=e=>{b.sz=+e.target.value/100;$('#bSzv').textContent=e.target.value;save('works',w);redraw();};
       bindR('bRot',v=>b.rot=v,dg);
+      bindR('bSw',v=>{if(v===100)delete b.sw;else b.sw=v/100;},v=>Math.round(v)+'%');bindR('bSh',v=>{if(v===100)delete b.sh;else b.sh=v/100;},v=>Math.round(v)+'%');
       bindR('bGa',v=>{b.ga=v;$$('[data-ga]',box).forEach(x=>x.classList.toggle('on',+x.dataset.ga===v));},dg);
       $$('[data-ga]',box).forEach(x=>x.onclick=()=>{b.ga=+x.dataset.ga;save('works',w);draw();ctl();});
       $$('[data-os]',box).forEach(x=>x.onclick=()=>{b.os=x.dataset.os;save('works',w);draw();ctl();});
       const gs=$('#gSwap');if(gs)gs.onclick=()=>{[b.color,b.g2]=[b.g2,b.color];save('works',w);draw();ctl();};
       const sw=$('#bSwap');if(sw)sw.onclick=()=>{stampPickReplace=true;openStamps(placeStamp);};
+      const bg=$('#bGacha');if(bg)bg.onclick=()=>gachaReroll(b);
       common();
     }else if(b){
       const T=tabs([['text','文字'],['color','色'],['shape','形'],['size','大きさ'],['rot','角度']]);
@@ -3374,7 +3489,7 @@ function openSyncHelp(){
 const blobOf=async v=>v==null?null:(v instanceof Blob)?v:(typeof v==='function')?await v():await unb64(v);
 /* 吹き出しのセット（bsets）・3Dの体型（p3dBodies）・3Dの保存したポーズ（p3dPoses）：一覧ごと、直した日時（bsetsT・p3dBodiesT）の新しい方を残す。
    日時が同じ（どちらも直していない）ときは、中身が同じものを1つにまとめて合わせる */
-const LIST_KEYS=[['bsets','bsetsT'],['p3dBodies','p3dBodiesT'],['p3dPoses','p3dPosesT'],['scatSaved','scatSavedT']];/* scatSaved：保存したちりばめ（v164） *//* p3dPoses：3Dの「📂 ポーズ」で保存したポーズ（v109 から同期） */
+const LIST_KEYS=[['bsets','bsetsT'],['p3dBodies','p3dBodiesT'],['p3dPoses','p3dPosesT'],['scatSaved','scatSavedT'],['gachas','gachasT']];/* gachas：画像ガチャ（v171） *//* scatSaved：保存したちりばめ（v164） *//* p3dPoses：3Dの「📂 ポーズ」で保存したポーズ（v109 から同期） */
 function listSig(x){const c=Object.assign({},x,{id:0,created:0,updated:0,used:0});/* used：保存したちりばめの最後に使った日時（v166） */if(Array.isArray(c.bubbles))c.bubbles=c.bubbles.map(b=>Object.assign({},b,{id:0}));return JSON.stringify(c);}
 function mergeList(dm,key,tkey,replace){
   const L=dm&&dm[key];if(!Array.isArray(L))return false;
