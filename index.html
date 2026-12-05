@@ -239,6 +239,11 @@ body.editing .cwrap{max-height:44dvh}
 .scsi button{position:absolute;top:-8px;right:-8px;width:22px;height:22px;border-radius:50%;border:none;background:#333;color:#fff;font-size:12px;line-height:22px;padding:0}
 .wedit .btn.ghost.on{background:var(--acc);border-color:var(--acc);color:#fff}
 .btn.onb{background:var(--ink);border-color:var(--ink);color:#fff}
+/* ちりばめのボタン（v169）：1回だけ＝枠がピンク、続ける＝中までピンク。長押しで文字が選ばれたりメニューが出たりしないように */
+.btn.scb{touch-action:manipulation;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;transition:background .2s,border-color .2s,color .2s}
+.btn.scb.sc1{border:2px solid #ff5fa2;color:#d6337a;background:#fff0f6}
+.btn.scb.sc2{border:2px solid #ff5fa2;background:#ff5fa2;color:#fff}
+.scmh b{color:#d6337a}
 .memo{margin:0;white-space:pre-wrap;font-size:14px}
 .cimgs{display:flex;gap:8px;overflow-x:auto}
 .cimgs button{flex:0 0 64px;height:64px;padding:0;border:2px solid transparent;border-radius:8px;overflow:hidden;background:var(--soft)}
@@ -833,7 +838,7 @@ const FMT={
 
 /* ========== データベース（IndexedDB） ========== */
 let db=null;
-const APP_VER='v168';/* sw.js の VERSION と同じにする */
+const APP_VER='v170';/* sw.js の VERSION と同じにする */
 const STORES=['parts','scenes','works','images','meta','fonts','stamps'];
 function openDB(){return new Promise((res,rej)=>{const r=indexedDB.open('manga4koma',3);r.onupgradeneeded=()=>{const d=r.result;for(const s of STORES)if(!d.objectStoreNames.contains(s))d.createObjectStore(s,{keyPath:'id'});};r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error);});}
 function tx(store,mode,fn){return new Promise((res,rej)=>{if(!db)return res(undefined);const t=db.transaction(store,mode);const req=fn(t.objectStore(store));let out;if(req)req.onsuccess=()=>{out=req.result;};t.oncomplete=()=>res(out);t.onerror=()=>rej(t.error);t.onabort=()=>rej(t.error);});}
@@ -2458,7 +2463,22 @@ function openSets(w,i,comp,getSel,onDone){
 function linesToTexts(s){const m=[...String(s||'').matchAll(/[「『]([^」』]*)[」』]/g)].map(x=>x[1].trim()).filter(Boolean);
   return m.length?m:String(s||'').split('\n').map(x=>x.trim()).filter(Boolean);}
 
-let scatMode=false;/* ちりばめ：なぞって足す（v155） */
+let scatMode=false;/* ちりばめ：なぞって足す（v155）。false＝オフ、'once'＝1回だけ（なぞると終わる）、'lock'＝続ける（もう一度押すまで終わらない）（v169） */
+/* ちりばめのボタン（v169）：押す → 1回だけ（枠の色が変わる）。ダブルタップ（v170）・長押し → 続ける（中まで色が変わる）。オンのときに押す → 終わる */
+const SC_HELP='「♥ ちりばめ」を押すと、1回だけちりばめます（ボタンの枠がピンクになり、1回なぞると終わります）。ダブルタップか長押しをすると、続けてちりばめます（ボタンの中までピンクになり、もう一度押すまで終わりません）。';
+function scatBtnBind(el,onChange){if(!el)return;let tm=null,long=false;
+  const clear=()=>{if(tm){clearTimeout(tm);tm=null;}};
+  el.addEventListener('pointerdown',()=>{long=false;clear();tm=setTimeout(()=>{tm=null;long=true;if(navigator.vibrate)try{navigator.vibrate(15);}catch(_){}
+    scatMode='lock';toast('続けてちりばめます（もう一度押すと終わります）');onChange();},500);});
+  ['pointerup','pointerleave','pointercancel'].forEach(t=>el.addEventListener(t,clear));
+  el.addEventListener('contextmenu',e=>e.preventDefault());
+  el.onclick=e=>{if(long){long=false;e.preventDefault();return;}
+    /* ダブルタップ（v170）：1回目で「1回だけ」になった直後（0.4秒以内）にもう一度押すと「続ける」にする。
+       1回目でボタンが作り直されるので、押した時刻はボタンの外（scatTapT）に覚えておく */
+    const now=Date.now(),dbl=scatMode==='once'&&now-scatTapT<400;scatTapT=now;
+    if(dbl){scatTapT=0;scatMode='lock';toast('続けてちりばめます（もう一度押すと終わります）');onChange();return;}
+    scatMode=scatMode?false:'once';if(scatMode)toast('1回だけちりばめます（ダブルタップか長押しで続けてちりばめられます）');onChange();};}
+let scatTapT=0;
 /* 戻す・進む（v158）：仕上げの画面で作品を保存するたびに、前の形（w.comps）をしまう。
    続けて変えたとき（スライダー・文字の入力・指で動かす）は、0.7秒あくまで1回にまとめる。50回まで。作品を替えると消える */
 const cHist={wid:null,undo:[],redo:[],last:null,t:0};
@@ -2479,11 +2499,11 @@ function vComic(c){
   <div class="cstick"><div class="ptabs">${ROLE.map((r,k)=>`<button data-pi="${k}" class="${k===i?'on':''}"><span class="role r${k}">${r}</span>${(getComp(w,k).bubbles||[]).length?`<small>${getComp(w,k).bubbles.length}</small>`:''}</button>`).join('')}</div>
   <div class="cwrap" id="cwrap" style="aspect-ratio:${EW}/${EH};--arn:${EW/EH}"><canvas id="cv"></canvas></div></div>
   <div class="cur noedit"><button type="button" class="p3ur" id="cUndo" aria-label="戻す">↶ 戻す<i></i></button><button type="button" class="p3ur" id="cRedo" aria-label="進む" hidden>↷ 進む<i></i></button></div>
-  <div class="ctool noedit"><button class="btn sm" id="addB">＋ 吹き出し</button><button class="btn sm ghost" id="stampB">セリフ画像</button><button class="btn sm ghost" id="fromSet">セットから</button><button class="btn sm ghost" id="fromLine">セリフから作る</button><button class="btn sm ghost ${panMode?'onb':''}" id="panB">${panMode?'✓ 絵を動かす':'絵を動かす'}</button><button class="btn sm ghost ${scatMode?'onb':''}" id="scatB">${scatMode?'✓ ちりばめ中':'♥ ちりばめ'}</button></div>
+  <div class="ctool noedit"><button class="btn sm" id="addB">＋ 吹き出し</button><button class="btn sm ghost" id="stampB">セリフ画像</button><button class="btn sm ghost" id="fromSet">セットから</button><button class="btn sm ghost" id="fromLine">セリフから作る</button><button class="btn sm ghost ${panMode?'onb':''}" id="panB">${panMode?'✓ 絵を動かす':'絵を動かす'}</button><button class="btn sm ghost scb ${scatMode==='lock'?'sc2':scatMode?'sc1':''}" id="scatB" title="押す：1回だけ／ダブルタップ・長押し：続ける" aria-pressed="${!!scatMode}">${scatMode==='lock'?'♥ ちりばめ（続ける）':scatMode?'♥ ちりばめ（1回）':'♥ ちりばめ'}</button></div>
   <div id="cctl"></div>
   ${w.lines[i]?`<div class="sec noedit"><h2>セリフ・メモ <small>作品の画面で書いたもの</small></h2><p class="memo">${esc(w.lines[i])}</p></div>`:''}
   <div class="row noedit"><button class="btn ghost" id="saveOne">この1枚を保存</button><button class="btn" id="expAll">4枚を書き出す</button></div>
-  <p class="hint noedit">吹き出しは押すと選べます。選んだ吹き出しは指で動かせます。青い丸を動かすと、しっぽの向きが変わります。</p>`;
+  <p class="hint noedit">吹き出しは押すと選べます。選んだ吹き出しは指で動かせます。青い丸を動かすと、しっぽの向きが変わります。<br>${SC_HELP}</p>`;
   /* 戻す・進む：作品が替わったか、ほかの画面で変わっていたら、はじめから */
   {const j=JSON.stringify(w.comps||[]);if(cHist.wid!==w.id||cHist.last!==j){cHist.wid=w.id;cHist.undo=[];cHist.redo=[];cHist.last=j;cHist.t=0;}}
   const histGo=(from,to)=>{const d=from.pop();if(d==null)return;to.push(cHist.last);cHist.last=d;cHist.t=0;w.comps=JSON.parse(d);cSel=null;save('works',w);render(true);};
@@ -2512,7 +2532,7 @@ function vComic(c){
       stampPickReplace=false;panMode=false;save('works',w);render(true);});};
   $('#stampB').onclick=()=>{stampPickReplace=false;openStamps(placeStamp);};
   $('#panB').onclick=()=>{panMode=!panMode;if(panMode){cSel=null;scatMode=false;}render(true);};
-  $('#scatB').onclick=()=>{scatMode=!scatMode;if(scatMode){cSel=null;panMode=false;ctlTab='items';}render(true);};/* はじめは「並べるもの」（v158） */
+  scatBtnBind($('#scatB'),()=>{if(scatMode){cSel=null;panMode=false;ctlTab='items';}render(true);});/* はじめは「並べるもの」（v158） */
   $('#saveOne').onclick=async()=>{flush();const b=await renderFull(w,i);downloadBlob(b,fileName(w,i));};
   $('#expAll').onclick=()=>{flush();openExport(w);};
   /* 指での操作 */
@@ -2539,7 +2559,10 @@ function vComic(c){
       const ew=W-iw*s,eh=H-ih*s;if(ew<-1)comp.ox=Math.min(1,Math.max(0,drag.o.ox+dx/ew));if(eh<-1)comp.oy=Math.min(1,Math.max(0,drag.o.oy+dy/eh));}
     redraw();};
   const up=e=>{if(!drag)return;const d=drag;drag=null;
-    if(d.k==='scat'){scatRecentAdd(d.b);save('works',w);draw();ctl();return;}
+    if(d.k==='scat'){scatRecentAdd(d.b);save('works',w);
+      /* 1回だけのときは、ちりばめたら終わる。置いたちりばめは選んだままにして、すぐ直せるようにする（v169） */
+      if(scatMode==='once'){scatMode=false;render(true);return;}
+      draw();ctl();return;}
     if(d.k==='none'){const p=pt(e);if(Math.hypot(p.x-d.p.x,p.y-d.p.y)<8*unit&&cSel!=null){cSel=null;draw();ctl();}return;}
     save('works',w);};
   cv.onpointerup=up;cv.onpointercancel=up;
@@ -2581,7 +2604,7 @@ function vComic(c){
     /* ちりばめの欄。isDef：何も選んでいないとき（次になぞったときの設定を直す） */
     const scatUI=(t,isDef)=>{
       const T=tabs([['items','並べるもの'],['size','大きさ・間隔'],['color','色・濃さ']]);const has=k=>(t.src||[]).includes(k);
-      const mode=`<div class="row" style="margin:0 0 8px"><button type="button" class="btn sm ${scatMode?'':'ghost'}" id="scMode">${scatMode?'✓ なぞって足す：オン（押すと終わる）':'♥ なぞって足す'}</button>${isDef?'':'<button type="button" class="btn ghost sm" id="scShuf">🎲 並べ直す</button>'}</div>`;
+      const mode=`<div class="row" style="margin:0 0 8px"><button type="button" class="btn sm ghost scb ${scatMode==='lock'?'sc2':scatMode?'sc1':''}" id="scMode" title="押す：1回だけ／ダブルタップ・長押し：続ける">${scatMode==='lock'?'♥ なぞって足す：続ける（押すと終わる）':scatMode?'♥ なぞって足す：1回だけ（押すと終わる）':'♥ なぞって足す'}</button>${isDef?'':'<button type="button" class="btn ghost sm" id="scShuf">🎲 並べ直す</button>'}</div>`;
       const sts=(t.src||[]).filter(x=>x.startsWith('st:'));
       let body='';
       if(ctlTab==='items')body=`<div class="f"><span>ちりばめるもの（いくつでも。ランダムに混ぜます）</span><div class="tgs">${SC_SHAPES.map(([k,l])=>`<button type="button" class="tg ${has(k)?'on':''}" data-scs="${k}">${l}</button>`).join('')}</div></div>
@@ -2589,7 +2612,7 @@ function vComic(c){
       else if(ctlTab==='size')body=`${rng('scSz','大きさ',Math.round(t.sz*1000),12,160,1,Math.round(t.sz*1000),45)}${rng('scVary','大きさのばらつき',Math.round(t.vary*100),0,80,1,Math.round(t.vary*100)+'%',35)}
         ${rng('scGap','間隔',t.gap,.4,4,.05,t.gap.toFixed(2),1.3)}${rng('scSpread','線からの広がり',t.spread,0,4,.05,t.spread.toFixed(2),.8)}${rng('scRot','傾きのばらつき',t.rot,0,180,1,Math.round(t.rot)+'°',25)}`;
       else body=`${colorRow('形の色（ハート・キラキラ・星・汗）','color',t.color)}${((v)=>`<div class="rg"><span>濃さ<br><b id="scIav">${v}%</b></span><input type="range" id="scIa" data-alpha="ia" min="0" max="100" step="1" value="${v}" aria-label="濃さ"><button type="button" class="btn ghost sm" data-rs="scIa">戻す</button></div>`)(Math.round(al(t.ia)*100))}<p class="hint" style="margin:4px 0 0">セリフ画像は、元の色のままです。</p>`;
-      const hint=`<p class="hint" style="margin:8px 0 0">${scatMode?'コマの上を指でなぞると、なぞったところにちりばめます（1回なぞるごとに1つ）。押しただけなら1つ置きます。':'「なぞって足す」をオンにすると、コマの上をなぞってちりばめられます。'}${isDef?'ここで決めたものが、次になぞったときに使われます。':'このちりばめを指で押すと、まとめて動かせます（「なぞって足す」がオフのとき）。'}</p>`;
+      const hint=`<p class="hint scmh" style="margin:8px 0 0"><b>${scatMode==='lock'?'🔒 いまは「続ける」です。':scatMode?'☝ いまは「1回だけ」です。':''}</b>${SC_HELP}</p><p class="hint" style="margin:6px 0 0">${scatMode?'コマの上を指でなぞると、なぞったところにちりばめます（1回なぞるごとに1つ）。押しただけなら1つ置きます。':'「なぞって足す」をオンにすると、コマの上をなぞってちりばめられます。'}${isDef?'ここで決めたものが、次になぞったときに使われます。':'このちりばめを指で押すと、まとめて動かせます（「なぞって足す」がオフのとき）。'}</p>`;
       return{html:`${T}${mode}${scatSavedHtml()}${scatRecentHtml()}${body}${hint}`,wire:()=>{
         scatRecentPaint(box);
         /* 保存したちりばめ（v164） */
@@ -2614,7 +2637,7 @@ function vComic(c){
           S.meta.scat=scatPick(t);dbPut('meta',S.meta);if(!isDef){scatRecentAdd(t);save('works',w);draw();}toast('最近の設定にしました');ctl();});
         if(isDef)$$('[data-et]',box).forEach(x=>x.onclick=()=>{ctlTab=x.dataset.et;ctl();});/* 何も選んでいないときも、上の見出しで切り替える（v158） */
         const sv=()=>{S.meta.scat=scatPick(t);if(!isDef){scatRecentAdd(t);save('works',w);redraw();}else dbPut('meta',S.meta);};
-        const md=$('#scMode',box);if(md)md.onclick=()=>{scatMode=!scatMode;if(scatMode)panMode=false;else cSel=null;render(true);};
+        scatBtnBind($('#scMode',box),()=>{if(scatMode)panMode=false;else cSel=null;render(true);});
         const sh=$('#scShuf',box);if(sh)sh.onclick=()=>{t.seed=(Math.random()*4294967295)>>>0;save('works',w);draw();};
         $$('[data-scs]',box).forEach(x=>x.onclick=()=>{const k=x.dataset.scs;if(has(k)){if(t.src.length<2)return toast('ひとつは選んでください');t.src=t.src.filter(v=>v!==k);}else t.src=[...(t.src||[]),k];sv();if(!isDef)draw();ctl();});
         $$('[data-scx]',box).forEach(x=>x.onclick=()=>{const k=x.dataset.scx;if(t.src.length<2)return toast('ひとつは選んでください');t.src=t.src.filter(v=>v!==k);sv();if(!isDef)draw();ctl();});
