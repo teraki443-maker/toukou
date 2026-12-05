@@ -289,6 +289,21 @@ body.editing .cwrap{max-height:44dvh}
 .scrc button{border:1px solid var(--line);border-radius:10px;background:var(--card);padding:4px;display:flex;flex-direction:column;gap:2px;align-items:stretch;min-width:0}
 .scrc canvas{width:100%;height:auto;aspect-ratio:3/1;display:block;border-radius:6px;background:repeating-conic-gradient(var(--soft) 0 25%,#fff 0 50%) 0 0/12px 12px}
 .scrc small{font-size:11px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--sub,#666)}
+/* 保存したちりばめ（v164） */
+.scsvi{display:flex;flex-direction:column;gap:4px;min-width:0}
+.scsvi>button{border:1px solid var(--line);border-radius:10px;background:var(--card);padding:4px;display:flex;flex-direction:column;gap:2px;align-items:stretch;min-width:0;min-height:48px;text-align:left;color:var(--ink)}
+/* 見本は横いっぱいの大きさ（v167） */
+.scsv .scrc{grid-template-columns:minmax(0,1fr);gap:10px}
+.scsv .scsvx{margin-top:10px;animation:scsvIn .25s ease}
+@keyframes scsvIn{from{opacity:0;transform:translateY(-6px)}to{opacity:1;transform:none}}
+.scsvm{width:100%;min-height:48px;margin-top:10px;justify-content:center}
+.scsvi>button{padding:6px;gap:4px;border-radius:12px}
+.scsvi>button canvas{border-radius:8px}
+.scsvi>button b{font-size:16px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.scsvi>button small{font-size:13px}
+.scsvb{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.scsvb .btn{min-height:48px;padding:0;font-size:14px;justify-content:center}
+.scsvr{margin:8px 0 0;gap:6px}.scsvr .btn{min-height:48px}
 .stc .stfav.on{color:#f59f00;border-color:#f59f00}
 .stc{position:relative}.stc.sel{border-color:var(--acc);box-shadow:0 0 0 2px var(--acc)}
 .stc.sel::after{content:'✓';position:absolute;top:4px;right:4px;width:22px;height:22px;border-radius:50%;background:var(--acc);color:#fff;font-size:13px;font-weight:700;display:flex;align-items:center;justify-content:center}
@@ -353,8 +368,8 @@ input:focus,select:focus,textarea:focus{outline:2px solid var(--acc);outline-off
 /* 作品一覧 */
 .wlist{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
 .wcard{border:1px solid var(--line);background:var(--card);border-radius:var(--r);padding:0;text-align:left;overflow:hidden}
-.grid4{display:grid;grid-template-columns:1fr 1fr;gap:2px;background:var(--line);aspect-ratio:1/1}
-.grid4 .cell{background:var(--soft);display:flex;align-items:center;justify-content:center;overflow:hidden;color:var(--line3);font-weight:700}
+.grid4{display:grid;grid-template-columns:1fr 1fr;grid-template-rows:1fr 1fr;gap:2px;background:var(--line);aspect-ratio:1/1}
+.grid4 .cell{min-height:0;min-width:0;background:var(--soft);display:flex;align-items:center;justify-content:center;overflow:hidden;color:var(--line3);font-weight:700}
 .grid4 img{width:100%;height:100%;object-fit:cover;display:block}
 .wcard .meta{padding:8px 10px}
 .wcard .meta b{display:block;font-size:14px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
@@ -454,7 +469,12 @@ body.editing #toast{bottom:calc(24px + env(safe-area-inset-bottom))}
 .pitem .pim{flex:0 0 64px;width:64px;height:64px;border-radius:8px;object-fit:cover;background:var(--soft)}
 .pitem span.pim{display:block;background-repeat:no-repeat;background-color:var(--soft)}
 .pimg{display:flex;gap:12px;align-items:center;margin-bottom:12px}
-.pimg.crop .ph{width:160px;height:160px;flex:0 0 160px;cursor:grab;touch-action:none;border-style:solid}
+/* 見本の画像の欄（表情・画風・カメラ位置）。切り抜き画面の .crop と名前がぶつかって全画面に化けていたので pcrop に変えた */
+.pimg.pcrop .ph{width:160px;height:160px;flex:0 0 160px;cursor:grab;touch-action:none;border-style:solid}
+.pimg .row .btn{min-height:48px;min-width:96px;display:inline-flex;align-items:center;justify-content:center}
+.pimg .row .btn[hidden]{display:none}
+#pCropBox .btn{min-height:48px}#pCropBox input[type=range]{min-height:48px}
+@media (max-width:360px){.pimg.pcrop .ph{width:132px;height:132px;flex-basis:132px}}
 .pimg .ph{width:96px;height:96px;flex:0 0 96px;border-radius:10px;border:1px dashed var(--line3);background:var(--soft) center/cover no-repeat;display:flex;align-items:center;justify-content:center;color:var(--sub);font-size:11px;text-align:center}
 .pgrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin-top:8px}
 .pgrid button{border:2px solid transparent;border-radius:10px;background:var(--card);padding:0;overflow:hidden;display:flex;flex-direction:column;text-align:center}
@@ -813,7 +833,7 @@ const FMT={
 
 /* ========== データベース（IndexedDB） ========== */
 let db=null;
-const APP_VER='v163';/* sw.js の VERSION と同じにする */
+const APP_VER='v168';/* sw.js の VERSION と同じにする */
 const STORES=['parts','scenes','works','images','meta','fonts','stamps'];
 function openDB(){return new Promise((res,rej)=>{const r=indexedDB.open('manga4koma',3);r.onupgradeneeded=()=>{const d=r.result;for(const s of STORES)if(!d.objectStoreNames.contains(s))d.createObjectStore(s,{keyPath:'id'});};r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error);});}
 function tx(store,mode,fn){return new Promise((res,rej)=>{if(!db)return res(undefined);const t=db.transaction(store,mode);const req=fn(t.objectStore(store));let out;if(req)req.onsuccess=()=>{out=req.result;};t.oncomplete=()=>res(out);t.onerror=()=>rej(t.error);t.onabort=()=>rej(t.error);});}
@@ -1006,7 +1026,7 @@ document.addEventListener('click',async e=>{const b=e.target.closest&&e.target.c
     if(!fs.length){toast('コピーした画像がありません。画像をコピーしてから押してください');return;}
     feedImage(inp,fs);toast('貼り付けた画像を取り込みました');}
   catch(_){const box=$(`.pastebox[data-pastefor="${id}"]`);if(!box)return toast('貼り付けられませんでした');box.hidden=false;box.focus();toast('出てきた枠を長押しして「貼り付け」を選んでください');}});
-function hydrate(root){$$('img[data-img]',root).forEach(img=>{if(img.src)return;imgURL(img.dataset.img,!img.dataset.full).then(u=>{if(u)img.src=u;});});}
+function hydrate(root){$$('img[data-img]',root).forEach(img=>{if(img.src)return;imgURL(img.dataset.img,!img.dataset.full).then(u=>{if(u&&!img.dataset.wtOk)img.src=u;});});}/* wtOk：作品の一覧で、吹き出し入りの絵に差しかえ済み（v168） */
 /* 消したものの記録。スマホとPCでファイルを受け渡したとき、相手の端末でも消すために使う */
 function markDeleted(id){if(!S.meta.deleted)S.meta.deleted={};S.meta.deleted[id]=Date.now();dbPut('meta',S.meta);}
 async function deleteImageIfUnused(id){if(S.scenes.some(s=>(s.images||[]).includes(id)))return;await dbDel('images',id);for(const k of[id+':t',id+':f'])if(urlCache[k]){URL.revokeObjectURL(urlCache[k]);delete urlCache[k];}}
@@ -1362,15 +1382,57 @@ function vWorks(){
   ${needBackup?`<div class="banner">${S.meta.lastBackup?'前のバックアップから2週間以上たっています。':'まだバックアップをしていません。'}「保存・設定」からバックアップを書き出しておくと安心です。</div>`:''}
   ${list.length?`<div class="wlist">${list.map(w=>`
     <button class="wcard" data-id="${w.id}">
-      <div class="grid4">${[0,1,2,3].map(i=>{const sc=byId('scenes',w.panels[i]);const im=sc&&sc.images&&sc.images[0];return `<div class="cell">${im?`<img data-img="${im}" alt="">`:ROLE[i]}</div>`;}).join('')}</div>
+      <div class="grid4" style="aspect-ratio:${expWH()[0]}/${expWH()[1]}">${[0,1,2,3].map(i=>{const im=compImg(w,i);const c=(w.comps||[])[i],wt=c&&wtNeed(c)?` data-wt="${w.id}|${i}"`:'';
+        const hit=wt&&wtHit(w,i);/* 前に作った吹き出し入りの絵があれば、すぐそれを出す */
+        return `<div class="cell">${im?(hit?`<img src="${hit}" alt="">`:`<img data-img="${im}" alt=""${wt}>`):ROLE[i]}</div>`;}).join('')}</div>
       <div class="meta"><b>${esc(w.title||'無題の4コマ')}</b><small>${fmtDate(w.updated)}</small></div>
     </button>`).join('')}</div>`
   :`<div class="empty"><b>まだ作品がありません</b>「＋ 新しい4コマ」で作ります。<br>先に「部品」と「シーン」を登録しておくと、選ぶだけで組み立てられます。${S.parts.length?'':`<div class="row" style="justify-content:center;margin-top:16px"><button class="btn ghost" id="sample">サンプルを入れて試す</button></div>`}</div>`}
   <button class="fab" id="newWork">＋ 新しい4コマ</button>`;
   $$('.wcard',view).forEach(b=>b.onclick=()=>go('work',{id:b.dataset.id}));
+  wtWatch(view);
   $('#newWork').onclick=async()=>{const w={id:uid(),title:'',panels:['','','',''],lines:['','','',''],memo:'',created:Date.now()};S.works.push(w);await saveNow('works',w);go('work',{id:w.id});};
   const sm=$('#sample');if(sm)sm.onclick=insertSample;
 }
+
+/* ===== 作品の一覧で、吹き出し・セリフも見せる（v168） =====
+   吹き出しのあるコマ（または絵を動かしたコマ）だけ、仕上げと同じ描き方（drawPanel）で小さな絵を作って出す。
+   軽くするための工夫：
+   ・まず今までどおり小さい画像（サムネイル）を出し、画面に入ったコマだけ、あとから1つずつ描いて差しかえる（IntersectionObserver）
+   ・描くのは小さい画像から、表示の大きさ（最大 420px）だけ。大きい元の画像は読まない
+   ・作った絵はメモリの中にだけ置き（保存しないので、容量は増えない）、中身が同じなら次も使い回す。たまりすぎたら古いものから捨てる */
+const WT_MAX=60,wtCache=new Map();
+const wtNeed=c=>(c.bubbles||[]).length>0||(c.zoom&&c.zoom!==1)||(c.ox!=null&&c.ox!==.5)||(c.oy!=null&&c.oy!==.5)||c.fit==='contain';
+const wtSig=(w,i)=>{const c=getComp(w,i);return compImg(w,i)+'|'+expWH().join('x')+'|'+JSON.stringify(c);};
+function wtHit(w,i){const e=wtCache.get(w.id+'|'+i);return e&&e.sig===wtSig(w,i)?e.url:'';}
+function wtPut(key,sig,url){const o=wtCache.get(key);if(o)URL.revokeObjectURL(o.url);wtCache.delete(key);wtCache.set(key,{sig,url});
+  while(wtCache.size>WT_MAX){const[k,v]=wtCache.entries().next().value;URL.revokeObjectURL(v.url);wtCache.delete(k);}}
+const thumbImgCache={};
+function loadThumbImg(id){if(!id)return Promise.resolve(null);if(thumbImgCache[id])return thumbImgCache[id];
+  return thumbImgCache[id]=imgURL(id,true).then(u=>new Promise(res=>{if(!u)return res(null);const im=new Image();im.onload=()=>res(im);im.onerror=()=>res(null);im.src=u;}));}
+let wtQueue=[],wtBusy=false,wtObs=null;
+function wtWatch(root){if(wtObs)wtObs.disconnect();wtQueue=[];
+  const els=$$('img[data-wt]',root);if(!els.length)return;
+  if(!('IntersectionObserver' in window)){els.forEach(wtAdd);return;}
+  wtObs=new IntersectionObserver(es=>es.forEach(e=>{if(e.isIntersecting){wtObs.unobserve(e.target);wtAdd(e.target);}}),{rootMargin:'200px 0px'});
+  els.forEach(el=>wtObs.observe(el));}
+function wtAdd(el){wtQueue.push(el);wtRun();}
+async function wtRun(){if(wtBusy)return;wtBusy=true;
+  try{while(wtQueue.length){const el=wtQueue.shift();if(!el.isConnected)continue;
+    const[wid,si]=el.dataset.wt.split('|'),i=+si,w=byId('works',wid);if(!w)continue;
+    const key=wid+'|'+i,sig=wtSig(w,i),hit=wtCache.get(key);
+    if(hit&&hit.sig===sig){el.dataset.wtOk=1;el.src=hit.url;continue;}
+    try{const url=await wtDraw(w,i,el);if(url){wtPut(key,sig,url);if(el.isConnected){el.dataset.wtOk=1;el.src=url;}}}catch(_){}
+    await new Promise(r=>(window.requestIdleCallback||setTimeout)(r,{timeout:200}));/* 1つ描くごとに休んで、画面の動きを止めない */}}
+  finally{wtBusy=false;}}
+async function wtDraw(w,i,el){const id=compImg(w,i);if(!id)return'';
+  const[EW,EH]=expWH(),cw=(el.parentNode&&el.parentNode.clientWidth)||200,W=Math.max(120,Math.min(420,Math.round(cw*Math.min(2,window.devicePixelRatio||1)))),H=Math.round(W*EH/EW);
+  const[img]=await Promise.all([loadThumbImg(id),preloadStamps(getComp(w,i).bubbles),document.fonts&&document.fonts.ready]);
+  const cv=document.createElement('canvas');cv.width=W;cv.height=H;
+  const keep=stampRedraw;stampRedraw=null;/* 一覧で描くときは、仕上げの画面を描き直さない */
+  try{drawPanel(cv.getContext('2d'),W,H,w,i,img);}finally{stampRedraw=keep;}
+  const b=await new Promise(r=>cv.toBlob(r,'image/jpeg',.85));cv.width=cv.height=0;
+  return b?URL.createObjectURL(b):'';}
 
 /* ========== 作品の編集 ========== */
 function vWork(c){
@@ -1406,7 +1468,7 @@ function vWork(c){
     const i=+b.dataset.i,a=b.dataset.act;
     if(a==='pick')go('scenes',{pick:{work:w.id,i}});
     if(a==='open')go('scene',{id:w.panels[i]});
-    if(a==='comic'){cSel=null;panMode=false;scatMode=false;go('comic',{id:w.id,i});}
+    if(a==='comic'){cSel=null;panMode=false;scatMode=false;scatSavMore=false;go('comic',{id:w.id,i});}
     if(a==='copy')copyText(buildPrompt(byId('scenes',w.panels[i])).pos);
     if(a==='clear'){w.panels[i]='';await saveNow('works',w);render(true);}
     if(a==='newsc'){const s=newScene();if(i>=0)s.roles=[ROLE[i]];await saveNow('scenes',s);w.panels[i]=s.id;await saveNow('works',w);go('scene',{id:s.id});}
@@ -2204,18 +2266,38 @@ const SC_RECENT=3;
 function scatRecent(){return Array.isArray(S.meta.scatRecent)?S.meta.scatRecent.filter(r=>r&&r.c):[];}
 function scatRecentAdd(b){const c=scatPick(b),j=JSON.stringify(c);
   const L=[{sid:b.id,c},...scatRecent().filter(r=>r.sid!==b.id&&JSON.stringify(r.c)!==j)].slice(0,SC_RECENT);
-  S.meta.scatRecent=L;dbPut('meta',S.meta).catch(()=>{});}
+  S.meta.scatRecent=L;scatSavedTouch(c);dbPut('meta',S.meta).catch(()=>{});}
 /* 小さな見本を描く（大きさはそろえて、並び方・色・混ぜるものが分かるように） */
 function scatThumb(cv,c){const W=cv.width,H=cv.height,g=cv.getContext('2d');g.clearRect(0,0,W,H);
   const b=Object.assign({},c,{type:'scatter',x:.1,y:.5,seed:7,sz:.2});
   const n=24;b.path=[];for(let i=0;i<=n;i++){const t=i/n;b.path.push([t*.8,Math.sin(t*Math.PI*2)*.12]);}
   drawScatter(g,b,W,H);}
+/* 設定の短い説明（例：♥✦＋画像1・大きさ45） */
+const scatSum=c=>{const sts=(c.src||[]).filter(x=>x.startsWith('st:')).length,sh=(c.src||[]).filter(x=>!x.startsWith('st:')).map(k=>(SC_SHAPES.find(v=>v[0]===k)||['',''])[1].split(' ')[0]).join('');
+  return`${sh}${sts?`${sh?'＋':''}画像${sts}`:''}・大きさ${Math.round((c.sz||.045)*1000)}`;};
 function scatRecentHtml(){const L=scatRecent();if(!L.length)return'';
-  return`<div class="f"><span>最近の設定（押すと同じ設定になります）</span><div class="scrc">${L.map((r,i)=>{const c=r.c,sts=(c.src||[]).filter(x=>x.startsWith('st:')).length,sh=(c.src||[]).filter(x=>!x.startsWith('st:')).map(k=>(SC_SHAPES.find(v=>v[0]===k)||['',''])[1].split(' ')[0]).join('');
-    return`<button type="button" data-scr="${i}" aria-label="最近の設定 ${i+1}"><canvas width="240" height="80" data-scrc="${i}"></canvas><small>${sh}${sts?`${sh?'＋':''}画像${sts}`:''}・大きさ${Math.round((c.sz||.045)*1000)}</small></button>`;}).join('')}</div></div>`;}
-function scatRecentPaint(box){const L=scatRecent();
-  const paint=()=>$$('[data-scrc]',box).forEach(cv=>{const r=L[+cv.dataset.scrc];if(r)scatThumb(cv,r.c);});paint();
-  const ids=[...new Set(L.flatMap(r=>(r.c.src||[]).filter(x=>x.startsWith('st:')).map(x=>x.slice(3))))].filter(id=>!(stampImg[id]&&stampImg[id].im));
+  return`<div class="f"><span>最近の設定（押すと同じ設定になります）</span><div class="scrc">${L.map((r,i)=>
+    `<button type="button" data-scr="${i}" aria-label="最近の設定 ${i+1}"><canvas width="240" height="80" data-scrc="${i}"></canvas><small>${scatSum(r.c)}</small></button>`).join('')}</div></div>`;}
+/* 保存したちりばめ（v164）：S.meta.scatSaved=[{id,name,c:設定}…]。
+   「💾 今の設定を保存」を押したときだけ、名前を付けて残す（押さなければ残さない）。押すと同じ設定を呼び出せる。「✎ 名前・削除」で整理する */
+let scatSavEd=false;
+function scatSaved(){return Array.isArray(S.meta.scatSaved)?S.meta.scatSaved.filter(r=>r&&r.c):[];}
+/* 直近で使った順（v166）：r.used＝最後に使った日時（呼び出した・保存した・その設定でちりばめた）。新しいものが先 */
+const scatSavedSorted=()=>scatSaved().map((r,i)=>[r,i]).sort((a,b)=>((b[0].used||0)-(a[0].used||0))||(b[1]-a[1])).map(x=>x[0]);
+/* 設定 c と同じ保存があれば「使った」にする */
+function scatSavedTouch(c){const j=JSON.stringify(scatPick(c)),L=scatSaved(),r=L.find(x=>JSON.stringify(x.c)===j);if(!r)return false;
+  r.used=Date.now();S.meta.scatSaved=L;S.meta.scatSavedT=Date.now();return true;}
+/* 直近の3つだけ出し、4つ目からはたたむ（v167）。scatSavMore：たたんだ分を開いているか（仕上げの画面に入るたびに、たたんだ状態に戻す） */
+const SC_SAV_SHOW=3;let scatSavMore=false;
+function scatSavedHtml(){const L=scatSavedSorted();
+  const card=r=>`<div class="scsvi"><button type="button" data-scv="${r.id}" aria-label="${esc(r.name)}を呼び出す"><canvas width="720" height="240" data-scvc="${r.id}"></canvas><b>${esc(r.name)}</b><small>${scatSum(r.c)}</small></button>${scatSavEd?`<div class="scsvb"><button type="button" class="btn ghost sm" data-scvr="${r.id}">名前</button><button type="button" class="btn ghost sm danger" data-scvd="${r.id}">削除</button></div>`:''}</div>`;
+  const top=L.slice(0,SC_SAV_SHOW),rest=L.slice(SC_SAV_SHOW);
+  const more=rest.length?`<button type="button" class="btn ghost sm scsvm" id="scSavMore" aria-expanded="${scatSavMore}">${scatSavMore?'▲ たたむ':`▼ ほかの保存を見る（${rest.length}）`}</button>${scatSavMore?`<div class="scrc scsvx">${rest.map(card).join('')}</div>`:''}`:'';
+  return`<div class="f scsv"><span>保存したちりばめ${L.length?'（押すと呼び出します。最近使った順）':''}</span>${L.length?`<div class="scrc">${top.map(card).join('')}</div>${more}`:'<small class="hint" style="display:block;margin:0 0 6px">まだありません。よく使う画像・大きさ・間隔などは「今の設定を保存」で残せます。</small>'}
+    <div class="row scsvr"><button type="button" class="btn ghost sm" id="scSave">💾 今の設定を保存</button>${L.length?`<button type="button" class="btn ghost sm ${scatSavEd?'onb':''}" id="scSavEd">${scatSavEd?'✓ 整理を終える':'✎ 名前・削除'}</button>`:''}</div></div>`;}
+function scatRecentPaint(box){const L=scatRecent(),V=scatSaved();
+  const paint=()=>{$$('[data-scrc]',box).forEach(cv=>{const r=L[+cv.dataset.scrc];if(r)scatThumb(cv,r.c);});$$('[data-scvc]',box).forEach(cv=>{const r=V.find(x=>x.id===cv.dataset.scvc);if(r)scatThumb(cv,r.c);});};paint();
+  const ids=[...new Set([...L,...V].flatMap(r=>(r.c.src||[]).filter(x=>x.startsWith('st:')).map(x=>x.slice(3))))].filter(id=>!(stampImg[id]&&stampImg[id].im)&&STAMPS.some(y=>y.id===id));
   if(ids.length)Promise.all(ids.map(loadStamp)).then(()=>{if(box.isConnected)paint();});}
 function scatRand(seed){let a=seed>>>0||1;return()=>{a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296;};}
 /* 置く場所（コマの高さを1とした単位）。a＝コマの横÷縦 */
@@ -2508,8 +2590,26 @@ function vComic(c){
         ${rng('scGap','間隔',t.gap,.4,4,.05,t.gap.toFixed(2),1.3)}${rng('scSpread','線からの広がり',t.spread,0,4,.05,t.spread.toFixed(2),.8)}${rng('scRot','傾きのばらつき',t.rot,0,180,1,Math.round(t.rot)+'°',25)}`;
       else body=`${colorRow('形の色（ハート・キラキラ・星・汗）','color',t.color)}${((v)=>`<div class="rg"><span>濃さ<br><b id="scIav">${v}%</b></span><input type="range" id="scIa" data-alpha="ia" min="0" max="100" step="1" value="${v}" aria-label="濃さ"><button type="button" class="btn ghost sm" data-rs="scIa">戻す</button></div>`)(Math.round(al(t.ia)*100))}<p class="hint" style="margin:4px 0 0">セリフ画像は、元の色のままです。</p>`;
       const hint=`<p class="hint" style="margin:8px 0 0">${scatMode?'コマの上を指でなぞると、なぞったところにちりばめます（1回なぞるごとに1つ）。押しただけなら1つ置きます。':'「なぞって足す」をオンにすると、コマの上をなぞってちりばめられます。'}${isDef?'ここで決めたものが、次になぞったときに使われます。':'このちりばめを指で押すと、まとめて動かせます（「なぞって足す」がオフのとき）。'}</p>`;
-      return{html:`${T}${mode}${scatRecentHtml()}${body}${hint}`,wire:()=>{
+      return{html:`${T}${mode}${scatSavedHtml()}${scatRecentHtml()}${body}${hint}`,wire:()=>{
         scatRecentPaint(box);
+        /* 保存したちりばめ（v164） */
+        const putSaved=L=>{S.meta.scatSaved=L;S.meta.scatSavedT=Date.now();return dbPut('meta',S.meta).catch(()=>{});};
+        const svb=$('#scSave',box);if(svb)svb.onclick=async()=>{const c=scatPick(t),j=JSON.stringify(c),L=scatSaved(),same=L.find(r=>JSON.stringify(r.c)===j);
+          if(same)return toast(`同じ設定が「${same.name}」で保存してあります`);
+          /* 名前を聞く窓が出せないとき（一部のアプリの中のブラウザ）は、説明の名前で保存する。名前はあとで「✎ 名前・削除」で変えられる */
+          let nm;try{nm=prompt('このちりばめの設定を保存します。名前を付けてください（キャンセルなら保存しません）',scatSum(c));}catch(_){nm=scatSum(c);}if(nm===null)return;
+          await putSaved([...L,{id:uid(),name:nm.trim()||scatSum(c),c,used:Date.now()}]);toast('ちりばめの設定を保存しました');ctl();};
+        const sed=$('#scSavEd',box);if(sed)sed.onclick=()=>{scatSavEd=!scatSavEd;ctl();};
+        const smo=$('#scSavMore',box);if(smo)smo.onclick=()=>{scatSavMore=!scatSavMore;ctl();};
+        $$('[data-scv]',box).forEach(x=>x.onclick=()=>{const L=scatSaved(),r=L.find(v=>v.id===x.dataset.scv);if(!r)return;const c=JSON.parse(JSON.stringify(r.c));
+          r.used=Date.now();S.meta.scatSaved=L;S.meta.scatSavedT=Date.now();/* 直近で使った順の先頭にする（v166） */
+          /* 消したセリフ画像は外す */
+          c.src=(c.src||[]).filter(k=>!k.startsWith('st:')||STAMPS.some(y=>y.id===k.slice(3)));if(!c.src.length)c.src=['heart'];
+          Object.assign(t,c);S.meta.scat=scatPick(t);dbPut('meta',S.meta);if(!isDef){scatRecentAdd(t);save('works',w);draw();}
+          toast(`「${r.name}」を呼び出しました${isDef?'（次になぞったときに使います）':''}`);ctl();});
+        $$('[data-scvr]',box).forEach(x=>x.onclick=async()=>{const L=scatSaved(),r=L.find(v=>v.id===x.dataset.scvr);if(!r)return;let nm;try{nm=prompt('新しい名前',r.name);}catch(_){return toast('このブラウザでは名前を変えられません');}if(nm===null)return;r.name=nm.trim()||r.name;await putSaved(L);ctl();});
+        $$('[data-scvd]',box).forEach(x=>x.onclick=async()=>{const L=scatSaved(),r=L.find(v=>v.id===x.dataset.scvd);if(!r)return;if(!confirm(`保存したちりばめ「${r.name}」を削除しますか？（もう置いたちりばめは消えません）`))return;
+          const n=L.filter(v=>v!==r);if(!n.length)scatSavEd=false;await putSaved(n);ctl();});
         $$('[data-scr]',box).forEach(x=>x.onclick=()=>{const r=scatRecent()[+x.dataset.scr];if(!r)return;Object.assign(t,JSON.parse(JSON.stringify(r.c)));
           S.meta.scat=scatPick(t);dbPut('meta',S.meta);if(!isDef){scatRecentAdd(t);save('works',w);draw();}toast('最近の設定にしました');ctl();});
         if(isDef)$$('[data-et]',box).forEach(x=>x.onclick=()=>{ctlTab=x.dataset.et;ctl();});/* 何も選んでいないときも、上の見出しで切り替える（v158） */
@@ -2855,7 +2955,7 @@ function openPart(id,type,onSave){
   const T=PT[p.type];const used=src?partUsage(src.id):0;
   openSheet(`<h2>${src?T.label+'を直す':'新しい'+T.label}</h2>
   <label class="f"><span>名前（アプリの中での呼び名）</span><input id="pName" value="${esc(p.name)}" placeholder="${esc(T.namePh)}"></label>
-  <div class="f"><span>見本の画像${IMG_TYPES.includes(p.type)?'（シーンで選ぶとき、画像を並べて選べます）':'（なくてもよい）'}</span><div class="pimg${IMG_TYPES.includes(p.type)?' crop':''}"><div class="ph" id="pImgPh">画像なし</div>
+  <div class="f"><span>見本の画像${IMG_TYPES.includes(p.type)?'（シーンで選ぶとき、画像を並べて選べます）':'（なくてもよい）'}</span><div class="pimg${IMG_TYPES.includes(p.type)?' pcrop':''}"><div class="ph" id="pImgPh">画像なし</div>
     <div class="row" style="margin:0;flex-direction:column;align-items:flex-start;gap:6px"><label class="btn ghost sm">画像を選ぶ<input type="file" accept="image/*" hidden id="pImgIn"></label>${pasteBtn('pImgIn')}<button type="button" class="btn ghost sm" id="pImgDel" hidden>外す</button></div></div>${pasteBox('pImgIn')}
     ${IMG_TYPES.includes(p.type)?`<div id="pCropBox" hidden><label class="f" style="margin:0 0 4px"><span>拡大 <b id="pCropV"></b></span><input type="range" id="pCropZ" min="1" max="5" step="0.05"></label>
       <div class="row" style="margin:0 0 6px"><button type="button" class="btn ghost sm" id="pCropReset">全体に戻す</button></div>
@@ -3251,8 +3351,8 @@ function openSyncHelp(){
 const blobOf=async v=>v==null?null:(v instanceof Blob)?v:(typeof v==='function')?await v():await unb64(v);
 /* 吹き出しのセット（bsets）・3Dの体型（p3dBodies）・3Dの保存したポーズ（p3dPoses）：一覧ごと、直した日時（bsetsT・p3dBodiesT）の新しい方を残す。
    日時が同じ（どちらも直していない）ときは、中身が同じものを1つにまとめて合わせる */
-const LIST_KEYS=[['bsets','bsetsT'],['p3dBodies','p3dBodiesT'],['p3dPoses','p3dPosesT']];/* p3dPoses：3Dの「📂 ポーズ」で保存したポーズ（v109 から同期） */
-function listSig(x){const c=Object.assign({},x,{id:0,created:0,updated:0});if(Array.isArray(c.bubbles))c.bubbles=c.bubbles.map(b=>Object.assign({},b,{id:0}));return JSON.stringify(c);}
+const LIST_KEYS=[['bsets','bsetsT'],['p3dBodies','p3dBodiesT'],['p3dPoses','p3dPosesT'],['scatSaved','scatSavedT']];/* scatSaved：保存したちりばめ（v164） *//* p3dPoses：3Dの「📂 ポーズ」で保存したポーズ（v109 から同期） */
+function listSig(x){const c=Object.assign({},x,{id:0,created:0,updated:0,used:0});/* used：保存したちりばめの最後に使った日時（v166） */if(Array.isArray(c.bubbles))c.bubbles=c.bubbles.map(b=>Object.assign({},b,{id:0}));return JSON.stringify(c);}
 function mergeList(dm,key,tkey,replace){
   const L=dm&&dm[key];if(!Array.isArray(L))return false;
   if(replace){S.meta[key]=L;S.meta[tkey]=dm[tkey]||0;return true;}
