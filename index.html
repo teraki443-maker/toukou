@@ -287,6 +287,16 @@ body.editing .cwrap{max-height:44dvh}
 .sw label.cc{display:flex;align-items:center;gap:4px;border:1px solid var(--line2);border-radius:999px;padding:2px 10px 2px 3px;font-size:12px;background:var(--card)}
 .sw label.cc input{width:26px;height:26px;border:0;padding:0;background:none;border-radius:50%}
 .stgrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-bottom:12px}
+/* セリフ画像の編集（v174）：RGB で色を入れる欄 */
+.sw button.serb{width:auto;height:auto;flex:0 0 auto;min-height:40px;min-width:56px;border-radius:999px;padding:0 12px;font-size:12px;font-weight:700;background:var(--card);color:var(--ink)}
+.sw button.serb.on{border-color:var(--acc);color:var(--acc)}
+#sheetBody .sebtn .btn,#sheetBody .sebtn+.row .btn{min-height:48px}
+.sergb{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:8px 0 0;padding:8px;border:1px dashed var(--line2);border-radius:10px;animation:zbIn .2s ease}
+.sergb label{display:flex;align-items:center;gap:4px;font-size:13px;font-weight:700}
+.sergb input{width:68px;min-height:44px;font-size:16px;text-align:center}
+.serhex{width:44px;height:44px;border-radius:8px;border:1px solid var(--line2)}
+.sergb .btn{min-height:44px}
+.sebtn{margin-top:4px}
 /* 画像ガチャ（v171） */
 .glist{display:flex;flex-direction:column;gap:10px;margin-bottom:12px}
 .gcard{display:flex;flex-direction:column;gap:6px}
@@ -866,7 +876,7 @@ const FMT={
 
 /* ========== データベース（IndexedDB） ========== */
 let db=null;
-const APP_VER='v173';/* sw.js の VERSION と同じにする */
+const APP_VER='v174';/* sw.js の VERSION と同じにする */
 const STORES=['parts','scenes','works','images','meta','fonts','stamps'];
 function openDB(){return new Promise((res,rej)=>{const r=indexedDB.open('manga4koma',3);r.onupgradeneeded=()=>{const d=r.result;for(const s of STORES)if(!d.objectStoreNames.contains(s))d.createObjectStore(s,{keyPath:'id'});};r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error);});}
 function tx(store,mode,fn){return new Promise((res,rej)=>{if(!db)return res(undefined);const t=db.transaction(store,mode);const req=fn(t.objectStore(store));let out;if(req)req.onsuccess=()=>{out=req.result;};t.oncomplete=()=>res(out);t.onerror=()=>rej(t.error);t.onabort=()=>rej(t.error);});}
@@ -2076,31 +2086,89 @@ function handOutline(im,pd,col,seed){const iw=im.naturalWidth,ih=im.naturalHeigh
   x.putImageData(D,0,0);return c;}
 function newStampB(id,k){k=k||0;return{id:uid(),type:'img',stamp:id,sz:0.16,rot:0,color:'',oc:'',ow:1,text:'',tail:false,fs:0.034,wrap:6,vertical:true,x:k%2?0.3:0.7,y:Math.min(0.85,0.22+k*0.15),tx:0.5,ty:0.5};}
 const stampUses=id=>{let n=0;for(const w of S.works)for(const c of w.comps||[])for(const x of(c&&c.bubbles)||[])if((x.type==='img'&&x.stamp===id)||(x.type==='scatter'&&(x.src||[]).includes('st:'+id)))n++;return n;};
-/* stampColorEd(r0,back)：色を付けた画像は、新しいセリフ画像として保存する（元はそのまま）。ちりばめ・コマのどちらでも使える */
-function stampColorEd(r0,back){const e={color:'#ff5fa2',g2:'',ga:0,oc:'#ffffff',ow:1,os:''};let im=null;
-  const sw=(k,none)=>`<div class="sw">${none?`<button type="button" class="nn ${!e[k]?'on':''}" data-ek="${k}" data-ev="">${none}</button>`:''}${SWATCH.map(c=>`<button type="button" class="${e[k]===c?'on':''}" style="background:${c}" data-ek="${k}" data-ev="${c}" aria-label="色 ${c}"></button>`).join('')}${recentSw(e[k],c=>`data-ek="${k}" data-ev="${c}"`)}<label class="cc ${e[k]&&!SWATCH.includes(e[k])&&!recentColors().includes(e[k])?'on':''}"><input type="color" data-ek="${k}" value="${e[k]&&!SWATCH.includes(e[k])?e[k]:'#888888'}">ほかの色</label></div>`;
-  const paint=()=>{const cv=$('#seCv');if(!cv||!im)return;const{c}=stampCanvas(Object.assign({stamp:'ed:'+r0.id},e),im),g=cv.getContext('2d'),W=cv.width,H=cv.height,k=Math.min((W-16)/c.width,(H-16)/c.height);
+/* ===== セリフ画像の編集（v174） =====
+   一覧の「編集」で開く。見本を見ながら、透明度・中の色・枠の色・グラデーション・枠の太さ・縦横の伸縮を決め、
+   「保存」を押したときだけ画像に反映する（それまでは元の画像のまま）。
+   ・上書き保存：この画像を作り直す。置いてあるコマ・ちりばめ・ガチャ・セットもそのまま新しい画像になる
+     （同期で確実に入れ替わるように、新しい id の画像を作って付けかえ、元の画像は消す）
+   ・新しい画像として保存：元の画像はそのまま残し、もう1枚増やす
+   色は見本・RGB の数字・「ほかの色」から選べる。最近の保存で使った色を3つまで出す（S.meta.stEdColors） */
+const ST_ED_MAX=3;
+const stEdColors=()=>((S.meta&&S.meta.stEdColors)||[]).filter(c=>/^#[0-9a-f]{6}$/.test(c)).slice(0,ST_ED_MAX);
+function stEdColorsAdd(cs){const L=[...cs.map(c=>String(c||'').toLowerCase()).filter(c=>/^#[0-9a-f]{6}$/.test(c))];if(!L.length)return;
+  S.meta.stEdColors=[...new Set([...L,...stEdColors()])].slice(0,ST_ED_MAX);dbPut('meta',S.meta).catch(()=>{});}
+const hexRgb=h=>{const m=/^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(h||'');return m?[1,2,3].map(k=>parseInt(m[k],16)):[136,136,136];};
+const rgbHex=a=>'#'+a.map(v=>Math.max(0,Math.min(255,Math.round(+v||0))).toString(16).padStart(2,'0')).join('');
+/* 編集した絵を作る（e：設定、im：元の画像）。大きすぎるときは長い辺 2400px に収める */
+function stampEdRender(r0,e,im){
+  const{c:c0}=stampCanvas(Object.assign({stamp:'ed:'+r0.id},{color:e.color,g2:e.color?e.g2:'',ga:e.ga,oc:e.oc,ow:e.ow,os:e.os}),im);
+  let w=c0.width*e.sw,h=c0.height*e.sh;const k=Math.min(1,2400/Math.max(w,h));w=Math.max(1,Math.round(w*k));h=Math.max(1,Math.round(h*k));
+  const c=document.createElement('canvas');c.width=w;c.height=h;const x=c.getContext('2d');x.imageSmoothingQuality='high';x.globalAlpha=e.ia;x.drawImage(c0,0,0,w,h);return c;}
+/* 元の画像 old を、新しい画像 rec に付けかえる（コマ・ちりばめ・セット・ガチャ・星・ちりばめの設定）。そのあと元の画像を消す */
+async function stampSwap(old,rec){const o=old.id,n=rec.id,so='st:'+o,sn='st:'+n,fixSrc=a=>Array.isArray(a)?a.map(v=>v===so?sn:v):a;
+  for(const w of S.works){let ch=false;for(const c of w.comps||[])for(const x of(c&&c.bubbles)||[]){
+    if(x.type==='img'&&x.stamp===o){x.stamp=n;ch=true;}if(x.type==='scatter'&&(x.src||[]).includes(so)){x.src=fixSrc(x.src);ch=true;}}
+    if(ch)await saveNow('works',w);}
+  if(Array.isArray(S.meta.bsets)){let ch=false;for(const s of S.meta.bsets)for(const x of s.bubbles||[])if(x.type==='img'&&x.stamp===o){x.stamp=n;ch=true;}if(ch)S.meta.bsetsT=Date.now();}
+  if(Array.isArray(S.meta.gachas)){let ch=false;for(const g of S.meta.gachas)if((g.ids||[]).includes(o)){g.ids=g.ids.map(v=>v===o?n:v);ch=true;}if(ch)S.meta.gachasT=Date.now();}
+  if(S.meta.scat)S.meta.scat.src=fixSrc(S.meta.scat.src);
+  for(const L of[S.meta.scatSaved,S.meta.scatRecent])if(Array.isArray(L))for(const r of L)if(r&&r.c)r.c.src=fixSrc(r.c.src);
+  if(S.meta.scatSaved)S.meta.scatSavedT=Date.now();
+  const F=stFav();if(F[o]){F[n]=F[o];delete F[o];S.meta.stFav=F;}
+  await dbPut('meta',S.meta);
+  await dbDel('stamps',o);markDeleted(o);STAMPS=STAMPS.filter(x=>x.id!==o);delete stampImg[o];if(stampUrl[o]){URL.revokeObjectURL(stampUrl[o]);delete stampUrl[o];}}
+/* stampColorEd(r0,back)：back(新しい画像, 置きかえた元の id) */
+function stampColorEd(r0,back){const e={color:'',g2:'',ga:0,oc:'',ow:1,os:'',ia:1,sw:1,sh:1};let im=null,rgbK='';
+  const isDef=()=>!e.color&&!e.oc&&e.ia>=1&&e.sw===1&&e.sh===1;
+  /* 色の欄：見本・最近の保存で使った色・ほかの色・RGB */
+  const sw=(k,none)=>{const v=e[k],rc=stEdColors(),custom=v&&!SWATCH.includes(v)&&!rc.includes(v),rgb=hexRgb(v||'#888888');
+    return `<div class="sw">${none?`<button type="button" class="nn ${!v?'on':''}" data-ek="${k}" data-ev="">${none}</button>`:''}${SWATCH.map(c=>`<button type="button" class="${v===c?'on':''}" style="background:${c}" data-ek="${k}" data-ev="${c}" aria-label="色 ${c}"></button>`).join('')}
+      ${rc.length?`<span class="rcl">最近の保存</span>${rc.map(c=>`<button type="button" class="${v===c?'on':''}" style="background:${c}" data-ek="${k}" data-ev="${c}" aria-label="最近の保存で使った色 ${c}"></button>`).join('')}`:''}
+      <label class="cc ${custom?'on':''}"><input type="color" data-ek="${k}" value="${v||'#888888'}">ほかの色</label><button type="button" class="tg serb ${rgbK===k?'on':''}" data-rgbk="${k}">RGB</button></div>
+      ${rgbK===k?`<div class="sergb" data-rgbf="${k}">${['R','G','B'].map((n,j)=>`<label><span>${n}</span><input type="number" inputmode="numeric" min="0" max="255" step="1" value="${rgb[j]}" data-rgbc="${j}" aria-label="${n}（0〜255）"></label>`).join('')}<span class="serhex" style="background:${v||'transparent'}"></span><button type="button" class="btn sm" data-rgbok="${k}">この色にする</button></div>`:''}`;};
+  const paint=()=>{const cv=$('#seCv');if(!cv||!im)return;const c=stampEdRender(r0,e,im),g=cv.getContext('2d'),W=cv.width,H=cv.height,k=Math.min((W-16)/c.width,(H-16)/c.height);
     g.clearRect(0,0,W,H);g.drawImage(c,(W-c.width*k)/2,(H-c.height*k)/2,c.width*k,c.height*k);};
-  const show=()=>{openSheet(`<h2>色を付ける</h2><p class="hint" style="margin:-6px 0 10px">「${esc(r0.name)}」の形（シルエット）だけを残して塗ります。保存すると新しいセリフ画像として増えます（元の画像はそのまま）。</p>
+  const rg=(id,label,v,min,max,step,shown,def)=>`<div class="rg"><span>${label}<br><b id="${id}v">${shown}</b></span><input type="range" id="${id}" min="${min}" max="${max}" step="${step}" value="${v}" aria-label="${label}"><button type="button" class="btn ghost sm" data-serst="${id}" data-rv="${def}">戻す</button></div>`;
+  const show=()=>{const y=$('#sheet.open #sheetBody')?$('#sheetBody').scrollTop:0;
+    openSheet(`<h2>セリフ画像を編集</h2><p class="hint" style="margin:-6px 0 10px">「${esc(r0.name)}」を編集します。見本で確かめて、<b>保存を押したときだけ</b>画像に反映されます。</p>
     <div class="secv"><canvas id="seCv" width="560" height="320"></canvas></div>
-    <div class="f"><span>シルエットの色</span>${sw('color')}</div>
-    <div class="f"><span>グラデーション（2つめの色）</span>${sw('g2','なし')}</div>
+    ${rg('seIa','透明度（濃さ）',Math.round(e.ia*100),5,100,1,Math.round(e.ia*100)+'%',100)}
+    ${rg('seSw','横の伸縮',Math.round(e.sw*100),20,300,1,Math.round(e.sw*100)+'%',100)}
+    ${rg('seSh','縦の伸縮',Math.round(e.sh*100),20,300,1,Math.round(e.sh*100)+'%',100)}
+    <div class="f"><span>中の色（形だけ残してこの色で塗る）</span>${sw('color','元の色')}</div>
+    ${e.color?`<div class="f"><span>グラデーション（2つめの色）</span>${sw('g2','なし')}</div>
     ${e.g2?`<div class="f"><span>グラデーションの向き</span><div class="tgs">${[[0,'↓ 上から下'],[180,'↑ 下から上'],[90,'→ 左から右'],[270,'← 右から左'],[45,'↘ 斜め'],[135,'↗ 斜め']].map(([v,l])=>`<button type="button" class="tg ${e.ga===v?'on':''}" data-ega="${v}">${l}</button>`).join('')}<button type="button" class="tg" id="seSwap">⇄ 色を入れ替える</button></div></div>
-    <div class="rg"><span>向き（細かく）<br><b id="seGav">${e.ga}°</b></span><input type="range" id="seGa" min="0" max="359" step="1" value="${e.ga}" aria-label="向き"></div>`:''}
-    <div class="f"><span>外枠の色</span>${sw('oc','なし')}</div>
-    ${e.oc?`<div class="f"><span>外枠の形</span><div class="tgs"><button type="button" class="tg ${e.os!=='hand'?'on':''}" data-eos="">シンプル</button><button type="button" class="tg ${e.os==='hand'?'on':''}" data-eos="hand">手書き風</button></div></div>
-    <div class="rg"><span>外枠の太さ<br><b id="seOwv">${e.ow.toFixed(1)}</b></span><input type="range" id="seOw" min="0.3" max="4" step="0.1" value="${e.ow}" aria-label="外枠の太さ"></div>`:''}
-    <div class="row"><button class="btn" id="seSave">新しいセリフ画像として保存</button><button class="btn ghost" id="seBack">やめる</button></div>`);
-    $$('[data-ek]').forEach(x=>{const k=x.dataset.ek;if(x.tagName==='INPUT'){x.oninput=ev=>{e[k]=ev.target.value;paint();};x.onchange=show;}else x.onclick=()=>{if(k==='color'&&!x.dataset.ev)return;e[k]=x.dataset.ev;show();};});
+    <div class="rg"><span>向き（細かく）<br><b id="seGav">${e.ga}°</b></span><input type="range" id="seGa" min="0" max="359" step="1" value="${e.ga}" aria-label="向き"></div>`:''}`:''}
+    <div class="f"><span>枠の色</span>${sw('oc','なし')}</div>
+    ${e.oc?`<div class="f"><span>枠の形</span><div class="tgs"><button type="button" class="tg ${e.os!=='hand'?'on':''}" data-eos="">シンプル</button><button type="button" class="tg ${e.os==='hand'?'on':''}" data-eos="hand">手書き風</button></div></div>
+    ${rg('seOw','枠の太さ',e.ow,.3,4,.1,e.ow.toFixed(1),1)}`:''}
+    <div class="row sebtn"><button class="btn" id="seOver">上書き保存</button><button class="btn ghost" id="seNew">新しい画像として保存</button></div>
+    <div class="row"><button class="btn ghost" id="seReset">はじめに戻す</button><button class="btn ghost" id="seBack">やめる</button></div>
+    <p class="hint" style="margin:0">上書き保存すると、この画像を置いたコマ・ちりばめ・ガチャ・セットも新しい見た目になります。元の画像も残したいときは「新しい画像として保存」を使います。</p>`);
+    $('#sheetBody').scrollTop=y;
+    $$('[data-ek]').forEach(x=>{const k=x.dataset.ek;if(x.tagName==='INPUT'){x.oninput=ev=>{e[k]=ev.target.value.toLowerCase();paint();};x.onchange=show;}else x.onclick=()=>{e[k]=x.dataset.ev;if(k==='color'&&!e.color)e.g2='';show();};});
+    $$('[data-rgbk]').forEach(x=>x.onclick=()=>{rgbK=rgbK===x.dataset.rgbk?'':x.dataset.rgbk;show();});
+    $$('[data-rgbf]').forEach(f=>{const k=f.dataset.rgbf,get=()=>rgbHex($$('[data-rgbc]',f).map(i=>i.value));
+      $$('[data-rgbc]',f).forEach(i=>i.oninput=()=>{$('.serhex',f).style.background=get();});
+      $('[data-rgbok]',f).onclick=()=>{e[k]=get();show();};});
     $$('[data-ega]').forEach(x=>x.onclick=()=>{e.ga=+x.dataset.ega;show();});
     $$('[data-eos]').forEach(x=>x.onclick=()=>{e.os=x.dataset.eos;show();});
+    const bind=(id,set,txt)=>{const el=$('#'+id);if(!el)return;const ap=v=>{set(v);$('#'+id+'v').textContent=txt(v);paint();};el.oninput=ev=>ap(+ev.target.value);
+      const rs=$(`[data-serst="${id}"]`);if(rs)rs.onclick=()=>{el.value=rs.dataset.rv;ap(+rs.dataset.rv);};};
+    bind('seIa',v=>e.ia=v/100,v=>v+'%');bind('seSw',v=>e.sw=v/100,v=>v+'%');bind('seSh',v=>e.sh=v/100,v=>v+'%');bind('seOw',v=>e.ow=v,v=>(+v).toFixed(1));
     const ga=$('#seGa');if(ga)ga.oninput=ev=>{e.ga=+ev.target.value;$('#seGav').textContent=e.ga+'°';$$('[data-ega]').forEach(x=>x.classList.toggle('on',+x.dataset.ega===e.ga));paint();};
-    const ow=$('#seOw');if(ow){ow.oninput=ev=>{e.ow=+ev.target.value;$('#seOwv').textContent=e.ow.toFixed(1);if(e.os!=='hand')paint();};ow.onchange=()=>paint();}
     const swp=$('#seSwap');if(swp)swp.onclick=()=>{[e.color,e.g2]=[e.g2,e.color];show();};
-    $('#seBack').onclick=back;
-    $('#seSave').onclick=async()=>{if(!im)return;const{c}=stampCanvas(Object.assign({stamp:'ed:'+r0.id},e),im);const blob=await new Promise(r=>c.toBlob(r,'image/png'));
-      const rec={id:uid(),name:r0.name+'（色）',blob,w:c.width,h:c.height,created:Date.now()};await dbPut('stamps',rec);STAMPS.push(rec);
-      for(const k of Object.keys(stampCv))if(k.startsWith('ed:'))delete stampCv[k];toast('色を付けた画像を保存しました');back(rec);};
+    $('#seReset').onclick=()=>{Object.assign(e,{color:'',g2:'',ga:0,oc:'',ow:1,os:'',ia:1,sw:1,sh:1});rgbK='';show();};
+    $('#seBack').onclick=()=>back();
+    const saveAs=async over=>{if(!im)return;if(isDef())return toast('まだ何も変えていません');
+      const c=stampEdRender(r0,e,im),blob=await new Promise(r=>c.toBlob(r,'image/png'));
+      const rec={id:uid(),name:over?r0.name:r0.name+'（編集）',blob,w:c.width,h:c.height,created:over?(r0.created||Date.now()):Date.now()};
+      await dbPut('stamps',rec);
+      if(over){const k=STAMPS.findIndex(x=>x.id===r0.id);if(k>=0)STAMPS.splice(k,0,rec);else STAMPS.push(rec);await stampSwap(r0,rec);}else STAMPS.push(rec);
+      stEdColorsAdd([e.color,e.color&&e.g2,e.oc]);
+      for(const k of Object.keys(stampCv))if(k.startsWith('ed:'))delete stampCv[k];
+      toast(over?'上書き保存しました':'新しい画像として保存しました');back(rec,over?r0.id:null);};
+    $('#seOver').onclick=()=>saveAs(true);$('#seNew').onclick=()=>saveAs(false);
     paint();};
   show();imgOfBlob(r0.blob).then(i=>{im=i;paint();}).catch(()=>toast('画像を開けませんでした'));}
 const stFav=()=>(S.meta.stFav&&typeof S.meta.stFav==='object')?S.meta.stFav:{};
@@ -2150,14 +2218,15 @@ function openStamps(onPick,opt){opt=opt||{};const multi=!!(opt.multi&&onPick);if
   <label class="switch" style="margin-bottom:10px"><input type="checkbox" id="stWhite" ${S.meta.stWhite!==false?'checked':''}><span>白い背景を透明にする<span class="hint">白い紙に書いた文字・白地の画像に。もともと背景が透明な PNG なら、オフでも大丈夫です。</span></span></label>
   <label class="switch" style="margin-bottom:10px"><input type="checkbox" id="stCrop" ${S.meta.stCrop!==false?'checked':''}><span>取り込むときに、使う部分を選ぶ<span class="hint">画像を拡大して、必要なところだけを枠で囲んで取り込めます。取り込んだあとも「切抜」で、一部だけの画像を作れます。</span></span></label>
   <div class="row"><label class="btn">＋ 画像を取り込む<input type="file" accept="image/*" multiple hidden id="stAdd"></label>${pasteBtn('stAdd')}</div>${pasteBox('stAdd')}
-  ${STAMPS.length?`<div class="stgrid">${stampsSorted().map(r=>`<div class="stc${multi&&opt.sel.has(r.id)?' sel':''}"><button type="button" class="stfav${stFav()[r.id]?' on':''}" data-stfav="${r.id}" aria-label="${esc(r.name)}に星を付ける" aria-pressed="${!!stFav()[r.id]}">${stFav()[r.id]?'★':'☆'}</button><button class="pick" data-stp="${r.id}" aria-label="${esc(r.name)}" ${multi?`aria-pressed="${opt.sel.has(r.id)}"`:''}><img src="${stampSrc(r)}" alt="" loading="lazy" decoding="async"></button><small>${esc(r.name)}</small><div class="acts"><button data-stcut="${r.id}" aria-label="${esc(r.name)}の一部を切り抜く">切抜</button><button data-stcol="${r.id}" aria-label="${esc(r.name)}に色を付ける">色</button><button data-stren="${r.id}">名前</button><button class="d" data-stdel="${r.id}">削除</button></div></div>`).join('')}</div>`:'<p class="hint">まだありません。</p>'}
+  ${STAMPS.length?`<div class="stgrid">${stampsSorted().map(r=>`<div class="stc${multi&&opt.sel.has(r.id)?' sel':''}"><button type="button" class="stfav${stFav()[r.id]?' on':''}" data-stfav="${r.id}" aria-label="${esc(r.name)}に星を付ける" aria-pressed="${!!stFav()[r.id]}">${stFav()[r.id]?'★':'☆'}</button><button class="pick" data-stp="${r.id}" aria-label="${esc(r.name)}" ${multi?`aria-pressed="${opt.sel.has(r.id)}"`:''}><img src="${stampSrc(r)}" alt="" loading="lazy" decoding="async"></button><small>${esc(r.name)}</small><div class="acts"><button data-stcut="${r.id}" aria-label="${esc(r.name)}の一部を切り抜く">切抜</button><button data-stcol="${r.id}" aria-label="${esc(r.name)}を編集する">編集</button><button data-stren="${r.id}">名前</button><button class="d" data-stdel="${r.id}">削除</button></div></div>`).join('')}</div>`:'<p class="hint">まだありません。</p>'}
   <div class="row">${multi?`<button class="btn" id="stUse">選んだ画像を使う（<b id="stN">${opt.sel.size}</b>枚）</button>`:''}<button class="btn ghost" id="stClose">${multi?'やめる':'閉じる'}</button></div>`);
   if(multi)$('#stUse').onclick=()=>{closeSheet();onPick([...opt.sel]);};
   $('#stWhite').onchange=e=>{S.meta.stWhite=e.target.checked;dbPut('meta',S.meta);};
   $('#stCrop').onchange=e=>{S.meta.stCrop=e.target.checked;dbPut('meta',S.meta);};
   $$('[data-stfav]').forEach(b=>b.onclick=()=>{const F=stFav(),id=b.dataset.stfav;if(F[id])delete F[id];else F[id]=Date.now();S.meta.stFav=F;dbPut('meta',S.meta);
     const y=$('#sheetBody').scrollTop;again();$('#sheetBody').scrollTop=y;toast(F[id]?'星を付けました（一覧の前に出ます）':'星を外しました');});
-  $$('[data-stcol]').forEach(b=>b.onclick=()=>{const r0=STAMPS.find(x=>x.id===b.dataset.stcol);if(!r0)return;stampColorEd(r0,nr=>{if(nr&&multi)opt.sel.add(nr.id);again();});});
+  $$('[data-stcol]').forEach(b=>b.onclick=()=>{const r0=STAMPS.find(x=>x.id===b.dataset.stcol);if(!r0)return;stampColorEd(r0,(nr,oldId)=>{if(nr&&multi){if(oldId){if(opt.sel.has(oldId)){opt.sel.delete(oldId);opt.sel.add(nr.id);}}else opt.sel.add(nr.id);}
+    if(oldId&&stampRedraw)stampRedraw();again();});});
   /* 切抜：元はそのまま残して、切り抜いた画像を新しく足す */
   $$('[data-stcut]').forEach(b=>b.onclick=async()=>{const r0=STAMPS.find(x=>x.id===b.dataset.stcut);if(!r0)return;let im;try{im=await imgOfBlob(r0.blob);}catch(_){return toast('画像を開けませんでした');}
     const R=await cropStamp(im,{sub:r0.name});if(!R||R==='all')return;
