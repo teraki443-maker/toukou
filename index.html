@@ -35,6 +35,15 @@ button{font:inherit;color:inherit;cursor:pointer}
 #app{max-width:640px;margin:0 auto;background:var(--bg);min-height:100vh;min-height:100dvh}
 header{position:sticky;top:0;z-index:10;background:var(--card);border-bottom:1px solid var(--line);display:flex;align-items:center;gap:6px;height:52px;padding:0 12px}
 header h1{font-size:17px;margin:0;flex:1;min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+/* 仕上げの画面の上の矢印（v184）：起承転結のコマを行き来する */
+#hnav{display:flex;align-items:center;gap:2px;flex:0 0 auto}
+#hnav button{width:48px;height:48px;border:0;border-radius:12px;background:none;color:var(--acc);font-size:22px;font-weight:700;display:flex;align-items:center;justify-content:center;padding:0;transition:background .2s}
+#hnav button:active{background:var(--soft)}#hnav button:disabled{color:var(--line3)}
+#hnav b{min-width:2.2em;text-align:center;font-size:15px;padding:3px 6px;border-radius:999px;background:var(--soft);color:var(--ink)}
+@keyframes cslideL{from{opacity:.2;transform:translateX(-24px)}to{opacity:1;transform:none}}
+@keyframes cslideR{from{opacity:.2;transform:translateX(24px)}to{opacity:1;transform:none}}
+@media (pointer:fine){.cwrap canvas.zin{cursor:grab}.cwrap canvas.zin:active{cursor:grabbing}}
+.cwrap.sl-l{animation:cslideL .25s ease-out}.cwrap.sl-r{animation:cslideR .25s ease-out}
 #back{border:0;background:none;color:var(--acc);padding:8px 8px 8px 0;font-weight:600;white-space:nowrap}
 /* 自動同期のようす（ヘッダーの右の雲）：緑の点＝同期済み、青＝同期中、赤＝できなかった、灰色＝オフライン・待ち */
 #syncBtn{position:relative;border:0;background:none;padding:8px 2px 8px 8px;color:var(--sub);display:flex;align-items:center}
@@ -286,6 +295,17 @@ body.editing .cwrap{max-height:44dvh}
 .sw .rcl{font-size:11px;color:var(--sub,#888);margin-left:4px;padding-left:8px;border-left:1px solid var(--line2)}
 .sw label.cc{display:flex;align-items:center;gap:4px;border:1px solid var(--line2);border-radius:999px;padding:2px 10px 2px 3px;font-size:12px;background:var(--card)}
 .sw label.cc input{width:26px;height:26px;border:0;padding:0;background:none;border-radius:50%}
+.stflist{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-bottom:12px}
+.stfw{display:flex;flex-direction:column;gap:4px;min-width:0}
+.stfw .acts{display:flex;gap:4px}.stfw .acts button{flex:1;min-height:40px;font-size:12px;border-radius:8px;border:1px solid var(--line);background:var(--card)}.stfw .acts button.d{color:var(--warn)}
+.stfc{position:relative;display:flex;flex-direction:column;gap:3px;width:100%;min-width:0;min-height:48px;border:1px solid var(--line);border-top:4px solid #e8590c;border-radius:10px;background:var(--card);color:var(--ink);padding:6px;text-align:left;transition:transform .2s,box-shadow .2s}
+.stfc:active{transform:scale(.97)}.stfc.none{border-top-color:var(--line3)}
+.stfc .th{aspect-ratio:1;width:100%;border-radius:6px;padding:6px;display:flex;align-items:center;justify-content:center;background:repeating-conic-gradient(var(--soft) 0 25%,#fff 0 50%) 0 0/14px 14px}
+.stfc .th img{width:100%;height:100%;object-fit:contain;display:block}.stfc .th i{font-style:normal;font-size:34px;opacity:.5}
+.stfc b{font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.stfc small{font-size:11px;color:var(--sub);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.stfc .stfk{position:absolute;top:8px;right:8px;z-index:1;font-style:normal;font-size:12px;font-weight:700;color:#fff;background:var(--acc);border-radius:999px;padding:2px 7px}
+.stc .acts button{flex:1 1 30%}
 .stgrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-bottom:12px}
 /* セリフ画像の編集（v174）：RGB で色を入れる欄 */
 .sw button.serb{width:auto;height:auto;flex:0 0 auto;min-height:40px;min-width:56px;border-radius:999px;padding:0 12px;font-size:12px;font-weight:700;background:var(--card);color:var(--ink)}
@@ -542,6 +562,26 @@ body.editing #toast{bottom:calc(24px + env(safe-area-inset-bottom))}
 .pitem b{font-size:14px}
 .pitem small{float:right;color:var(--sub);font-size:11px;margin-top:2px}
 /* ★（v154） */
+/* 表情の一覧（v182）：画像を並べた表示・並び替え */
+.plgrid{margin-top:0;padding-bottom:84px}
+.plgrid .gwrap{position:relative;min-width:0}
+.plgrid .gwrap .gbtn{width:100%;min-height:48px}
+.plgrid .gwrap .pstar{position:absolute;top:4px;right:4px;width:30px;height:30px;border:0;border-radius:50%;background:rgba(0,0,0,.42);color:#fff;font-size:17px;display:flex;align-items:center;justify-content:center;z-index:1}
+.plgrid .gwrap .pstar.on{color:#ffcc00}
+.plgrid .gwrap .pstar::before{content:'';position:absolute;inset:-9px}
+.plgrid.reord{touch-action:none}
+.plgrid.reord .gwrap{cursor:grab;transition:opacity .2s}
+.plgrid.reord .gwrap .gbtn{pointer-events:none;border:2px dashed var(--line3)}
+.plgrid.reord .gwrap.lift{opacity:.3}
+.gwrap.ghost{position:fixed;z-index:60;pointer-events:none;margin:0;transform:scale(1.08);box-shadow:0 10px 24px rgba(0,0,0,.3);border-radius:10px;cursor:grabbing;animation:ghostIn .2s ease-out}
+.gwrap.ghost .gbtn{width:100%;border:2px solid var(--acc);border-radius:10px;background:var(--card);padding:0;overflow:hidden;display:flex;flex-direction:column;text-align:center}
+.gwrap.ghost .gi{aspect-ratio:1;width:100%;background:var(--soft) center/cover no-repeat;display:flex;align-items:center;justify-content:center;color:var(--sub);font-size:11px}
+.gwrap.ghost small{font-size:11px;padding:3px 4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--ink)}
+@keyframes ghostIn{from{transform:scale(1)}to{transform:scale(1.08)}}
+.fabbar{position:fixed;z-index:15;bottom:calc(70px + env(safe-area-inset-bottom));left:max(16px,calc(50% - 304px));right:max(16px,calc(50% - 304px));display:flex;justify-content:flex-end;gap:10px;pointer-events:none}
+.fabbar .fab{position:static;pointer-events:auto;min-height:48px;transition:background .2s,color .2s}
+.fabbar .fab.ord{margin-right:auto;background:var(--card);color:var(--acc);box-shadow:0 0 0 2px var(--acc) inset,0 4px 14px rgba(40,50,120,.18)}
+.fabbar .fab.ord.on{margin-left:auto;margin-right:0;background:var(--acc);color:#fff}
 .pwrap{position:relative}.pwrap .pitem small{margin-right:30px}
 .pstar{position:absolute;top:3px;right:3px;width:34px;height:34px;border:none;background:none;padding:0;font-size:21px;line-height:1;color:var(--line3);cursor:pointer}
 .pstar.on{color:#f5b301;text-shadow:0 0 1px rgba(0,0,0,.35)}
@@ -846,7 +886,7 @@ fieldset.dped{border:0;padding:0;margin:0;min-width:0;transition:opacity .2s}fie
 </head>
 <body>
 <div id="app">
-  <header><button id="back" hidden>‹ 戻る</button><h1 id="ttl">投稿</h1><button id="syncBtn" hidden aria-label="自動同期のようす"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7 18h10a4 4 0 0 0 .6-7.95A6 6 0 0 0 6.2 9.1 4.5 4.5 0 0 0 7 18z"/></svg></button></header>
+  <header><button id="back" hidden>‹ 戻る</button><h1 id="ttl">投稿</h1><span id="hnav" hidden></span><button id="syncBtn" hidden aria-label="自動同期のようす"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7 18h10a4 4 0 0 0 .6-7.95A6 6 0 0 0 6.2 9.1 4.5 4.5 0 0 0 7 18z"/></svg></button></header>
   <main id="view"></main>
 </div>
 <nav id="tabs">
@@ -905,7 +945,7 @@ const FMT={
 
 /* ========== データベース（IndexedDB） ========== */
 let db=null;
-const APP_VER='v181';/* sw.js の VERSION と同じにする */
+const APP_VER='v184';/* sw.js の VERSION と同じにする */
 const STORES=['parts','scenes','works','images','meta','fonts','stamps'];
 function openDB(){return new Promise((res,rej)=>{const r=indexedDB.open('manga4koma',3);r.onupgradeneeded=()=>{const d=r.result;for(const s of STORES)if(!d.objectStoreNames.contains(s))d.createObjectStore(s,{keyPath:'id'});};r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error);});}
 function tx(store,mode,fn){return new Promise((res,rej)=>{if(!db)return res(undefined);const t=db.transaction(store,mode);const req=fn(t.objectStore(store));let out;if(req)req.onsuccess=()=>{out=req.result;};t.oncomplete=()=>res(out);t.onerror=()=>rej(t.error);t.onabort=()=>rej(t.error);});}
@@ -938,6 +978,7 @@ async function loadAll(){
   S.parts=await dbAll('parts');S.scenes=await dbAll('scenes');S.works=await dbAll('works');
   S.meta=Object.assign({id:'settings',loraInPrompt:false,lastBackup:0},await dbGet('meta','settings')||{});
   await seedAngles();await seedCams();await seedFx();await seedNp();await fixNp();await seedAct();
+  await faceBakeAll();
 }
 /* カメラ位置のよく使う部品を、最初の1回だけ入れておく（消しても、もう一度は入らない） */
 const ANGLE_PRESETS=[
@@ -1074,6 +1115,19 @@ const IMG_TYPES=['face','style','angle'];/* 見本を並べて選べる種類 */
 const cropFix=c=>{const a=c.a>0?c.a:1,m=Math.min(a,1),z=Math.max(1,Math.min(5,c.z||1)),W=a/m*z,H=1/m*z,cl=(v,L)=>L<=1?.5:Math.max(.5/L,Math.min(1-.5/L,v));return{a,z,W,H,x:cl(c.x==null?.5:c.x,W),y:cl(c.y==null?.5:c.y,H)};};
 function cropBg(p,url){url=url||partImgUrl(p);if(!url)return'';if(!p.crop)return `background-image:url(${url})`;const c=cropFix(p.crop),pos=(v,L)=>L<=1.0001?50:(.5-v*L)/(1-L)*100;
   return `background-image:url(${url});background-size:${(c.W*100).toFixed(2)}% ${(c.H*100).toFixed(2)}%;background-position:${pos(c.x,c.W).toFixed(2)}% ${pos(c.y,c.H).toFixed(2)}%`;}
+/* 表情の見本（v182）：四角い枠に見えている所（p.crop）だけを切り抜き、256px の正方形にして保存する（容量を減らす）。
+   切り抜いたあとは crop を「真ん中・拡大なし」に戻し、imgSq（切り抜き済み）のしるしを付ける */
+const FACE_SQ=256;
+const cropIsId=c=>!c||(Math.abs((c.x??.5)-.5)<1e-3&&Math.abs((c.y??.5)-.5)<1e-3&&(c.z||1)<=1.001);
+function bakeCrop(blob,crop,size){return new Promise(res=>{const u=URL.createObjectURL(blob);const im=new Image();im.onload=()=>{const iw=im.naturalWidth,ih=im.naturalHeight;
+  const c=cropFix(Object.assign({x:.5,y:.5,z:1},crop||{},{a:iw/Math.max(1,ih)}));const sw=iw/c.W,sh=ih/c.H,sx=(c.x-.5/c.W)*iw,sy=(c.y-.5/c.H)*ih;
+  const cv=document.createElement('canvas');cv.width=cv.height=Math.max(1,Math.round(Math.min(size,sw,sh)));const g=cv.getContext('2d');g.imageSmoothingQuality='high';g.fillStyle='#fff';g.fillRect(0,0,cv.width,cv.height);
+  g.drawImage(im,sx,sy,sw,sh,0,0,cv.width,cv.height);cv.toBlob(b=>{URL.revokeObjectURL(u);res(b||null);},'image/jpeg',.85);};im.onerror=()=>{URL.revokeObjectURL(u);res(null);};im.src=u;});}
+/* 切り抜く必要があれば切り抜く（変えたら true） */
+async function faceBake(p){if(p.type!=='face'||!p.img)return false;if(p.imgSq&&cropIsId(p.crop))return false;
+  const b=await bakeCrop(p.img,p.crop,FACE_SQ);if(!b)return false;p.img=b;p.crop={x:.5,y:.5,z:1,a:1};p.imgSq=1;return true;}
+/* 前に保存した表情の画像も、開いたときに1回だけ切り抜く */
+async function faceBakeAll(){for(const p of S.parts){try{if(await faceBake(p)){p.updated=Date.now();await dbPut('parts',p);}}catch(_){}}}
 function makeThumb(blob,max){return new Promise(res=>{const u=URL.createObjectURL(blob);const im=new Image();im.onload=()=>{const s=Math.min(1,max/Math.max(im.width,im.height));const c=document.createElement('canvas');c.width=Math.max(1,Math.round(im.width*s));c.height=Math.max(1,Math.round(im.height*s));c.getContext('2d').drawImage(im,0,0,c.width,c.height);c.toBlob(b=>{URL.revokeObjectURL(u);res(b||blob);},'image/jpeg',.82);};im.onerror=()=>{URL.revokeObjectURL(u);res(blob);};im.src=u;});}
 async function addImage(file){const blob=new Blob([file],{type:file.type||'image/png'});const thumb=await makeThumb(blob,480);const id=uid();await dbPut('images',{id,blob,thumb,name:file.name||'image',type:blob.type});return id;}
 /* ===== 画像の貼り付け =====
@@ -1381,7 +1435,7 @@ function setTab(t){flush();const extra=stack.length-1;tab=t;stack=[{v:t}];if(ext
 $('#back').onclick=goBack;
 $('#syncBtn').onclick=()=>{if(SY.state==='err'||SY.state==='offline'){SY.canon=null;syncSoon(0);}setTab('settings');};
 $$('#tabs button').forEach(b=>b.onclick=()=>setTab(b.dataset.tab));
-function setHead(t){$('#ttl').textContent=t;$('#back').hidden=stack.length<=1;}
+function setHead(t){$('#ttl').textContent=t;$('#back').hidden=stack.length<=1;const n=$('#hnav');n.hidden=true;n.innerHTML='';}
 function render(keep){
   const y=keep?scrollY:0;const c=cur();document.body.classList.remove('editing','typing');
   ({works:vWorks,work:vWork,comic:vComic,scenes:vScenes,scene:vScene,parts:vParts,plist:vPList,settings:vSettings,gallery:vGallery})[c.v](c);
@@ -1637,6 +1691,9 @@ function pRecMap(){const top=stack[stack.length-1]||pRecSnap;let r=pRecSnap.get(
   for(const[id,t]of Object.entries(S.meta.pUsed||{}))put(id,t);
   r={m,t:Date.now()};pRecSnap.set(top,r);return r;}
 function pRecSort(ps){const{m,t}=pRecMap(),rec=p=>m.has(p.id)?m.get(p.id):((p.created||0)>t?9e15:0);
+  /* 自分で並び替えた種類（v182・表情）：p.ord の順。並び替えのあとに登録した部品（ord なし）は、いちばん前（新しい順） */
+  if(ps.some(p=>typeof p.ord==='number'))return ps.sort((a,b)=>{const oa=typeof a.ord==='number',ob=typeof b.ord==='number';
+    if(oa&&ob)return a.ord-b.ord;if(oa!==ob)return oa?1:-1;return(b.created||0)-(a.created||0)||(a.name||'').localeCompare(b.name||'','ja');});
   return ps.sort((a,b)=>rec(b)-rec(a)||(a.name||'').localeCompare(b.name||'','ja'));}
 function pUse(id){if(!id||id==='__new')return;S.meta.pUsed=S.meta.pUsed||{};S.meta.pUsed[vBase(id)]=Date.now();dbPut('meta',S.meta);}
 function chipSel(label,type,arr,attrs){arr=A_(arr);const ps=pRecSort(S.parts.filter(p=>p.type===type));
@@ -2160,6 +2217,7 @@ async function stampSwap(old,rec){const o=old.id,n=rec.id,so='st:'+o,sn='st:'+n,
     if(ch)await saveNow('works',w);}
   if(Array.isArray(S.meta.bsets)){let ch=false;for(const s of S.meta.bsets)for(const x of s.bubbles||[])if(x.type==='img'&&x.stamp===o){x.stamp=n;ch=true;}if(ch)S.meta.bsetsT=Date.now();}
   if(Array.isArray(S.meta.gachas)){let ch=false;for(const g of S.meta.gachas)if((g.ids||[]).includes(o)){g.ids=g.ids.map(v=>v===o?n:v);ch=true;}if(ch)S.meta.gachasT=Date.now();}
+  if(Array.isArray(S.meta.stFolders)){let ch=false;for(const g of S.meta.stFolders)if((g.ids||[]).includes(o)){g.ids=g.ids.map(v=>v===o?n:v);ch=true;}if(ch)S.meta.stFoldersT=Date.now();}
   if(S.meta.scat)S.meta.scat.src=fixSrc(S.meta.scat.src);
   for(const L of[S.meta.scatSaved,S.meta.scatRecent])if(Array.isArray(L))for(const r of L)if(r&&r.c)r.c.src=fixSrc(r.c.src);
   if(S.meta.scatSaved)S.meta.scatSavedT=Date.now();
@@ -2260,37 +2318,111 @@ function openGacha(onPull){const again=()=>openGacha(onPull);
   $$('[data-gdel]').forEach(b=>b.onclick=()=>{const L2=gachaList(),g=L2.find(x=>x.id===b.dataset.gdel);if(!g)return;
     let ok=true;try{ok=confirm(`ガチャ「${g.name}」を削除しますか？（中のセリフ画像と、もう置いた画像は消えません）`);}catch(_){}if(!ok)return;
     const n=L2.filter(x=>x!==g);if(!n.length)gachaEd=false;gachaSave(n);again();});}
+/* ===== セリフ画像のフォルダ（v183） =====
+   S.meta.stFolders=[{id,name,ids:[セリフ画像のid…（入れた順。最後が一番最近入れたもの）],created}]。stFoldersT：同期で新しい方を残すための日時。
+   セリフ画像は1つのフォルダにだけ入る。どのフォルダにも入っていないものは「未分類」に出す。
+   セリフ画像の画面は「フォルダ一覧 → フォルダの中の画像」の順で開く（部品ページ・仕上げの画面から呼び出すときも同じ） */
+function stfList(){return Array.isArray(S.meta.stFolders)?S.meta.stFolders.filter(f=>f&&f.id):[];}
+function stfSave(L){S.meta.stFolders=L;S.meta.stFoldersT=Date.now();return dbPut('meta',S.meta).catch(()=>{});}
+const stfIds=f=>(f.ids||[]).filter(id=>STAMPS.some(r=>r.id===id));/* 消したセリフ画像は数えない */
+const stfOf=id=>stfList().find(f=>(f.ids||[]).includes(id));
+function stfNone(){const s=new Set(stfList().flatMap(f=>f.ids||[]));return STAMPS.filter(r=>!s.has(r.id)).map(r=>r.id);}
+/* ids を fid のフォルダへ（fid が空なら未分類へ）。入れたものは、そのフォルダの「一番最近入れたもの」になる */
+function stfMove(ids,fid){const L=stfList();for(const f of L)f.ids=(f.ids||[]).filter(x=>!ids.includes(x));
+  if(fid){const f=L.find(x=>x.id===fid);if(f)f.ids.push(...ids);}return stfSave(L);}
+let stfEd=false;
 function openStamps(onPick,opt){opt=opt||{};const multi=!!(opt.multi&&onPick);if(multi&&!(opt.sel instanceof Set))opt.sel=new Set((opt.sel||[]).filter(id=>STAMPS.some(r=>r.id===id)));
   const again=()=>openStamps(onPick,opt);
-  openSheet(`<h2>セリフ画像${multi?'を選ぶ（いくつでも）':''}</h2>
-  <p class="hint" style="margin:-6px 0 12px">文字を書いた画像（手書きのセリフ・ロゴ・効果音など）を取り込んでおくと、あとから押すだけでコマに置けます。${multi?'<b>押すと選べます（もう一度押すと外れます）。選んだら、下の「選んだ画像を使う」を押します。</b>':onPick?'<b>押すとこのコマに置きます。</b>':'コマに置くときは、仕上げの画面の「セリフ画像」から選びます。'}</p>
-  <label class="switch" style="margin-bottom:10px"><input type="checkbox" id="stWhite" ${S.meta.stWhite!==false?'checked':''}><span>白い背景を透明にする<span class="hint">白い紙に書いた文字・白地の画像に。もともと背景が透明な PNG なら、オフでも大丈夫です。</span></span></label>
-  <label class="switch" style="margin-bottom:10px"><input type="checkbox" id="stCrop" ${S.meta.stCrop!==false?'checked':''}><span>取り込むときに、使う部分を選ぶ<span class="hint">画像を拡大して、必要なところだけを枠で囲んで取り込めます。取り込んだあとも「切抜」で、一部だけの画像を作れます。</span></span></label>
-  <div class="row"><label class="btn">＋ 画像を取り込む<input type="file" accept="image/*" multiple hidden id="stAdd"></label>${pasteBtn('stAdd')}</div>${pasteBox('stAdd')}
-  ${STAMPS.length?`<div class="stgrid">${stampsSorted().map(r=>`<div class="stc${multi&&opt.sel.has(r.id)?' sel':''}"><button type="button" class="stfav${stFav()[r.id]?' on':''}" data-stfav="${r.id}" aria-label="${esc(r.name)}に星を付ける" aria-pressed="${!!stFav()[r.id]}">${stFav()[r.id]?'★':'☆'}</button><button class="pick" data-stp="${r.id}" aria-label="${esc(r.name)}" ${multi?`aria-pressed="${opt.sel.has(r.id)}"`:''}><img src="${stampSrc(r)}" alt="" loading="lazy" decoding="async"></button><small>${esc(r.name)}</small><div class="acts"><button data-stcut="${r.id}" aria-label="${esc(r.name)}の一部を切り抜く">切抜</button><button data-stcol="${r.id}" aria-label="${esc(r.name)}を編集する">編集</button><button data-stren="${r.id}">名前</button><button class="d" data-stdel="${r.id}">削除</button></div></div>`).join('')}</div>`:'<p class="hint">まだありません。</p>'}
-  <div class="row">${multi?`<button class="btn" id="stUse">選んだ画像を使う（<b id="stN">${opt.sel.size}</b>枚）</button>`:''}<button class="btn ghost" id="stClose">${multi?'やめる':'閉じる'}</button></div>`);
-  if(multi)$('#stUse').onclick=()=>{closeSheet();onPick([...opt.sel]);};
-  $('#stWhite').onchange=e=>{S.meta.stWhite=e.target.checked;dbPut('meta',S.meta);};
-  $('#stCrop').onchange=e=>{S.meta.stCrop=e.target.checked;dbPut('meta',S.meta);};
+  const keepY=()=>{const y=$('#sheetBody').scrollTop;again();$('#sheetBody').scrollTop=y;};
+  const on=(sel,fn)=>{const e=$(sel);if(e)e.onclick=fn;};
+  const FL=stfList(),none=stfNone();
+  let inF=null;if(opt.f&&opt.f!=='__none'){inF=FL.find(f=>f.id===opt.f)||null;if(!inF){opt.f=undefined;opt.mv=null;opt.dest=false;}}
+  const mv=opt.mv instanceof Set?opt.mv:null;
+  const lastOf=ids=>{for(let i=ids.length-1;i>=0;i--){const r=STAMPS.find(x=>x.id===ids[i]);if(r)return r;}return null;};
+  /* フォルダのカード：名前・枚数と、一番最近入れたセリフ画像 */
+  const fCard=(id,name,ids,attr)=>{const r=lastOf(ids),k=multi&&!opt.dest?ids.filter(x=>opt.sel.has(x)).length:0;
+    return `<button type="button" class="stfc${id==='__none'?' none':''}" ${attr} aria-label="${esc(name)}（${ids.length}枚）">${k?`<em class="stfk">✓${k}</em>`:''}<span class="th">${r?`<img src="${stampSrc(r)}" alt="" loading="lazy" decoding="async">`:'<i aria-hidden="true">📁</i>'}</span><b>📁 ${esc(name)}</b><small>${ids.length}枚${r?`・最新：${esc(r.name)}`:''}</small></button>`;};
+  const useBtn=multi?`<button class="btn" id="stUse">選んだ画像を使う（<b id="stN">${opt.sel.size}</b>枚）</button>`:'';
+  const closeBtn=`<button class="btn ghost" id="stClose">${multi?'やめる':'閉じる'}</button>`;
+  const stCard=r=>{const sel=mv?mv.has(r.id):(multi&&opt.sel.has(r.id));
+    return `<div class="stc${sel?' sel':''}"><button type="button" class="stfav${stFav()[r.id]?' on':''}" data-stfav="${r.id}" aria-label="${esc(r.name)}に星を付ける" aria-pressed="${!!stFav()[r.id]}">${stFav()[r.id]?'★':'☆'}</button><button class="pick" data-stp="${r.id}" aria-label="${esc(r.name)}" ${multi||mv?`aria-pressed="${sel}"`:''}><img src="${stampSrc(r)}" alt="" loading="lazy" decoding="async"></button><small>${esc(r.name)}</small>${mv?'':`<div class="acts"><button data-stcut="${r.id}" aria-label="${esc(r.name)}の一部を切り抜く">切抜</button><button data-stcol="${r.id}" aria-label="${esc(r.name)}を編集する">編集</button><button data-stren="${r.id}">名前</button><button data-stmv="${r.id}" aria-label="${esc(r.name)}を別のフォルダへ移す">移動</button><button class="d" data-stdel="${r.id}">削除</button></div>`}</div>`;};
+  let html;
+  if(mv&&opt.dest){
+    /* 移動先のフォルダを選ぶ */
+    html=`<h2>移動先のフォルダを選ぶ</h2><p class="hint" style="margin:-6px 0 12px">選んだ <b>${mv.size}</b> 枚を入れるフォルダを押してください。</p>
+    <div class="stflist">${FL.map(f=>fCard(f.id,f.name,stfIds(f),`data-stdest="${f.id}"`)).join('')}${fCard('__none','未分類',none,'data-stdest="__none"')}</div>
+    <div class="row"><button class="btn ghost" id="stfNewMv">＋ 新しいフォルダを作って入れる</button></div>
+    <div class="row"><button class="btn ghost wide" id="stfMvBack">‹ 戻る</button></div>`;
+  }else if(!opt.f){
+    /* フォルダ一覧 */
+    html=`<h2>セリフ画像${multi?'を選ぶ（いくつでも）':''}</h2>
+    <p class="hint" style="margin:-6px 0 12px">フォルダを押すと、中のセリフ画像が出ます。${multi?'<b>いくつかのフォルダから選べます。選んだら、下の「選んだ画像を使う」を押します。</b>':onPick?'<b>画像を押すと、このコマに置きます。</b>':''}</p>
+    <div class="stflist">${FL.map(f=>`<div class="stfw">${fCard(f.id,f.name,stfIds(f),`data-stf="${f.id}"`)}${stfEd?`<div class="acts"><button data-stfren="${f.id}">名前</button><button class="d" data-stfdel="${f.id}">削除</button></div>`:''}</div>`).join('')}${none.length||!FL.length?`<div class="stfw">${fCard('__none','未分類',none,'data-stf="__none"')}</div>`:''}</div>
+    <div class="row"><button class="btn ghost" id="stfNew">＋ 新しいフォルダ</button>${FL.length?`<button class="btn ghost ${stfEd?'onb':''}" id="stfEdB">${stfEd?'✓ 整理を終える':'✎ 名前・削除'}</button>`:''}</div>
+    <div class="row">${useBtn}${closeBtn}</div>`;
+  }else{
+    /* フォルダの中 */
+    const ids=new Set(inF?stfIds(inF):none),name=inF?inF.name:'未分類',list=stampsSorted().filter(r=>ids.has(r.id));
+    html=`<h2>📁 ${esc(name)}</h2>
+    ${mv?`<div class="banner info">移す画像を押して選んでください。選んだら、下の「移動先を選ぶ」を押します。</div>`:`<p class="hint" style="margin:-6px 0 12px">文字を書いた画像（手書きのセリフ・ロゴ・効果音など）を取り込んでおくと、あとから押すだけでコマに置けます。${multi?'<b>押すと選べます（もう一度押すと外れます）。選んだら、下の「選んだ画像を使う」を押します。</b>':onPick?'<b>押すとこのコマに置きます。</b>':'コマに置くときは、仕上げの画面の「セリフ画像」から選びます。'}${inF?'取り込んだ画像は、このフォルダに入ります。':''}</p>
+    <label class="switch" style="margin-bottom:10px"><input type="checkbox" id="stWhite" ${S.meta.stWhite!==false?'checked':''}><span>白い背景を透明にする<span class="hint">白い紙に書いた文字・白地の画像に。もともと背景が透明な PNG なら、オフでも大丈夫です。</span></span></label>
+    <label class="switch" style="margin-bottom:10px"><input type="checkbox" id="stCrop" ${S.meta.stCrop!==false?'checked':''}><span>取り込むときに、使う部分を選ぶ<span class="hint">画像を拡大して、必要なところだけを枠で囲んで取り込めます。取り込んだあとも「切抜」で、一部だけの画像を作れます。</span></span></label>
+    <div class="row"><label class="btn">＋ 画像を取り込む<input type="file" accept="image/*" multiple hidden id="stAdd"></label>${pasteBtn('stAdd')}</div>${pasteBox('stAdd')}`}
+    ${list.length?`<div class="stgrid">${list.map(stCard).join('')}</div>`:'<p class="hint">このフォルダには、まだ画像がありません。</p>'}
+    ${mv?`<div class="row"><button class="btn" id="stMvGo" ${mv.size?'':'disabled'}>移動先を選ぶ（<b id="stMvN">${mv.size}</b>枚）</button><button class="btn ghost" id="stMvEnd">やめる</button></div>`
+    :`${list.length?'<div class="row"><button class="btn ghost" id="stMvStart">📁 まとめて別のフォルダへ移す</button></div>':''}
+    <div class="row"><button class="btn ghost" id="stfBack">‹ フォルダ一覧</button>${useBtn}${closeBtn}</div>`}`;
+  }
+  openSheet(html);
+  if(multi)on('#stUse',()=>{closeSheet();onPick([...opt.sel]);});
+  /* フォルダ一覧・移動先 */
+  $$('[data-stf]').forEach(b=>b.onclick=()=>{opt.f=b.dataset.stf;stfEd=false;again();$('#sheetBody').scrollTop=0;});
+  const askName=def=>{try{return prompt('フォルダの名前',def);}catch(_){return def;}};
+  const newFolder=()=>{const nm=askName(`フォルダ${stfList().length+1}`);if(nm===null)return null;const f={id:uid(),name:(nm||'').trim()||`フォルダ${stfList().length+1}`,ids:[],created:Date.now()};return f;};
+  on('#stfNew',async()=>{const f=newFolder();if(!f)return;await stfSave([...stfList(),f]);toast(`フォルダ「${f.name}」を作りました`);opt.f=f.id;again();});
+  on('#stfEdB',()=>{stfEd=!stfEd;keepY();});
+  $$('[data-stfren]').forEach(b=>b.onclick=async()=>{const L=stfList(),f=L.find(x=>x.id===b.dataset.stfren);if(!f)return;const nm=askName(f.name);if(nm===null)return;f.name=nm.trim()||f.name;await stfSave(L);keepY();});
+  $$('[data-stfdel]').forEach(b=>b.onclick=async()=>{const L=stfList(),f=L.find(x=>x.id===b.dataset.stfdel);if(!f)return;
+    let ok=true;try{ok=confirm(`フォルダ「${f.name}」を削除しますか？（中のセリフ画像は消えず、「未分類」に移ります）`);}catch(_){}if(!ok)return;
+    const n=L.filter(x=>x!==f);if(!n.length)stfEd=false;await stfSave(n);keepY();});
+  $$('[data-stdest]').forEach(b=>b.onclick=async()=>{const id=b.dataset.stdest,ids=[...mv];const f=stfList().find(x=>x.id===id);
+    await stfMove(ids,id==='__none'?'':id);toast(`${ids.length}枚を「${f?f.name:'未分類'}」に移しました`);opt.mv=null;opt.dest=false;again();});
+  on('#stfNewMv',async()=>{const f=newFolder();if(!f)return;const ids=[...mv];await stfSave([...stfList(),f]);await stfMove(ids,f.id);
+    toast(`フォルダ「${f.name}」を作って、${ids.length}枚を入れました`);opt.mv=null;opt.dest=false;again();});
+  on('#stfMvBack',()=>{opt.dest=false;again();});
+  /* フォルダの中 */
+  on('#stfBack',()=>{opt.f=undefined;opt.mv=null;again();$('#sheetBody').scrollTop=0;});
+  on('#stMvStart',()=>{opt.mv=new Set();again();});
+  on('#stMvEnd',()=>{opt.mv=null;keepY();});
+  on('#stMvGo',()=>{if(!mv||!mv.size)return;opt.dest=true;again();$('#sheetBody').scrollTop=0;});
+  $$('[data-stmv]').forEach(b=>b.onclick=()=>{opt.mv=new Set([b.dataset.stmv]);opt.dest=true;again();$('#sheetBody').scrollTop=0;});
+  const wh=$('#stWhite');if(wh)wh.onchange=e=>{S.meta.stWhite=e.target.checked;dbPut('meta',S.meta);};
+  const cr=$('#stCrop');if(cr)cr.onchange=e=>{S.meta.stCrop=e.target.checked;dbPut('meta',S.meta);};
   $$('[data-stfav]').forEach(b=>b.onclick=()=>{const F=stFav(),id=b.dataset.stfav;if(F[id])delete F[id];else F[id]=Date.now();S.meta.stFav=F;dbPut('meta',S.meta);
-    const y=$('#sheetBody').scrollTop;again();$('#sheetBody').scrollTop=y;toast(F[id]?'星を付けました（一覧の前に出ます）':'星を外しました');});
-  $$('[data-stcol]').forEach(b=>b.onclick=()=>{const r0=STAMPS.find(x=>x.id===b.dataset.stcol);if(!r0)return;stampColorEd(r0,(nr,oldId)=>{if(nr&&multi){if(oldId){if(opt.sel.has(oldId)){opt.sel.delete(oldId);opt.sel.add(nr.id);}}else opt.sel.add(nr.id);}
+    keepY();toast(F[id]?'星を付けました（一覧の前に出ます）':'星を外しました');});
+  /* 新しくできたセリフ画像（編集で別に保存・切抜）は、元と同じフォルダに入れる */
+  const sameFolder=async(srcId,newId)=>{const f=stfOf(srcId);if(f)await stfMove([newId],f.id);};
+  $$('[data-stcol]').forEach(b=>b.onclick=()=>{const r0=STAMPS.find(x=>x.id===b.dataset.stcol);if(!r0)return;stampColorEd(r0,async(nr,oldId)=>{if(nr&&multi){if(oldId){if(opt.sel.has(oldId)){opt.sel.delete(oldId);opt.sel.add(nr.id);}}else opt.sel.add(nr.id);}
+    if(nr&&!oldId)await sameFolder(r0.id,nr.id);
     if(oldId&&stampRedraw)stampRedraw();again();});});
   /* 切抜：元はそのまま残して、切り抜いた画像を新しく足す */
   $$('[data-stcut]').forEach(b=>b.onclick=async()=>{const r0=STAMPS.find(x=>x.id===b.dataset.stcut);if(!r0)return;let im;try{im=await imgOfBlob(r0.blob);}catch(_){return toast('画像を開けませんでした');}
     const R=await cropStamp(im,{sub:r0.name});if(!R||R==='all')return;
-    try{const nr=await addStamp(r0.blob,false,R,r0.name+'（切り抜き）');toast('切り抜いた画像を足しました');if(multi)opt.sel.add(nr.id);}catch(_){toast('切り抜けませんでした（透明なところだけです）');}again();});
-  $('#stAdd').onchange=async e=>{const fs=[...e.target.files];e.target.value='';const white=$('#stWhite').checked;let n=0,last=null;
+    try{const nr=await addStamp(r0.blob,false,R,r0.name+'（切り抜き）');await sameFolder(r0.id,nr.id);toast('切り抜いた画像を足しました');if(multi)opt.sel.add(nr.id);}catch(_){toast('切り抜けませんでした（透明なところだけです）');}again();});
+  const ad=$('#stAdd');if(ad)ad.onchange=async e=>{const fs=[...e.target.files];e.target.value='';const white=$('#stWhite').checked;let n=0,last=null;const got=[];
     const crop=$('#stCrop').checked;let i=0;
     for(const f of fs){i++;let R=null;
       if(crop){let im=null;try{im=await imgOfBlob(f);}catch(_){}
         if(im){R=await cropStamp(im,{sub:(fs.length>1?`${i}／${fs.length}枚目　`:'')+(f.name||'')});if(R===null)continue;if(R==='all')R=null;}}
-      try{last=await addStamp(f,white,R);n++;}catch(_){toast((f.name||'画像')+' は取り込めませんでした');}}
-    if(n){toast(n+'枚取り込みました');if(multi){/* 取り込んだものは選んだことにする */for(const r of STAMPS.slice(-n))opt.sel.add(r.id);again();return;}if(onPick&&n===1&&fs.length===1){closeSheet();onPick(last.id);return;}again();}};
-  $$('[data-stp]').forEach(b=>b.onclick=()=>{if(!onPick)return toast('仕上げの画面で選ぶと、コマに置けます');
-    if(multi){const id=b.dataset.stp,on=!opt.sel.has(id);if(on)opt.sel.add(id);else opt.sel.delete(id);b.closest('.stc').classList.toggle('sel',on);b.setAttribute('aria-pressed',on);$('#stN').textContent=opt.sel.size;return;}
-    closeSheet();onPick(b.dataset.stp);});
-  $$('[data-stren]').forEach(b=>b.onclick=async()=>{const r=STAMPS.find(x=>x.id===b.dataset.stren);const nm=prompt('新しい名前',r.name);if(nm===null)return;r.name=nm.trim()||r.name;await dbPut('stamps',r);again();});
+      try{last=await addStamp(f,white,R);got.push(last.id);n++;}catch(_){toast((f.name||'画像')+' は取り込めませんでした');}}
+    if(n&&inF)await stfMove(got,inF.id);/* 開いているフォルダに入れる */
+    if(n){toast(n+'枚取り込みました');if(multi){/* 取り込んだものは選んだことにする */for(const id of got)opt.sel.add(id);again();return;}if(onPick&&n===1&&fs.length===1){closeSheet();onPick(last.id);return;}again();}};
+  $$('[data-stp]').forEach(b=>b.onclick=()=>{const id=b.dataset.stp;
+    if(mv){const on2=!mv.has(id);if(on2)mv.add(id);else mv.delete(id);b.closest('.stc').classList.toggle('sel',on2);b.setAttribute('aria-pressed',on2);$('#stMvN').textContent=mv.size;$('#stMvGo').disabled=!mv.size;return;}
+    if(!onPick)return toast('仕上げの画面で選ぶと、コマに置けます');
+    if(multi){const on2=!opt.sel.has(id);if(on2)opt.sel.add(id);else opt.sel.delete(id);b.closest('.stc').classList.toggle('sel',on2);b.setAttribute('aria-pressed',on2);$('#stN').textContent=opt.sel.size;return;}
+    closeSheet();onPick(id);});
+  $$('[data-stren]').forEach(b=>b.onclick=async()=>{const r=STAMPS.find(x=>x.id===b.dataset.stren);const nm=prompt('新しい名前',r.name);if(nm===null)return;r.name=nm.trim()||r.name;await dbPut('stamps',r);keepY();});
   $$('[data-stdel]').forEach(b=>b.onclick=async()=>{const id=b.dataset.stdel;const r=STAMPS.find(x=>x.id===id);const n=stampUses(id);
     if(!confirm(n?`「${r.name}」は ${n} か所のコマに置いてあります。削除すると、コマからも消えます。削除しますか？`:`「${r.name}」を削除しますか？`))return;
     await dbDel('stamps',id);markDeleted(id);STAMPS=STAMPS.filter(x=>x.id!==id);delete stampImg[id];if(stampUrl[id]){URL.revokeObjectURL(stampUrl[id]);delete stampUrl[id];}
@@ -2298,7 +2430,7 @@ function openStamps(onPick,opt){opt=opt||{};const multi=!!(opt.multi&&onPick);if
       for(const x of c.bubbles)if(x.type==='scatter'&&(x.src||[]).includes('st:'+id)){x.src=x.src.filter(v=>v!=='st:'+id);if(!x.src.length)x.src=['heart'];ch=true;}}if(ch)await saveNow('works',w);}
     if(Array.isArray(S.meta.bsets)){S.meta.bsets=S.meta.bsets.map(s=>Object.assign(s,{bubbles:s.bubbles.filter(x=>!(x.type==='img'&&x.stamp===id))})).filter(s=>s.bubbles.length);S.meta.bsetsT=Date.now();dbPut('meta',S.meta);}
     if(multi)opt.sel.delete(id);if(onPick&&!multi&&typeof cSel!=='undefined')cSel=null;again();});
-  $('#stClose').onclick=()=>{closeSheet();if(onPick&&stampRedraw)render(true);if(opt.onClose)opt.onClose();};
+  on('#stClose',()=>{closeSheet();if(onPick&&stampRedraw)render(true);if(opt.onClose)opt.onClose();});
   {const n=$('#stmN');if(n)n.textContent=STAMPS.length;}
 }
 /* 色えらび（よく使う色＋好きな色） */
@@ -2677,6 +2809,7 @@ function cHistBtns(){const u=document.getElementById('cUndo'),r=document.getElem
   u.disabled=!cHist.undo.length;u.querySelector('i').textContent=cHist.undo.length?`（${cHist.undo.length}）`:'';
   r.hidden=!cHist.redo.length;r.querySelector('i').textContent=cHist.redo.length?`（${cHist.redo.length}）`:'';}
 let cSel=null,panMode=false,stampPickReplace=false,ctlTab='text',colSub='text';
+let cSlide='';/* 矢印でコマを替えたときの動き（l・r） */
 const cZ={key:'',z:1,x:0,y:0};/* 仕上げの見本の拡大（v172）：z＝倍率、x・y＝ずらし（画面の px） */
 function vComic(c){
   const w=byId('works',c.id);if(!w){stack.pop();return render();}
@@ -2692,12 +2825,18 @@ function vComic(c){
   <div id="cctl"></div>
   ${w.lines[i]?`<div class="sec noedit"><h2>セリフ・メモ <small>作品の画面で書いたもの</small></h2><p class="memo">${esc(w.lines[i])}</p></div>`:''}
   <div class="row noedit"><button class="btn ghost" id="saveOne">この1枚を保存</button><button class="btn" id="expAll">4枚を書き出す</button></div>
-  <p class="hint noedit">吹き出しは押すと選べます。選んだ吹き出しは指で動かせます。青い丸を動かすと、しっぽの向きが変わります。<br>コマは2本指で広げると拡大できます（PC は Ctrl＋ホイール）。拡大中は、何もないところを1本指でなぞると見る場所が動きます。右上の「🔍 ✕」で元に戻ります。<br>${SC_HELP}</p>`;
+  <p class="hint noedit">吹き出しは押すと選べます。選んだ吹き出しは指で動かせます。青い丸を動かすと、しっぽの向きが変わります。<br>コマは2本指で広げると拡大できます（PC はマウスのホイール）。拡大中は、何もないところを1本指（PC はマウス）でなぞると見る場所が動きます（PC は右ボタン・ホイールボタンでつかむと、吹き出しの上でも動かせます）。上の ◁ ▷ で、となりのコマ（起承転結）へ移れます。右上の「🔍 ✕」で元に戻ります。<br>${SC_HELP}</p>`;
   /* 戻す・進む：作品が替わったか、ほかの画面で変わっていたら、はじめから */
   {const j=JSON.stringify(w.comps||[]);if(cHist.wid!==w.id||cHist.last!==j){cHist.wid=w.id;cHist.undo=[];cHist.redo=[];cHist.last=j;cHist.t=0;}}
   const histGo=(from,to)=>{const d=from.pop();if(d==null)return;to.push(cHist.last);cHist.last=d;cHist.t=0;w.comps=JSON.parse(d);cSel=null;save('works',w);render(true);};
   $('#cUndo').onclick=()=>histGo(cHist.undo,cHist.redo);$('#cRedo').onclick=()=>histGo(cHist.redo,cHist.undo);cHistBtns();
   const cv=$('#cv'),wrap=$('#cwrap');
+  /* 上の矢印（v184）：押すと、となりのコマ（起↔承↔転↔結）の仕上げへ。戻るの履歴は増やさない */
+  {const nP=Math.max(4,(w.panels||[]).length),hn=$('#hnav');
+    hn.innerHTML=`<button type="button" id="cPrevP" ${i<=0?'disabled':''} aria-label="前のコマ（${ROLE[i-1]||''}）">◁</button><b aria-live="polite">${ROLE[i]||i+1}</b><button type="button" id="cNextP" ${i>=nP-1?'disabled':''} aria-label="次のコマ（${ROLE[i+1]||''}）">▷</button>`;hn.hidden=false;
+    const goP=d=>{const k=i+d;if(k<0||k>=nP)return;flush();cSel=null;panMode=false;scatMode=false;scatSavMore=false;cZ.key='';cur().i=k;cSlide=d<0?'l':'r';render();};
+    $('#cPrevP').onclick=()=>goP(-1);$('#cNextP').onclick=()=>goP(1);
+    if(cSlide){wrap.classList.add('sl-'+cSlide);cSlide='';}}
   const dpr=Math.min(2,window.devicePixelRatio||1);
   const ctx=cv.getContext('2d');let img=null,geoms=[],raf=0,W=1,H=1,unit=1;
   /* 拡大（v172）：2本指で広げる・PC は Ctrl＋ホイール（トラックパッドのピンチ）。cZ は描き直し（render）をまたいで残し、コマや作品が替わったら元に戻す */
@@ -2706,7 +2845,7 @@ function vComic(c){
   const fitCv=()=>{const cssW=wrap.clientWidth||1,zq=Math.min(3,Math.max(1,Math.round(cZ.z*2)/2));const nw=Math.min(2400,Math.round(cssW*dpr*zq));unit=nw/(cssW*cZ.z);if(nw===cv.width&&W>1)return false;cv.width=nw;cv.height=Math.round(nw*EH/EW);W=cv.width;H=cv.height;unit=W/(cssW*cZ.z);return true;};
   const applyZ=()=>{const cw=wrap.clientWidth,ch=wrap.clientHeight;cZ.z=Math.min(5,Math.max(1,cZ.z));if(cZ.z<1.02){cZ.z=1;cZ.x=0;cZ.y=0;}
     cZ.x=Math.min(0,Math.max(cw-cw*cZ.z,cZ.x));cZ.y=Math.min(0,Math.max(ch-ch*cZ.z,cZ.y));
-    cv.style.transformOrigin='0 0';cv.style.transform=cZ.z>1?`translate(${cZ.x}px,${cZ.y}px) scale(${cZ.z})`:'';
+    cv.style.transformOrigin='0 0';cv.style.transform=cZ.z>1?`translate(${cZ.x}px,${cZ.y}px) scale(${cZ.z})`:'';cv.classList.toggle('zin',cZ.z>1);
     const zb=$('#zReset');if(zb){zb.hidden=cZ.z<=1;$('#zVal').textContent=cZ.z.toFixed(1);}};
   const zEnd=()=>{if(fitCv())draw();else unit=W/((wrap.clientWidth||1)*cZ.z);};/* 拡大が決まったら、こまかさを合わせて描き直す */
   fitCv();applyZ();
@@ -2761,11 +2900,16 @@ function vComic(c){
     if(pinchHold){if(!ptrs.size)pinchHold=false;return;}
     upOne(e);};
   cv.onpointerup=upAll;cv.onpointercancel=upAll;
-  /* PC：Ctrl＋ホイール（トラックパッドで広げる）で拡大。ふつうのホイールは画面のスクロールのまま */
-  let wheelT=0;cv.onwheel=e=>{if(!e.ctrlKey)return;e.preventDefault();const r=wrap.getBoundingClientRect(),mx=e.clientX-r.left,my=e.clientY-r.top,z0=cZ.z,z=Math.min(5,Math.max(1,z0*Math.exp(-e.deltaY*.01)));
+  /* PC（v184）：ホイールで、マウスのある所を中心に拡大・縮小。Ctrl＋ホイール（トラックパッドで広げる）も同じ。
+     元の大きさのまま下へ回したとき（もう縮められないとき）は、ふつうに画面をスクロールする */
+  let wheelT=0;cv.onwheel=e=>{const dy=e.deltaY*(e.deltaMode===1?33:e.deltaMode===2?400:1);if(!e.ctrlKey&&cZ.z<=1&&dy>0)return;
+    e.preventDefault();const r=wrap.getBoundingClientRect(),mx=e.clientX-r.left,my=e.clientY-r.top,z0=cZ.z,z=Math.min(5,Math.max(1,z0*Math.exp(-dy*(e.ctrlKey?.01:.0015))));
     cZ.x=mx-(mx-cZ.x)/z0*z;cZ.y=my-(my-cZ.y)/z0*z;cZ.z=z;applyZ();clearTimeout(wheelT);wheelT=setTimeout(zEnd,200);};
+  cv.oncontextmenu=e=>e.preventDefault();/* 右ボタンは見る場所を動かすのに使う */
   function downOne(e){
     const p=pt(e);cv.setPointerCapture(e.pointerId);
+    /* PC（v184）：ホイールボタン・右ボタンでつかむと、吹き出しの上でも見る場所を動かす（拡大しているとき） */
+    if(e.pointerType==='mouse'&&e.button>0){e.preventDefault();drag={k:'none',p,cx:e.clientX,cy:e.clientY,vx:cZ.x,vy:cZ.y,panV:true};return;}
     /* ちりばめ：なぞった線を記録して、その線にそってちりばめる */
     if(scatMode){const nb=Object.assign({id:uid(),type:'scatter',x:p.x/W,y:p.y/H,path:[[0,0]],seed:(Math.random()*4294967295)>>>0},scatPick(scatDef()));
       comp.bubbles.push(nb);cSel=comp.bubbles.length-1;drag={k:'scat',b:nb,p};redraw();return;}
@@ -3003,7 +3147,7 @@ let partTab='chara';
 const TEXT_PH={chara:'a petite girl with short black hair and brown eyes',outfit:'wearing a black bikini',action:'standing and looking back over her shoulder',face:'smiling brightly',body:'sweating a little',inter:'the girl hugs the boy from behind',bg:'on a sunny beach with a clear blue sky',camera:'full body shot',light:'soft afternoon light',style:'anime illustration with clean lines'};
 function vParts(){
   /* 部品の種類を1画面に並べ、押すとその種類の一覧へ */
-  setHead('部品');
+  setHead('部品');pReorder=false;
   view.innerHTML=`${mergeBanner()}<p class="hint" style="margin:0 0 10px">種類を選ぶと、その部品の一覧が出ます。</p>
   <div class="pcat" style="margin-bottom:8px"><button data-g="1" style="--c:#868e96"><b>🖼 画像集</b><span class="n" id="galN">…</span><small>アプリに入っている画像をすべて見る・消す</small></button><button data-stm="1" style="--c:#e8590c"><b>💬 セリフ画像</b><span class="n" id="stmN">${STAMPS.length}</span><small>取り込む・切り抜く・名前を変える・消す</small></button></div>
   <div class="pcat">${PT_ORDER.map(t=>{const n=S.parts.filter(p=>p.type===t).length;return `<button data-t="${t}" style="--c:${CATC[t]}"><b>${pic(t)}${PT[t].label}</b><span class="n">${n}</span><small>${esc(PT[t].namePh.replace(/^例：/,'例：'))}</small></button>`;}).join('')}</div>`;
@@ -3098,9 +3242,44 @@ function openGalItem(x){
   }
   $('#gClose').onclick=back;
 }
+/* ===== 表情の一覧（v182） =====
+   シーンの表情の欄と同じ、画像を並べた表示にする。押すと部品を直す。
+   「⇅ 並び替え」を押すと、画像を指でつかんで動かせる。並びは p.ord に入れ、シーンの表情の欄も同じ並びになる */
+const ORD_TYPES=['face'];
+let pReorder=false;
+function vPGrid(t,T){
+  const list=pRecSort(S.parts.filter(p=>p.type===t));const R=pReorder;
+  view.innerHTML=`
+  ${R?'':mergeBanner(t)+simBanner(t)}<p class="hint" style="margin:0 0 12px">${R?'画像を指でつかんで、置きたい所まで動かしてください。終わったら「✓ 完了」を押します。':esc(T.hint)+'（押すと直せます）'}</p>
+  ${list.length?`<div class="pgrid fgrid plgrid${R?' reord':''}" id="plGrid">${list.map(p=>`<div class="gwrap" data-oid="${p.id}"><button type="button" class="gbtn" data-id="${p.id}" aria-label="${esc(p.name||'名前なし')}" title="${esc(p.tags||'')}"><span class="gi" ${p.img?`style="${cropBg(p)}"`:''}>${p.img?'':'画像なし'}</span><small>${esc(p.name||'名前なし')}</small></button>${R?'':starMini(p,`data-pstar="${p.id}"`)}</div>`).join('')}</div>`
+  :`<div class="empty"><b>${T.label}はまだありません</b>「＋ 新しい${T.label}」で登録します。</div>`}
+  <div class="fabbar">${list.length>1?`<button class="fab ord${R?' on':''}" id="ordBtn">${R?'✓ 完了':'⇅ 並び替え'}</button>`:''}${R?'':`<button class="fab" id="newPart">＋ 新しい${T.label}</button>`}</div>`;
+  const ob=$('#ordBtn');if(ob)ob.onclick=()=>{pReorder=!pReorder;if(!pReorder)toast('並びを保存しました');render(true);};
+  if(!R){$$('.gbtn',view).forEach(b=>b.onclick=()=>openPart(b.dataset.id,null,()=>render(true)));
+    $$('[data-pstar]',view).forEach(b=>b.onclick=async e=>{e.stopPropagation();const p=P_(b.dataset.pstar);if(!p)return;await starFlip('parts',p);starMiniUp(b,p);});
+    $('#newPart').onclick=()=>openPart(null,t,()=>render(true));mergeWire(t);simWire(t);return;}
+  /* 並び替え：つかんだ画像の影を指に付けて動かし、元の画像（うすく表示）を指の下の位置へ入れかえる。画面の上下の端では自動で動く */
+  const grid=$('#plGrid');if(!grid)return;
+  const saveOrd=async()=>{const ids=$$('.gwrap',grid).map(x=>x.dataset.oid);
+    for(let i=0;i<ids.length;i++){const p=P_(ids[i]);if(p&&p.ord!==i){p.ord=i;await saveNow('parts',p);}}};
+  let D=null;
+  const endDrag=async()=>{if(!D)return;const d=D;D=null;cancelAnimationFrame(d.raf);d.ghost.remove();d.el.classList.remove('lift');await saveOrd();};
+  grid.onpointerdown=e=>{const el=e.target.closest('.gwrap');if(!el||D||(e.button&&e.button!==0))return;e.preventDefault();
+    const r=el.getBoundingClientRect(),ghost=el.cloneNode(true);ghost.className='gwrap ghost';Object.assign(ghost.style,{width:r.width+'px',height:r.height+'px',left:r.left+'px',top:r.top+'px'});document.body.appendChild(ghost);
+    el.classList.add('lift');try{grid.setPointerCapture(e.pointerId);}catch(_){}
+    D={el,ghost,dx:e.clientX-r.left,dy:e.clientY-r.top,x:e.clientX,y:e.clientY,raf:0};
+    const tick=()=>{if(!D)return;const H=innerHeight,y=D.y,v=y<90?-(90-y)/6:y>H-150?(y-(H-150))/6:0;if(v){scrollBy(0,v);place();}D.raf=requestAnimationFrame(tick);};D.raf=requestAnimationFrame(tick);};
+  const place=()=>{if(!D)return;D.ghost.style.left=(D.x-D.dx)+'px';D.ghost.style.top=(D.y-D.dy)+'px';
+    const under=document.elementFromPoint(D.x,D.y),tg=under&&under.closest&&under.closest('#plGrid .gwrap');if(!tg||tg===D.el)return;
+    const all=$$('.gwrap',grid),from=all.indexOf(D.el),to=all.indexOf(tg);grid.insertBefore(D.el,from<to?tg.nextSibling:tg);};
+  grid.onpointermove=e=>{if(!D)return;D.x=e.clientX;D.y=e.clientY;place();};
+  grid.onpointerup=grid.onpointercancel=()=>endDrag();
+  grid.onlostpointercapture=()=>endDrag();
+}
 function vPList(c){
   const t=c.t||partTab;partTab=t;const T=PT[t];
   setHead((CATI[t]?CATI[t]+' ':'')+T.label);
+  if(ORD_TYPES.includes(t))return vPGrid(t,T);
   const list=S.parts.filter(p=>p.type===t).sort((a,b)=>(a.name||'').localeCompare(b.name||'','ja'));
   view.innerHTML=`
   ${mergeBanner(t)}${simBanner(t)}<p class="hint" style="margin:0 0 12px">${esc(T.hint)}</p>${t==='depth'?dpListTop():''}
@@ -3334,8 +3513,8 @@ function openPart(id,type,onSave){
     if(p.img&&CROP&&!(p.crop&&p.crop.a>0)){const im=new Image();im.onload=()=>{p.crop=Object.assign({x:.5,y:.5,z:1},p.crop||{},{a:im.naturalWidth/Math.max(1,im.naturalHeight)});paintImg();};im.src=tmpUrl;}
     paintImg();};
   showImg();
-  $('#pImgIn').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;p.img=await makeThumb(f,512);delete p.crop;showImg();};
-  $('#pImgDel').onclick=()=>{p.img=null;delete p.crop;showImg();};
+  $('#pImgIn').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;p.img=await makeThumb(f,512);delete p.crop;delete p.imgSq;showImg();};
+  $('#pImgDel').onclick=()=>{p.img=null;delete p.crop;delete p.imgSq;showImg();};
   if(CROP){const ph=$('#pImgPh');let drag=null;
     const setC=o=>{const c=cropFix(Object.assign({x:.5,y:.5,z:1,a:1},p.crop||{},o));p.crop={x:+c.x.toFixed(4),y:+c.y.toFixed(4),z:+c.z.toFixed(3),a:c.a};paintImg();};
     ph.onpointerdown=e=>{if(!p.img)return;e.preventDefault();ph.setPointerCapture(e.pointerId);const c=cropFix(p.crop||{a:1});drag={x:e.clientX,y:e.clientY,cx:c.x,cy:c.y,W:c.W,H:c.H,B:ph.clientWidth};};
@@ -3374,7 +3553,7 @@ function openPart(id,type,onSave){
       if(ch){add++;await saveNow('scenes',s);}}
     return{add,skip};};
   $('#pCancel').onclick=closeSheet;
-  $('#pSave').onclick=async()=>{const made=await poolMake();read(p);const i=S.parts.findIndex(x=>x.id===p.id);if(i>=0)S.parts[i]=p;else S.parts.push(p);await saveNow('parts',p);
+  $('#pSave').onclick=async()=>{const made=await poolMake();read(p);await faceBake(p);const i=S.parts.findIndex(x=>x.id===p.id);if(i>=0)S.parts[i]=p;else S.parts.push(p);await saveNow('parts',p);
     const msg=[];if(made.length)msg.push(`部品「${made.join('」「')}」を作りました`);
     /* 消した派生を選んでいたシーンは、基本の部品にする */
     const gone=new Set(((src&&src.vars)||[]).filter(v=>!(p.vars||[]).some(x=>x.id===v.id)).map(v=>p.id+VSEP+v.id));
@@ -3606,7 +3785,7 @@ function openSyncHelp(){
 const blobOf=async v=>v==null?null:(v instanceof Blob)?v:(typeof v==='function')?await v():await unb64(v);
 /* 吹き出しのセット（bsets）・3Dの体型（p3dBodies）・3Dの保存したポーズ（p3dPoses）：一覧ごと、直した日時（bsetsT・p3dBodiesT）の新しい方を残す。
    日時が同じ（どちらも直していない）ときは、中身が同じものを1つにまとめて合わせる */
-const LIST_KEYS=[['bsets','bsetsT'],['p3dBodies','p3dBodiesT'],['p3dPoses','p3dPosesT'],['scatSaved','scatSavedT'],['gachas','gachasT']];/* gachas：画像ガチャ（v171） *//* scatSaved：保存したちりばめ（v164） *//* p3dPoses：3Dの「📂 ポーズ」で保存したポーズ（v109 から同期） */
+const LIST_KEYS=[['bsets','bsetsT'],['p3dBodies','p3dBodiesT'],['p3dPoses','p3dPosesT'],['scatSaved','scatSavedT'],['gachas','gachasT'],['stFolders','stFoldersT']];/* stFolders：セリフ画像のフォルダ（v183） *//* gachas：画像ガチャ（v171） *//* scatSaved：保存したちりばめ（v164） *//* p3dPoses：3Dの「📂 ポーズ」で保存したポーズ（v109 から同期） */
 function listSig(x){const c=Object.assign({},x,{id:0,created:0,updated:0,used:0});/* used：保存したちりばめの最後に使った日時（v166） */if(Array.isArray(c.bubbles))c.bubbles=c.bubbles.map(b=>Object.assign({},b,{id:0}));return JSON.stringify(c);}
 function mergeList(dm,key,tkey,replace){
   const L=dm&&dm[key];if(!Array.isArray(L))return false;
