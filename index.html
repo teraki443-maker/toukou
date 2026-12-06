@@ -953,7 +953,7 @@ const FMT={
 
 /* ========== データベース（IndexedDB） ========== */
 let db=null;
-const APP_VER='v187';/* sw.js の VERSION と同じにする */
+const APP_VER='v189';/* sw.js の VERSION と同じにする */
 const STORES=['parts','scenes','works','images','meta','fonts','stamps'];
 function openDB(){return new Promise((res,rej)=>{const r=indexedDB.open('manga4koma',3);r.onupgradeneeded=()=>{const d=r.result;for(const s of STORES)if(!d.objectStoreNames.contains(s))d.createObjectStore(s,{keyPath:'id'});};r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error);});}
 function tx(store,mode,fn){return new Promise((res,rej)=>{if(!db)return res(undefined);const t=db.transaction(store,mode);const req=fn(t.objectStore(store));let out;if(req)req.onsuccess=()=>{out=req.result;};t.oncomplete=()=>res(out);t.onerror=()=>rej(t.error);t.onabort=()=>rej(t.error);});}
@@ -1201,13 +1201,12 @@ function subjKind(s){s=(s||'').toLowerCase();if(/girl|woman|female/.test(s))retu
 function countTags(subs){const g=subs.filter(s=>subjKind(s)==='girl').length,b=subs.filter(s=>subjKind(s)==='boy').length;const o=[];if(g)o.push(g===1?'1girl':g+'girls');if(b)o.push(b===1?'1boy':b+'boys');
   /* girl・boy 以外の呼び方（例：mature male・robot）は、人数のタグの後ろにそのまま入れる */
   for(const s of subs)if(s&&!/^(girl|boy)$/i.test(s)&&!o.includes(s))o.push(s);return o;}
-/* 服装のタグに人物の呼び方を付ける（v187）：S.meta.outJoin がオンで、人物が2人以上・タグの形（文章の形は除く）のとき、
-   人物ごとの服装のタグ red dress を girl in red dress にする（2人の服装が混ざりにくくなる）。重みは (girl in red dress:1.2) のように外側に付ける。
-   裸・脱ぎかけなど「着ているもの」ではないタグ、もう人物や wearing が入っているタグはそのまま */
+/* 服装のタグに人物の呼び方を付ける（v187・v188）：S.meta.outJoin がオンで、人物が2人以上・タグの形（文章の形は除く）のとき、
+   人物ごとの服装のタグを1つにまとめて、呼び方を1回だけ付ける：red dress, black thighhighs → girl wearing red dress and black thighhighs。
+   （タグごとに girl を付けると girl の数が増えて、人数がずれやすいため。v188）重みは中に残す：girl wearing (red dress:1.2) and …。
+   裸・脱ぎかけなど「着ているもの」ではないタグ、もう人物や wearing が入っているタグは、まとめずにそのまま */
 const OJ_SKIP=/^(nude|naked|topless|bottomless|barefoot|no |completely nude|partially nude|undress|unbutton|exposed|torn|wet clothes|clothes |clothing |.* (lift|lifted|pull|pulled|aside|down|off|removed|open)$)/i;
-function ojOne(t,subj){const s=String(t).trim(),k=s.toLowerCase(),sj=String(subj||'girl').trim().toLowerCase();
-  if(!s||OJ_SKIP.test(s)||/\b(wearing|in|with)\b/.test(k)||k.startsWith(sj+' ')||/\b(girl|boy|woman|man|female|male)\b/.test(k))return s;return `${subj} in ${s}`;}
-function ojTag(r,subj){const p=parseTag(r);return p.w!=null?`(${ojOne(p.base,subj)}:${p.w})`:ojOne(r,subj);}
+function ojSkip(t){const s=String(t).trim(),k=s.toLowerCase();return !s||OJ_SKIP.test(s)||/\b(wearing|in|with)\b/.test(k)||/\b(girls?|boys?|wom[ae]n|m[ae]n|female|male)\b/.test(k);}
 function slotInfo(sl){
   const c=P_(sl.chara),rm=splitTags(sl.remove);
   /* 呼び方：シーンの人物の欄（sl.subj）に書いたものを先に使う。空なら部品の呼び方、それもなければ girl */
@@ -1367,21 +1366,25 @@ function buildPrompt0(sc,D){
   const uniqI=arr=>{const seen=new Set();return arr.filter(x=>{const k=ojK(x)+norm(x.t);if(seen.has(k)&&!(KEEP&&KEEP.has(norm(x.t))))return false;seen.add(k);return true;});};
   const pfI=()=>{const f=D.pf();return x=>f(x.t);};
   const leadI=(sc.chars||[]).findIndex(s=>s&&s.lead);
-  const W=x=>{const r=weigh(x.t,sc,x.si,x.si!=null&&x.si===leadI&&x.cat!=='pic'&&x.cat!=='depth');return r&&OJ&&x.cat==='outfit'&&x.p!=null?ojTag(r,slots[x.p].subj):r;};
+  const W=x=>weigh(x.t,sc,x.si,x.si!=null&&x.si===leadI&&x.cat!=='pic'&&x.cat!=='depth');
+  /* タグを並べて文字にする。OJ のときは、人物ごとの服装を最初の服装の位置に1つにまとめる（v188） */
+  const WJ=xs=>{const out=[],at={};for(const x of xs){const w=W(x);if(!w)continue;
+      if(OJ&&x.cat==='outfit'&&x.p!=null&&!ojSkip(parseTag(w).base)){if(at[x.p]==null){at[x.p]=out.length;out.push({p:x.p,a:[w]});}else out[at[x.p]].a.push(w);}else out.push(w);}
+    return out.map(v=>typeof v==='string'?v:`${slots[v.p].subj} wearing ${v.a.join(' and ')}`);};
   /* 見やすくするため、項目（セクション）が変わるところで改行する。コピーしたプロンプトにも改行が入る（カンマは残すので、タグの区切りは変わらない） */
   const secOf=x=>x.si!=null?'p'+x.si:x.cat;
   const secs=L=>{const o=[];let k=null;for(const x of L){const s=secOf(x);if(s!==k){o.push([]);k=s;}const w=W(x);if(w)o[o.length-1].push(w);}return o.map(a=>a.join(', '));};
   const SEP=',\n';
   let used=[];
   if(fmt==='group'){
-    const out=ordI.map(i=>{const s=slots[i];const t=uniqI(slotItems(s,i)).filter(pfI());used.push(...t);const tw=t.map(W).filter(Boolean);return tw.length?`${s.subj}(${tw.join(', ')})`:s.subj;});
+    const out=ordI.map(i=>{const s=slots[i];const t=uniqI(slotItems(s,i)).filter(pfI());used.push(...t);const tw=WJ(t);return tw.length?`${s.subj}(${tw.join(', ')})`:s.subj;});
     const r=uniqI([...restItems(),...I(trig,'lora')]).filter(pfI());used.push(...r);
     pos=[...out,...secs(r),loraTxt.join(', ')].filter(Boolean).join(SEP);
   }else if(fmt==='tag'){
     used=uniqI([...I(trig,'lora'),...ordI.flatMap(i=>slotItems(slots[i],i)),...restItems()]).filter(pfI()).filter(x=>!(slots.length&&COUNT_RE.test(norm(x.t))));
     /* 人物が1人のときも、人物のタグを1つのセクションにする */
-    const secOf2=x=>x.p!=null?'p'+x.p:x.cat;let k=null;const o=[];for(const x of used){const s=secOf2(x);if(s!==k){o.push([]);k=s;}const w=W(x);if(w)o[o.length-1].push(w);}
-    pos=[countTags(ordI.map(i=>slots[i].subj)).join(', '),...o.map(a=>a.join(', ')),loraTxt.join(', ')].filter(Boolean).join(SEP);
+    const secOf2=x=>x.p!=null?'p'+x.p:x.cat;let k=null;const o=[];for(const x of used){const s=secOf2(x);if(s!==k){o.push([]);k=s;}o[o.length-1].push(x);}
+    pos=[countTags(ordI.map(i=>slots[i].subj)).join(', '),...o.map(a=>WJ(a).join(', ')),loraTxt.join(', ')].filter(Boolean).join(SEP);
   }
   /* 重みを付けられるタグの一覧（プロンプトに入ったタグを、入った順に1回ずつ） */
   const tl=new Set();const tagList=used.filter(x=>{const k=wKey(x.t,x.si);if(tl.has(k))return false;tl.add(k);return true;})
@@ -1772,7 +1775,7 @@ function vScene(c){
   <div class="foldall" id="foldAll"><button type="button" class="btn ghost sm" data-fa="close">すべてたたむ</button><button type="button" class="btn ghost sm" data-fa="open">すべてひらく</button></div>
   <div class="sec prompt" data-nosum="1"><h2>プロンプト <span class="pcp"><button type="button" class="btn sm" data-cp="pos">ポジをコピー</button><button type="button" class="btn sm ghost" data-cp="neg">ネガをコピー</button></span></h2>
     <div class="plabel"><select class="fmtsel" id="fmtSel" aria-label="プロンプトの形">${Object.entries(FMT).map(([k,v])=>`<option value="${k}"${(S.meta.fmt||'tag')===k?' selected':''}>${v.label}</option>`).join('')}</select><button class="btn sm" id="cpPos">コピー</button></div>
-    ${(sc.chars||[]).length>1?`<label class="switch ojsw" id="ojRow" ${(S.meta.fmt||'tag')==='prose'?'hidden':''}><input type="checkbox" id="ojSc" ${S.meta.outJoin?'checked':''}><span>服装のタグに呼び方を付ける<span class="hint">red dress → girl in red dress。2人の服装が混ざるときに</span></span></label>`:''}
+    ${(sc.chars||[]).length>1?`<label class="switch ojsw" id="ojRow" ${(S.meta.fmt||'tag')==='prose'?'hidden':''}><input type="checkbox" id="ojSc" ${S.meta.outJoin?'checked':''}><span>服装のタグに呼び方を付ける<span class="hint">人物ごとの服装を girl wearing … and … の1つにまとめます。2人の服装が混ざるときに</span></span></label>`:''}
     <pre class="pbox" id="pPos"></pre>
     <div id="negWrap"><div class="plabel">ネガティブ <button class="btn sm ghost" id="cpNeg">コピー</button></div><pre class="pbox neg" id="pNeg"></pre></div>
     <div class="loras" id="pLora"></div>
@@ -3705,7 +3708,7 @@ function vSettings(){
   <div class="sec"><h2>プロンプトの形</h2>
     <p class="hint" style="margin:0 0 10px">PixAI の公式ブログの勧めに合わせています。使うモデルの系統に合わせて選んでください。シーンの画面でも切り替えられます。</p>
     ${Object.entries(FMT).map(([k,v])=>`<label class="switch" style="margin-bottom:10px"><input type="radio" name="fmt" value="${k}" ${(S.meta.fmt||'tag')===k?'checked':''}><span>${v.label}<span class="hint">${v.hint}</span></span></label>`).join('')}
-    <label class="switch" style="margin-top:14px"><input type="checkbox" id="ojSet" ${S.meta.outJoin?'checked':''}><span>服装のタグに人物の呼び方を付ける（2人以上のとき）<span class="hint">red dress → girl in red dress のように、人物ごとの服装に呼び方（girl・boy など）を付けます。2人の服装が入れかわったり、1人に集まったりするのをおさえます。タグの形・かっこでまとめる形で使えます（文章の形では使いません）。</span></span></label>
+    <label class="switch" style="margin-top:14px"><input type="checkbox" id="ojSet" ${S.meta.outJoin?'checked':''}><span>服装のタグに人物の呼び方を付ける（2人以上のとき）<span class="hint">red dress, black thighhighs → girl wearing red dress and black thighhighs のように、人物ごとの服装を1つにまとめて、呼び方（girl・boy など）を1回だけ付けます。2人の服装が入れかわったり、1人に集まったりするのをおさえます。タグの形・かっこでまとめる形で使えます（文章の形では使いません）。</span></span></label>
     <label class="switch" style="margin-top:14px"><input type="checkbox" id="lip"${S.meta.loraInPrompt?'checked':''}><span>LoRA を &lt;lora:名前:重み&gt; の形でプロンプトにも書く<span class="hint">PixAI では LoRA を画面で選ぶので、ふだんはオフのままで大丈夫です。ほかの生成ツールで使うときにオンにします。</span></span></label>
   </div>
   <div class="sec"><h2>字体（セリフの文字）</h2>
@@ -3727,7 +3730,7 @@ function vSettings(){
   dbAll('images').then(a=>{$('#imgN').textContent=a.length;});
   if(navigator.storage&&navigator.storage.estimate)navigator.storage.estimate().then(e=>{$('#usage').textContent=`使っている容量：約 ${(e.usage/1048576).toFixed(1)} MB`;});
   if(navigator.storage&&navigator.storage.persisted)navigator.storage.persisted().then(v=>{$('#pst').textContent=v?'いまは「消されにくい」状態です。':'いまは通常の状態です。';});
-  $('#exp').onclick=openExport;
+  $('#exp').onclick=openBackup;
   $('#syncHelp').onclick=openSyncHelp;
   if($('#sySet'))$('#sySet').onclick=openSyncSetup;
   if($('#syNow'))$('#syNow').onclick=()=>{SY.canon=null;syShow('run');syncNow();};
@@ -3825,7 +3828,9 @@ async function buildExport(withImg){
   const data={app:'4koma-kobo',version:1,exported:new Date().toISOString(),textOnly:!withImg,meta:S.meta,parts:await Promise.all(S.parts.map(async p=>p.img?Object.assign({},p,{img:await b64(p.img)}):p)),scenes:S.scenes,works:S.works,images,fonts,stamps,...(withImg?{glbs}:{})};
   return JSON.stringify(data);
 }
-function openExport(){
+/* データの書き出し（バックアップ・受け渡し用の JSON）。v189 で名前を openBackup に変えた
+   （4コマの画像を書き出す openExport(w) と同じ名前だったため、作品の「書き出す」でも JSON が保存されていた） */
+function openBackup(){
   const tf=new File(['x'],'t.txt',{type:'text/plain'});
   const canShare=!!(navigator.canShare&&navigator.share&&navigator.canShare({files:[tf]}));
   const mobile=matchMedia('(pointer:coarse)').matches;
