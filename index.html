@@ -295,6 +295,14 @@ body.editing .cwrap{max-height:44dvh}
 .sw .rcl{font-size:11px;color:var(--sub,#888);margin-left:4px;padding-left:8px;border-left:1px solid var(--line2)}
 .sw label.cc{display:flex;align-items:center;gap:4px;border:1px solid var(--line2);border-radius:999px;padding:2px 10px 2px 3px;font-size:12px;background:var(--card)}
 .sw label.cc input{width:26px;height:26px;border:0;padding:0;background:none;border-radius:50%}
+/* 黒帯の保存した設定（v185） */
+.bslist{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-bottom:8px}
+.bsv{display:flex;flex-direction:column;gap:4px;min-width:0}
+.bsp{display:flex;flex-direction:column;align-items:center;gap:6px;min-height:64px;width:100%;border:1px solid var(--line);border-radius:10px;background:repeating-conic-gradient(var(--soft) 0 25%,#fff 0 50%) 0 0/12px 12px;padding:12px 6px 6px;color:var(--ink);transition:transform .2s}
+.bsp:active{transform:scale(.96)}
+.bsp .sw{display:block;width:80%;height:16px;transform:rotate(-12deg)}
+.bsp small{font-size:11px;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;background:var(--card);padding:0 4px;border-radius:4px}
+.bsv .acts{display:flex;gap:4px}.bsv .acts button{flex:1;min-height:40px;font-size:12px;border-radius:8px;border:1px solid var(--line);background:var(--card)}.bsv .acts button.d{color:var(--warn)}
 .stflist{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-bottom:12px}
 .stfw{display:flex;flex-direction:column;gap:4px;min-width:0}
 .stfw .acts{display:flex;gap:4px}.stfw .acts button{flex:1;min-height:40px;font-size:12px;border-radius:8px;border:1px solid var(--line);background:var(--card)}.stfw .acts button.d{color:var(--warn)}
@@ -945,7 +953,7 @@ const FMT={
 
 /* ========== データベース（IndexedDB） ========== */
 let db=null;
-const APP_VER='v184';/* sw.js の VERSION と同じにする */
+const APP_VER='v185';/* sw.js の VERSION と同じにする */
 const STORES=['parts','scenes','works','images','meta','fonts','stamps'];
 function openDB(){return new Promise((res,rej)=>{const r=indexedDB.open('manga4koma',3);r.onupgradeneeded=()=>{const d=r.result;for(const s of STORES)if(!d.objectStoreNames.contains(s))d.createObjectStore(s,{keyPath:'id'});};r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error);});}
 function tx(store,mode,fn){return new Promise((res,rej)=>{if(!db)return res(undefined);const t=db.transaction(store,mode);const req=fn(t.objectStore(store));let out;if(req)req.onsuccess=()=>{out=req.result;};t.oncomplete=()=>res(out);t.onerror=()=>rej(t.error);t.onabort=()=>rej(t.error);});}
@@ -2661,8 +2669,36 @@ function drawScatter(ctx,b,W,H){const src=(b.src&&b.src.length?b.src:['heart']),
   if(!hp.length)return{cx:b.x*W,cy:b.y*H,rx:H*.02,ry:H*.02,rect:true,hp};
   const xs=hp.map(v=>v[0]),ys=hp.map(v=>v[1]),m=Math.max(...hp.map(v=>v[2])),x0=Math.min(...xs)-m,x1=Math.max(...xs)+m,y0=Math.min(...ys)-m,y1=Math.max(...ys)+m;
   return{cx:(x0+x1)/2,cy:(y0+y1)/2,rx:(x1-x0)/2,ry:(y1-y0)/2,rect:true,hp};}
+/* ===== 黒帯（v185） =====
+   局部などを隠す帯。b={type:'bar',x,y（真ん中）,len（長さ）,th（太さ。どちらも縦の長さに対する割合）,rot（傾き°）,
+   color（色）,g2（グラデーションの2つめの色。''＝なし）,gd（グラデーションの向き：''＝長さの方向・'across'＝太さの方向・'mid'＝真ん中から両はし）,
+   ia（濃さ）,rad（角の丸み 0〜100）,oc・ow（ふちの色・太さ）}。色の設定は S.meta.barSaved に保存して呼び出せる */
+const BAR_KEYS=['color','g2','gd','ia','rad','oc','ow'];
+const barStyle=b=>{const o={};for(const k of BAR_KEYS)if(b[k]!==undefined&&b[k]!=='')o[k]=b[k];return o;};
+function newBar(k){return Object.assign({id:uid(),type:'bar',x:.5,y:Math.min(.8,.45+(k||0)%3*.08),len:.35,th:.06,rot:-20,color:'#000000'},S.meta.barLast||{});}
+function barFill(ctx,b,L,T){const c1=b.color||'#000000';if(!b.g2)return c1;
+  const g=b.gd==='across'?ctx.createLinearGradient(0,-T/2,0,T/2):ctx.createLinearGradient(-L/2,0,L/2,0);
+  if(b.gd==='mid'){g.addColorStop(0,b.g2);g.addColorStop(.5,c1);g.addColorStop(1,b.g2);}else{g.addColorStop(0,c1);g.addColorStop(1,b.g2);}return g;}
+function drawBar(ctx,b,W,H){const cx=b.x*W,cy=b.y*H,L=Math.max(2,(b.len||.35)*H),T=Math.max(1,(b.th||.06)*H),a=(b.rot||0)*DEG,r=Math.min(T,L)/2*Math.min(1,Math.max(0,(b.rad||0)/100));
+  ctx.save();ctx.globalAlpha=al(b.ia);ctx.translate(cx,cy);ctx.rotate(a);ctx.beginPath();
+  if(r>0&&ctx.roundRect)ctx.roundRect(-L/2,-T/2,L,T,r);else ctx.rect(-L/2,-T/2,L,T);
+  ctx.fillStyle=barFill(ctx,b,L,T);ctx.fill();
+  if(b.oc){ctx.lineJoin='round';ctx.lineWidth=Math.max(1,H*.004)*(b.ow||1);ctx.strokeStyle=b.oc;ctx.stroke();}
+  ctx.restore();
+  /* 押した所の当たり：帯にそって丸を並べる。選んだときの点線は、帯の形（傾いた四角）にする */
+  const co=Math.cos(a),si=Math.sin(a),hp=[],n=Math.max(1,Math.ceil(L/(T*.8)));
+  for(let k=0;k<=n;k++){const t=-L/2+L*k/n;hp.push([cx+t*co,cy+t*si,T/2]);}
+  const P=(u,v)=>[cx+u*co-v*si,cy+u*si+v*co],poly=[P(-L/2,-T/2),P(L/2,-T/2),P(L/2,T/2),P(-L/2,T/2)];
+  return{cx,cy,rx:L/2*Math.abs(co)+T/2*Math.abs(si),ry:L/2*Math.abs(si)+T/2*Math.abs(co),rect:true,hp,poly};}
+/* 保存した設定の見本（CSS） */
+function barCss(s){const c1=s.color||'#000000',bg=!s.g2?c1:s.gd==='mid'?`linear-gradient(90deg,${s.g2},${c1},${s.g2})`:`linear-gradient(${s.gd==='across'?'180deg':'90deg'},${c1},${s.g2})`;
+  return `background:${bg};opacity:${al(s.ia)};border-radius:${Math.round((s.rad||0)/100*9)}px;${s.oc?`box-shadow:0 0 0 ${Math.max(1,Math.round(2*(s.ow||1)))}px ${s.oc}`:''}`;}
+function barSavedList(){return Array.isArray(S.meta.barSaved)?S.meta.barSaved.filter(x=>x&&x.id):[];}
+function barSavedSave(L){S.meta.barSaved=L;S.meta.barSavedT=Date.now();return dbPut('meta',S.meta).catch(()=>{});}
+let barEd=false;
 function drawBubble(ctx,b,W,H){
   if(b.type==='scatter')return drawScatter(ctx,b,W,H);
+  if(b.type==='bar')return drawBar(ctx,b,W,H);
   if(b.type==='img'){
     const o=stampImg[b.stamp],im=o&&o.im,cx=b.x*W,cy=b.y*H;
     if(!im){if(!o)loadStamp(b.stamp).then(()=>{if(stampRedraw)stampRedraw();});const r=H*0.05;ctx.save();ctx.strokeStyle='#9aa1ab';ctx.lineWidth=Math.max(1,H*0.003);ctx.setLineDash([r*0.3,r*0.2]);ctx.strokeRect(cx-r,cy-r,r*2,r*2);ctx.restore();return{cx,cy,rx:r,ry:r,rect:true};}
@@ -2704,7 +2740,7 @@ function drawPanel(ctx,W,H,w,i,img,opt){
   if(opt.sel!=null&&c.bubbles[opt.sel]){
     const b=c.bubbles[opt.sel],g=geoms[opt.sel],u=opt.unit||1;
     ctx.save();ctx.setLineDash([8*u,6*u]);ctx.lineWidth=2*u;ctx.strokeStyle='#4c5fd5';
-    const ex=g.rect?0:g.rx*0.04;ctx.strokeRect(g.cx-g.rx-ex,g.cy-g.ry-ex,(g.rx+ex)*2,(g.ry+ex)*2);ctx.setLineDash([]);
+    const ex=g.rect?0:g.rx*0.04;if(g.poly){ctx.beginPath();g.poly.forEach(([x,y],k)=>k?ctx.lineTo(x,y):ctx.moveTo(x,y));ctx.closePath();ctx.stroke();}else ctx.strokeRect(g.cx-g.rx-ex,g.cy-g.ry-ex,(g.rx+ex)*2,(g.ry+ex)*2);ctx.setLineDash([]);
     if(hasTail(b)){ctx.fillStyle='#4c5fd5';ctx.strokeStyle='#fff';ctx.lineWidth=3*u;ctx.beginPath();ctx.arc(b.tx*W,b.ty*H,11*u,0,Math.PI*2);ctx.fill();ctx.stroke();}
     ctx.restore();
   }
@@ -2755,7 +2791,7 @@ function openSets(w,i,comp,getSel,onDone){
   <div class="setlist">${sets.map(s=>`<div class="setc">
     <canvas width="${Math.round(160*EW/EH)}" height="160" data-sp="${s.id}"></canvas>
     <div class="setb"><b>${esc(s.name)}</b><small>吹き出し ${s.bubbles.length} 個${s.withText?'・セリフも保存':''}</small>
-      <div class="row" style="margin:6px 0 0"><button class="btn sm" data-sadd="${s.id}">足す</button>${selB&&s.bubbles.length===1&&selB.type!=='img'&&s.bubbles[0].type!=='img'?`<button class="btn sm ghost" data-sapply="${s.id}">見た目だけ当てる</button>`:''}<button class="btn sm ghost" data-sren="${s.id}">名前</button><button class="btn sm danger" data-sdel="${s.id}">削除</button></div></div>
+      <div class="row" style="margin:6px 0 0"><button class="btn sm" data-sadd="${s.id}">足す</button>${selB&&s.bubbles.length===1&&!['img','bar'].includes(selB.type)&&!['img','bar'].includes(s.bubbles[0].type)?`<button class="btn sm ghost" data-sapply="${s.id}">見た目だけ当てる</button>`:''}<button class="btn sm ghost" data-sren="${s.id}">名前</button><button class="btn sm danger" data-sdel="${s.id}">削除</button></div></div>
   </div>`).join('')||'<p class="hint">セットはまだありません。</p>'}</div>
   <div class="row"><button class="btn ghost sm" id="setReset">はじめのセットを足す</button><button class="btn ghost" id="setClose">閉じる</button></div>
   <p class="hint">「見た目だけ当てる」は、選んでいる吹き出しのセリフと位置はそのままで、形・字体・線・大きさだけを変えます。</p>`);
@@ -2821,7 +2857,7 @@ function vComic(c){
   <div class="cstick">${/* 起承転結のタブは外した（v175）。コマは作品の画面の各コマの「仕上げ」から開く */''}
   <div class="cwrap" id="cwrap" style="aspect-ratio:${EW}/${EH};--arn:${EW/EH}"><canvas id="cv"></canvas><button type="button" class="zbadge" id="zReset" hidden aria-label="拡大を元に戻す">🔍 <b id="zVal"></b>倍 ✕</button></div></div>
   <div class="cur noedit">${/* 並びは「進む」→「戻す」（v176。戻すをいちばん右に） */''}<button type="button" class="p3ur" id="cRedo" aria-label="進む" hidden>↷ 進む<i></i></button><button type="button" class="p3ur" id="cUndo" aria-label="戻す">↶ 戻す<i></i></button></div>
-  <div class="ctool noedit"><button class="btn sm" id="addB">＋ 吹き出し</button><button class="btn sm ghost" id="stampB">セリフ画像</button><button class="btn sm ghost" id="fromSet">セットから</button><button class="btn sm ghost" id="gachaB">🎲 画像ガチャ</button><button class="btn sm ghost ${panMode?'onb':''}" id="panB">${panMode?'✓ 絵を動かす':'絵を動かす'}</button><button class="btn sm ghost scb ${scatMode==='lock'?'sc2':scatMode?'sc1':''}" id="scatB" title="押す：1回だけ／ダブルタップ・長押し：続ける" aria-pressed="${!!scatMode}">${scatMode==='lock'?'♥ ちりばめ（続ける）':scatMode?'♥ ちりばめ（1回）':'♥ ちりばめ'}</button></div>
+  <div class="ctool noedit"><button class="btn sm" id="addB">＋ 吹き出し</button><button class="btn sm ghost" id="stampB">セリフ画像</button><button class="btn sm ghost" id="barB">▬ 黒帯</button><button class="btn sm ghost" id="fromSet">セットから</button><button class="btn sm ghost" id="gachaB">🎲 画像ガチャ</button><button class="btn sm ghost ${panMode?'onb':''}" id="panB">${panMode?'✓ 絵を動かす':'絵を動かす'}</button><button class="btn sm ghost scb ${scatMode==='lock'?'sc2':scatMode?'sc1':''}" id="scatB" title="押す：1回だけ／ダブルタップ・長押し：続ける" aria-pressed="${!!scatMode}">${scatMode==='lock'?'♥ ちりばめ（続ける）':scatMode?'♥ ちりばめ（1回）':'♥ ちりばめ'}</button></div>
   <div id="cctl"></div>
   ${w.lines[i]?`<div class="sec noedit"><h2>セリフ・メモ <small>作品の画面で書いたもの</small></h2><p class="memo">${esc(w.lines[i])}</p></div>`:''}
   <div class="row noedit"><button class="btn ghost" id="saveOne">この1枚を保存</button><button class="btn" id="expAll">4枚を書き出す</button></div>
@@ -2864,6 +2900,8 @@ function vComic(c){
       if(sb&&sb.type==='img'&&stampPickReplace){sb.stamp=id;if(!gid)delete sb.gacha;}else{const nb=newStampB(id,comp.bubbles.length);const o=stampImg[id];if(o&&o.im){const[EW,EH]=expWH();nb.sz=Math.min(0.2,0.6*(EW/EH)*o.im.naturalHeight/o.im.naturalWidth);nb.x=0.5;}if(gid)nb.gacha=gid;comp.bubbles.push(nb);cSel=comp.bubbles.length-1;}
       stampPickReplace=false;panMode=false;save('works',w);render(true);});};
   $('#stampB').onclick=()=>{stampPickReplace=false;openStamps(placeStamp);};
+  /* 黒帯（v185）：前に使った色（S.meta.barLast）で、コマの真ん中に置く */
+  $('#barB').onclick=()=>{const nb=newBar(comp.bubbles.filter(x=>x.type==='bar').length);comp.bubbles.push(nb);cSel=comp.bubbles.length-1;panMode=false;scatMode=false;if(!['size','color','saved'].includes(ctlTab))ctlTab='size';save('works',w);render(true);};
   $('#gachaB').onclick=()=>{stampPickReplace=false;openGacha(placeStamp);};
   /* 引き直す：同じガチャから、今とちがう画像を出して置きかえる（位置・傾き・色はそのまま） */
   const gachaReroll=b=>{const g=gachaList().find(x=>x.id===b.gacha);if(!g)return toast('このガチャは消されています');
@@ -2939,7 +2977,7 @@ function vComic(c){
     save('works',w);}
   /* 下の操作欄 */
   function ctl(){
-    const box=$('#cctl');const b=cSel!=null?comp.bubbles[cSel]:null;
+    const box=$('#cctl');const b=cSel!=null?comp.bubbles[cSel]:null;box.oninput=box.onclick=null;
     document.body.classList.toggle('editing',!!b);if(!b)document.body.classList.remove('typing');
     /* はじめて選んだときだけ、拡大できることを知らせる（スマホ・タブレット） */
     if(b&&!S.meta.zTip&&window.matchMedia&&matchMedia('(pointer:coarse)').matches){S.meta.zTip=1;dbPut('meta',S.meta);toast('コマは2本指で広げると拡大できます');}
@@ -3023,6 +3061,44 @@ function vComic(c){
         $$('[data-alpha]',box).forEach(el=>{el.oninput=e=>{t.ia=+e.target.value/100;$('#'+el.id+'v').textContent=e.target.value+'%';sv();};const r=$(`[data-rs="${el.id}"]`,box);if(r)r.onclick=()=>{el.value=100;t.ia=1;$('#'+el.id+'v').textContent='100%';sv();};});}};};
     if(b&&b.type==='scatter'){const U=scatUI(b,false);box.innerHTML=`<div class="sec">${bar}${U.html}</div>`;common();U.wire();}
     else if(!b&&scatMode){const t=scatDef(),U=scatUI(t,true);box.innerHTML=`<div class="sec"><h2>♥ ちりばめ</h2>${U.html}</div>`;U.wire();}
+    else if(b&&b.type==='bar'){
+      const T=tabs([['size','大きさ・傾き'],['color','色'],['saved','保存した設定']]);
+      const steps=`<div class="rsteps">${[-45,-15,15,45].map(d=>`<button type="button" class="btn ghost sm" data-brk="${d}">${d>0?'+':'−'}${Math.abs(d)}°</button>`).join('')}<button type="button" class="btn ghost sm" data-brk="0">水平</button></div>`;
+      const L=barSavedList();let body;
+      if(ctlTab==='size')body=`${rng('bLen','長さ',Math.round((b.len||.35)*100),3,150,1,Math.round((b.len||.35)*100),35)}
+        ${rng('bTh','太さ',+((b.th||.06)*100).toFixed(1),.5,40,.5,((b.th||.06)*100).toFixed(1),6)}
+        ${rng('bRot','傾き',b.rot||0,-180,180,1,dg(b.rot||0),0)}${steps}
+        ${rng('bRad','角の丸み',b.rad||0,0,100,1,(b.rad||0)+'%',0)}${more}
+        <p class="hint" style="margin:8px 0 0">帯は指（PC はマウス）でつかんで動かせます。</p>`;
+      else if(ctlTab==='color')body=`${colorRow('帯の色','color',b.color||'#000000')}
+        ${colorRow('グラデーション（2つめの色）','g2',b.g2,'なし')}
+        ${b.g2?`<div class="f"><span>グラデーションの向き</span><div class="tgs">${[['','⟷ 長さの方向'],['across','↕ 太さの方向'],['mid','◆ 真ん中から両はし']].map(([v,l])=>`<button type="button" class="tg ${(b.gd||'')===v?'on':''}" data-bgd="${v}">${l}</button>`).join('')}<button type="button" class="tg" id="bgSwap">⇄ 色を入れ替える</button></div></div>`:''}
+        ${aRow('bIa','ia','帯の濃さ')}
+        ${colorRow('ふちの色','oc',b.oc,'なし')}${owRow(b.oc)}
+        <div class="row" style="margin:6px 0 0"><button class="btn sm" id="bsSave">＋ この色を保存</button></div>`;
+      else body=`${L.length?`<div class="bslist">${L.map(s=>`<div class="bsv"><button type="button" class="bsp" data-bsa="${s.id}" aria-label="${esc(s.name)}の色にする"><span class="sw" style="${barCss(s.s||{})}"></span><small>${esc(s.name)}</small></button>${barEd?`<div class="acts"><button type="button" data-bsr="${s.id}">名前</button><button type="button" class="d" data-bsd="${s.id}">削除</button></div>`:''}</div>`).join('')}</div>`
+        :'<p class="hint">まだ保存した設定がありません。「色」で色・グラデーションを決めて「＋ この色を保存」を押すと、ここから呼び出せます。</p>'}
+        <div class="row" style="margin:6px 0 0"><button class="btn sm" id="bsSave">＋ 今の色を保存</button>${L.length?`<button class="btn ghost sm ${barEd?'onb':''}" id="bsEd">${barEd?'✓ 整理を終える':'✎ 名前・削除'}</button>`:''}</div>
+        ${L.length?'<p class="hint" style="margin:6px 0 0">押すと、選んでいる帯をその色にします（大きさ・傾きはそのまま）。次に置く帯も、その色になります。</p>':''}`;
+      box.innerHTML=`<div class="sec">${bar}${T}${body}</div>`;
+      /* 色を直したら、次に置く帯もその色にする */
+      const remember=()=>{S.meta.barLast=barStyle(b);dbPut('meta',S.meta);};
+      box.oninput=box.onclick=()=>setTimeout(remember,0);
+      bindR('bLen',v=>b.len=v/100,v=>Math.round(v));bindR('bTh',v=>b.th=v/100,v=>(+v).toFixed(1));bindR('bRot',v=>b.rot=v,dg);bindR('bRad',v=>{if(v)b.rad=v;else delete b.rad;},v=>v+'%');
+      $$('[data-brk]',box).forEach(x=>x.onclick=()=>{const d=+x.dataset.brk;let r=d?(b.rot||0)+d:0;r=((r+180)%360+360)%360-180;b.rot=r;save('works',w);draw();ctl();});
+      $$('[data-bgd]',box).forEach(x=>x.onclick=()=>{if(x.dataset.bgd)b.gd=x.dataset.bgd;else delete b.gd;save('works',w);draw();ctl();});
+      const gs=$('#bgSwap');if(gs)gs.onclick=()=>{[b.color,b.g2]=[b.g2,b.color||'#000000'];save('works',w);draw();ctl();};
+      const ask=(m,d)=>{try{return prompt(m,d);}catch(_){return d;}};
+      const sv=$('#bsSave');if(sv)sv.onclick=async()=>{const nm=ask('この色の設定の名前',`帯${barSavedList().length+1}`);if(nm===null)return;
+        await barSavedSave([...barSavedList(),{id:uid(),name:(nm||'').trim()||`帯${barSavedList().length+1}`,s:barStyle(b),created:Date.now()}]);toast('色の設定を保存しました（「保存した設定」から呼び出せます）');ctlTab='saved';ctl();};
+      const be=$('#bsEd');if(be)be.onclick=()=>{barEd=!barEd;ctl();};
+      $$('[data-bsa]',box).forEach(x=>x.onclick=()=>{const s=barSavedList().find(y=>y.id===x.dataset.bsa);if(!s)return;for(const k of BAR_KEYS)delete b[k];Object.assign(b,JSON.parse(JSON.stringify(s.s||{})));if(!b.color)b.color='#000000';
+        save('works',w);draw();toast(`「${s.name}」の色にしました`);});
+      $$('[data-bsr]',box).forEach(x=>x.onclick=async()=>{const L2=barSavedList(),s=L2.find(y=>y.id===x.dataset.bsr);if(!s)return;const nm=ask('新しい名前',s.name);if(nm===null)return;s.name=nm.trim()||s.name;await barSavedSave(L2);ctl();});
+      $$('[data-bsd]',box).forEach(x=>x.onclick=async()=>{const L2=barSavedList(),s=L2.find(y=>y.id===x.dataset.bsd);if(!s)return;let ok=true;try{ok=confirm(`「${s.name}」を削除しますか？（もう置いた帯の色は変わりません）`);}catch(_){}if(!ok)return;
+        const n2=L2.filter(y=>y!==s);if(!n2.length)barEd=false;await barSavedSave(n2);ctl();});
+      common();
+    }
     else if(b&&b.type==='img'){
       const r=STAMPS.find(x=>x.id===b.stamp);
       const T=tabs([['size','大きさ・傾き'],['color','色・外枠']]);
@@ -3785,7 +3861,7 @@ function openSyncHelp(){
 const blobOf=async v=>v==null?null:(v instanceof Blob)?v:(typeof v==='function')?await v():await unb64(v);
 /* 吹き出しのセット（bsets）・3Dの体型（p3dBodies）・3Dの保存したポーズ（p3dPoses）：一覧ごと、直した日時（bsetsT・p3dBodiesT）の新しい方を残す。
    日時が同じ（どちらも直していない）ときは、中身が同じものを1つにまとめて合わせる */
-const LIST_KEYS=[['bsets','bsetsT'],['p3dBodies','p3dBodiesT'],['p3dPoses','p3dPosesT'],['scatSaved','scatSavedT'],['gachas','gachasT'],['stFolders','stFoldersT']];/* stFolders：セリフ画像のフォルダ（v183） *//* gachas：画像ガチャ（v171） *//* scatSaved：保存したちりばめ（v164） *//* p3dPoses：3Dの「📂 ポーズ」で保存したポーズ（v109 から同期） */
+const LIST_KEYS=[['bsets','bsetsT'],['p3dBodies','p3dBodiesT'],['p3dPoses','p3dPosesT'],['scatSaved','scatSavedT'],['gachas','gachasT'],['stFolders','stFoldersT'],['barSaved','barSavedT']];/* barSaved：黒帯の色の設定（v185） *//* stFolders：セリフ画像のフォルダ（v183） *//* gachas：画像ガチャ（v171） *//* scatSaved：保存したちりばめ（v164） *//* p3dPoses：3Dの「📂 ポーズ」で保存したポーズ（v109 から同期） */
 function listSig(x){const c=Object.assign({},x,{id:0,created:0,updated:0,used:0});/* used：保存したちりばめの最後に使った日時（v166） */if(Array.isArray(c.bubbles))c.bubbles=c.bubbles.map(b=>Object.assign({},b,{id:0}));return JSON.stringify(c);}
 function mergeList(dm,key,tkey,replace){
   const L=dm&&dm[key];if(!Array.isArray(L))return false;
