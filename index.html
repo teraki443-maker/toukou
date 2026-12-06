@@ -296,11 +296,11 @@ body.editing .cwrap{max-height:44dvh}
 .sw label.cc{display:flex;align-items:center;gap:4px;border:1px solid var(--line2);border-radius:999px;padding:2px 10px 2px 3px;font-size:12px;background:var(--card)}
 .sw label.cc input{width:26px;height:26px;border:0;padding:0;background:none;border-radius:50%}
 /* 黒帯の保存した設定（v185） */
-.bslist{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-bottom:8px}
+.ojsw{margin:6px 0 8px}.ojsw .hint{font-size:11px}grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-bottom:8px}
 .bsv{display:flex;flex-direction:column;gap:4px;min-width:0}
 .bsp{display:flex;flex-direction:column;align-items:center;gap:6px;min-height:64px;width:100%;border:1px solid var(--line);border-radius:10px;background:repeating-conic-gradient(var(--soft) 0 25%,#fff 0 50%) 0 0/12px 12px;padding:12px 6px 6px;color:var(--ink);transition:transform .2s}
 .bsp:active{transform:scale(.96)}
-.bsp .sw{display:block;width:80%;height:16px;transform:rotate(-12deg)}
+.bsp small.bsz{color:var(--sub);font-size:10px;background:none}width:80%;height:16px;transform:rotate(-12deg)}
 .bsp small{font-size:11px;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;background:var(--card);padding:0 4px;border-radius:4px}
 .bsv .acts{display:flex;gap:4px}.bsv .acts button{flex:1;min-height:40px;font-size:12px;border-radius:8px;border:1px solid var(--line);background:var(--card)}.bsv .acts button.d{color:var(--warn)}
 .stflist{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-bottom:12px}
@@ -953,7 +953,7 @@ const FMT={
 
 /* ========== データベース（IndexedDB） ========== */
 let db=null;
-const APP_VER='v185';/* sw.js の VERSION と同じにする */
+const APP_VER='v187';/* sw.js の VERSION と同じにする */
 const STORES=['parts','scenes','works','images','meta','fonts','stamps'];
 function openDB(){return new Promise((res,rej)=>{const r=indexedDB.open('manga4koma',3);r.onupgradeneeded=()=>{const d=r.result;for(const s of STORES)if(!d.objectStoreNames.contains(s))d.createObjectStore(s,{keyPath:'id'});};r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error);});}
 function tx(store,mode,fn){return new Promise((res,rej)=>{if(!db)return res(undefined);const t=db.transaction(store,mode);const req=fn(t.objectStore(store));let out;if(req)req.onsuccess=()=>{out=req.result;};t.oncomplete=()=>res(out);t.onerror=()=>rej(t.error);t.onabort=()=>rej(t.error);});}
@@ -1201,6 +1201,13 @@ function subjKind(s){s=(s||'').toLowerCase();if(/girl|woman|female/.test(s))retu
 function countTags(subs){const g=subs.filter(s=>subjKind(s)==='girl').length,b=subs.filter(s=>subjKind(s)==='boy').length;const o=[];if(g)o.push(g===1?'1girl':g+'girls');if(b)o.push(b===1?'1boy':b+'boys');
   /* girl・boy 以外の呼び方（例：mature male・robot）は、人数のタグの後ろにそのまま入れる */
   for(const s of subs)if(s&&!/^(girl|boy)$/i.test(s)&&!o.includes(s))o.push(s);return o;}
+/* 服装のタグに人物の呼び方を付ける（v187）：S.meta.outJoin がオンで、人物が2人以上・タグの形（文章の形は除く）のとき、
+   人物ごとの服装のタグ red dress を girl in red dress にする（2人の服装が混ざりにくくなる）。重みは (girl in red dress:1.2) のように外側に付ける。
+   裸・脱ぎかけなど「着ているもの」ではないタグ、もう人物や wearing が入っているタグはそのまま */
+const OJ_SKIP=/^(nude|naked|topless|bottomless|barefoot|no |completely nude|partially nude|undress|unbutton|exposed|torn|wet clothes|clothes |clothing |.* (lift|lifted|pull|pulled|aside|down|off|removed|open)$)/i;
+function ojOne(t,subj){const s=String(t).trim(),k=s.toLowerCase(),sj=String(subj||'girl').trim().toLowerCase();
+  if(!s||OJ_SKIP.test(s)||/\b(wearing|in|with)\b/.test(k)||k.startsWith(sj+' ')||/\b(girl|boy|woman|man|female|male)\b/.test(k))return s;return `${subj} in ${s}`;}
+function ojTag(r,subj){const p=parseTag(r);return p.w!=null?`(${ojOne(p.base,subj)}:${p.w})`:ojOne(r,subj);}
 function slotInfo(sl){
   const c=P_(sl.chara),rm=splitTags(sl.remove);
   /* 呼び方：シーンの人物の欄（sl.subj）に書いたものを先に使う。空なら部品の呼び方、それもなければ girl */
@@ -1355,10 +1362,12 @@ function buildPrompt0(sc,D){
   const slotItems=(s,i)=>[...I(s.feat,'chara',i),...I(s.phys,'phys',i),...I(s.out,'outfit',i),...I(s.pose,'action',i),...I(s.act,'act',i),...I(s.face,'face',i),...I(s.body,'body',i),...I(s.other,'other',i),...I(s.add,'add',i),...I(s.pic,'pic',i),...I(s.opa,'depth',i)];
   const restItems=()=>[...I(inter,'inter'),...I(picS,'pic'),...I(bg,'bg'),...I(ang,'angle'),...I(opT,'depth'),...I(add,'add'),...I(oth,'other'),...I(cam,'camera'),...I(uniq(leadTags(sc),srm),'lead'),...I(lit,'light'),...I(fx,'fx'),...I(npP,'np'),...I(style,'style')];
   /* uniq と同じ決まりで、同じタグを1つにする（重複の欄で「残す」にしたものは残す） */
-  const uniqI=arr=>{const seen=new Set();return arr.filter(x=>{const k=norm(x.t);if(seen.has(k)&&!(KEEP&&KEEP.has(k)))return false;seen.add(k);return true;});};
+  const OJ=!!S.meta.outJoin&&multi&&fmt!=='prose';/* 服装に呼び方を付ける（v187） */
+  const ojK=x=>OJ&&x.cat==='outfit'&&x.p!=null?String(slots[x.p].subj).toLowerCase()+'|':'';/* 呼び方がちがえば、同じ服装でも2人とも残す */
+  const uniqI=arr=>{const seen=new Set();return arr.filter(x=>{const k=ojK(x)+norm(x.t);if(seen.has(k)&&!(KEEP&&KEEP.has(norm(x.t))))return false;seen.add(k);return true;});};
   const pfI=()=>{const f=D.pf();return x=>f(x.t);};
   const leadI=(sc.chars||[]).findIndex(s=>s&&s.lead);
-  const W=x=>weigh(x.t,sc,x.si,x.si!=null&&x.si===leadI&&x.cat!=='pic'&&x.cat!=='depth');
+  const W=x=>{const r=weigh(x.t,sc,x.si,x.si!=null&&x.si===leadI&&x.cat!=='pic'&&x.cat!=='depth');return r&&OJ&&x.cat==='outfit'&&x.p!=null?ojTag(r,slots[x.p].subj):r;};
   /* 見やすくするため、項目（セクション）が変わるところで改行する。コピーしたプロンプトにも改行が入る（カンマは残すので、タグの区切りは変わらない） */
   const secOf=x=>x.si!=null?'p'+x.si:x.cat;
   const secs=L=>{const o=[];let k=null;for(const x of L){const s=secOf(x);if(s!==k){o.push([]);k=s;}const w=W(x);if(w)o[o.length-1].push(w);}return o.map(a=>a.join(', '));};
@@ -1763,6 +1772,7 @@ function vScene(c){
   <div class="foldall" id="foldAll"><button type="button" class="btn ghost sm" data-fa="close">すべてたたむ</button><button type="button" class="btn ghost sm" data-fa="open">すべてひらく</button></div>
   <div class="sec prompt" data-nosum="1"><h2>プロンプト <span class="pcp"><button type="button" class="btn sm" data-cp="pos">ポジをコピー</button><button type="button" class="btn sm ghost" data-cp="neg">ネガをコピー</button></span></h2>
     <div class="plabel"><select class="fmtsel" id="fmtSel" aria-label="プロンプトの形">${Object.entries(FMT).map(([k,v])=>`<option value="${k}"${(S.meta.fmt||'tag')===k?' selected':''}>${v.label}</option>`).join('')}</select><button class="btn sm" id="cpPos">コピー</button></div>
+    ${(sc.chars||[]).length>1?`<label class="switch ojsw" id="ojRow" ${(S.meta.fmt||'tag')==='prose'?'hidden':''}><input type="checkbox" id="ojSc" ${S.meta.outJoin?'checked':''}><span>服装のタグに呼び方を付ける<span class="hint">red dress → girl in red dress。2人の服装が混ざるときに</span></span></label>`:''}
     <pre class="pbox" id="pPos"></pre>
     <div id="negWrap"><div class="plabel">ネガティブ <button class="btn sm ghost" id="cpNeg">コピー</button></div><pre class="pbox neg" id="pNeg"></pre></div>
     <div class="loras" id="pLora"></div>
@@ -1970,7 +1980,8 @@ function vScene(c){
   $$('[data-lkrec]',view).forEach(b=>b.onclick=async()=>{const p=byId('parts',b.dataset.lkrec);if(!p)return;const L=linksFromScene(sc);if(!L.length)return toast('記録する設定がありません');
     if(!confirm(`今のシーンの設定を、絡み「${p.name||'名前なし'}」に記録しますか？${(p.links||[]).length?'（前に記録した設定は置きかわります）':''}\n\n${L.map(lkName).join('\n')}\n\nいらないものは、あとで絡みの部品を開いて ✕ で外せます。`))return;
     p.links=L;await saveNow('parts',p);toast('絡みに記録しました。ほかのシーンでこの絡みを選ぶと、この設定が呼び出されます');render(true);});
-  $('#fmtSel').onchange=e=>{S.meta.fmt=e.target.value;dbPut('meta',S.meta);upd();};
+  $('#fmtSel').onchange=e=>{S.meta.fmt=e.target.value;dbPut('meta',S.meta);const oj=$('#ojRow');if(oj)oj.hidden=S.meta.fmt==='prose';upd();};
+  {const oj=$('#ojSc');if(oj)oj.onchange=e=>{S.meta.outJoin=e.target.checked;dbPut('meta',S.meta);upd();};}
   /* LoRA */
   $$('input[data-lora]',view).forEach(cb=>cb.onchange=()=>{const id=cb.dataset.lora;if(cb.checked)sc.loras.push({id,weight:''});else sc.loras=sc.loras.filter(l=>l.id!==id);save('scenes',sc);render(true);});
   $$('input[data-lw]',view).forEach(i=>i.oninput=()=>{const l=sc.loras.find(x=>x.id===i.dataset.lw);if(l){l.weight=i.value;save('scenes',sc);upd();}});
@@ -2673,7 +2684,12 @@ function drawScatter(ctx,b,W,H){const src=(b.src&&b.src.length?b.src:['heart']),
    局部などを隠す帯。b={type:'bar',x,y（真ん中）,len（長さ）,th（太さ。どちらも縦の長さに対する割合）,rot（傾き°）,
    color（色）,g2（グラデーションの2つめの色。''＝なし）,gd（グラデーションの向き：''＝長さの方向・'across'＝太さの方向・'mid'＝真ん中から両はし）,
    ia（濃さ）,rad（角の丸み 0〜100）,oc・ow（ふちの色・太さ）}。色の設定は S.meta.barSaved に保存して呼び出せる */
-const BAR_KEYS=['color','g2','gd','ia','rad','oc','ow'];
+const BAR_KEYS=['color','g2','gd','ia','rad','oc','ow','len','th'];/* len・th：大きさも保存して、ほかの作品でも同じ帯を出せるように（v186） */
+/* 長さを変えるとき、伸ばすはし（v186）：'r'＝画面の右のはし（縦に近いときは下）、'l'＝左（上）。もう一方のはしは動かない */
+const barVert=b=>Math.abs(Math.cos((b.rot||0)*DEG))<.38;/* 縦に近い帯（はしを「上・下」とよぶ） */
+const barSide=b=>{const a=(b.rot||0)*DEG,c=Math.cos(a),s=Math.sin(a);return barVert(b)?(s>0?1:-1):(c>0?1:-1);};/* 帯の +方向のはしが右（縦に近いときは下）なら 1 */
+let barGrow=null;
+function barSetLen(b,nl,end,W,H){/* end：1＝+方向のはしを動かす、-1＝-方向のはしを動かす */const a=(b.rot||0)*DEG,d=(nl-(b.len||.35))*H/2*end;b.len=nl;b.x+=Math.cos(a)*d/W;b.y+=Math.sin(a)*d/H;}
 const barStyle=b=>{const o={};for(const k of BAR_KEYS)if(b[k]!==undefined&&b[k]!=='')o[k]=b[k];return o;};
 function newBar(k){return Object.assign({id:uid(),type:'bar',x:.5,y:Math.min(.8,.45+(k||0)%3*.08),len:.35,th:.06,rot:-20,color:'#000000'},S.meta.barLast||{});}
 function barFill(ctx,b,L,T){const c1=b.color||'#000000';if(!b.g2)return c1;
@@ -2689,7 +2705,7 @@ function drawBar(ctx,b,W,H){const cx=b.x*W,cy=b.y*H,L=Math.max(2,(b.len||.35)*H)
   const co=Math.cos(a),si=Math.sin(a),hp=[],n=Math.max(1,Math.ceil(L/(T*.8)));
   for(let k=0;k<=n;k++){const t=-L/2+L*k/n;hp.push([cx+t*co,cy+t*si,T/2]);}
   const P=(u,v)=>[cx+u*co-v*si,cy+u*si+v*co],poly=[P(-L/2,-T/2),P(L/2,-T/2),P(L/2,T/2),P(-L/2,T/2)];
-  return{cx,cy,rx:L/2*Math.abs(co)+T/2*Math.abs(si),ry:L/2*Math.abs(si)+T/2*Math.abs(co),rect:true,hp,poly};}
+  return{cx,cy,rx:L/2*Math.abs(co)+T/2*Math.abs(si),ry:L/2*Math.abs(si)+T/2*Math.abs(co),rect:true,hp,poly,ends:[[cx-L/2*co,cy-L/2*si],[cx+L/2*co,cy+L/2*si]]};}
 /* 保存した設定の見本（CSS） */
 function barCss(s){const c1=s.color||'#000000',bg=!s.g2?c1:s.gd==='mid'?`linear-gradient(90deg,${s.g2},${c1},${s.g2})`:`linear-gradient(${s.gd==='across'?'180deg':'90deg'},${c1},${s.g2})`;
   return `background:${bg};opacity:${al(s.ia)};border-radius:${Math.round((s.rad||0)/100*9)}px;${s.oc?`box-shadow:0 0 0 ${Math.max(1,Math.round(2*(s.ow||1)))}px ${s.oc}`:''}`;}
@@ -2741,6 +2757,8 @@ function drawPanel(ctx,W,H,w,i,img,opt){
     const b=c.bubbles[opt.sel],g=geoms[opt.sel],u=opt.unit||1;
     ctx.save();ctx.setLineDash([8*u,6*u]);ctx.lineWidth=2*u;ctx.strokeStyle='#4c5fd5';
     const ex=g.rect?0:g.rx*0.04;if(g.poly){ctx.beginPath();g.poly.forEach(([x,y],k)=>k?ctx.lineTo(x,y):ctx.moveTo(x,y));ctx.closePath();ctx.stroke();}else ctx.strokeRect(g.cx-g.rx-ex,g.cy-g.ry-ex,(g.rx+ex)*2,(g.ry+ex)*2);ctx.setLineDash([]);
+    /* 黒帯のはしの丸（v186）：つかんで動かすと、そのはしだけ伸び縮みする */
+    if(g.ends)for(const[x,y]of g.ends){ctx.fillStyle='#fff';ctx.strokeStyle='#4c5fd5';ctx.lineWidth=3*u;ctx.beginPath();ctx.arc(x,y,10*u,0,Math.PI*2);ctx.fill();ctx.stroke();}
     if(hasTail(b)){ctx.fillStyle='#4c5fd5';ctx.strokeStyle='#fff';ctx.lineWidth=3*u;ctx.beginPath();ctx.arc(b.tx*W,b.ty*H,11*u,0,Math.PI*2);ctx.fill();ctx.stroke();}
     ctx.restore();
   }
@@ -2921,6 +2939,7 @@ function vComic(c){
   const cancelDrag=()=>{const d=drag;drag=null;if(!d)return;
     if(d.k==='move'){const b=comp.bubbles[cSel];if(b)Object.assign(b,{x:d.o.x,y:d.o.y,tx:d.o.tx,ty:d.o.ty});}
     else if(d.k==='tail'){const b=comp.bubbles[cSel];if(b){b.tx=d.o.x;b.ty=d.o.y;}}
+    else if(d.k==='barEnd'){const b=comp.bubbles[cSel];if(b)Object.assign(b,d.o);}
     else if(d.k==='pan'){comp.ox=d.o.ox;comp.oy=d.o.oy;}
     else if(d.k==='scat'){const k=comp.bubbles.indexOf(d.b);if(k>=0)comp.bubbles.splice(k,1);cSel=null;ctl();}
     redraw();};
@@ -2952,6 +2971,7 @@ function vComic(c){
     if(scatMode){const nb=Object.assign({id:uid(),type:'scatter',x:p.x/W,y:p.y/H,path:[[0,0]],seed:(Math.random()*4294967295)>>>0},scatPick(scatDef()));
       comp.bubbles.push(nb);cSel=comp.bubbles.length-1;drag={k:'scat',b:nb,p};redraw();return;}
     const sb=cSel!=null?comp.bubbles[cSel]:null;
+    {const g=sb&&sb.type==='bar'&&geoms[cSel];if(g&&g.ends){const k=g.ends.findIndex(([x,y])=>Math.hypot(p.x-x,p.y-y)<24*unit);if(k>=0){drag={k:'barEnd',p,end:k?1:-1,o:{x:sb.x,y:sb.y,len:sb.len||.35}};return;}}}
     if(sb&&hasTail(sb)&&Math.hypot(p.x-sb.tx*W,p.y-sb.ty*H)<26*unit){drag={k:'tail',p,o:{x:sb.tx,y:sb.ty}};return;}
     const h=panMode?-1:hit(p);
     if(h>=0){const b=comp.bubbles[h];const changed=cSel!==h;cSel=h;drag={k:'move',p,o:{x:b.x,y:b.y,tx:b.tx,ty:b.ty}};draw();if(changed)ctl();return;}
@@ -2964,11 +2984,16 @@ function vComic(c){
     const p=pt(e),dx=p.x-drag.p.x,dy=p.y-drag.p.y;
     if(drag.k==='scat'){const b=drag.b,L=b.path[b.path.length-1],qx=p.x/W-b.x,qy=p.y/H-b.y;if(Math.hypot((qx-L[0])*W,(qy-L[1])*H)>=4*unit&&b.path.length<2000){b.path.push([+qx.toFixed(4),+qy.toFixed(4)]);redraw();}return;}
     if(drag.k==='move'){const b=comp.bubbles[cSel];b.x=Math.min(1,Math.max(0,drag.o.x+dx/W));b.y=Math.min(1,Math.max(0,drag.o.y+dy/H));b.tx=drag.o.tx+(b.x-drag.o.x);b.ty=drag.o.ty+(b.y-drag.o.y);}
+    else if(drag.k==='barEnd'){/* 動かさない方のはしを止めたまま、指の位置まで帯の向きにそって伸ばす */const b=comp.bubbles[cSel],a=(b.rot||0)*DEG,co=Math.cos(a),si=Math.sin(a),e=drag.end,o=drag.o,L0=o.len*H;
+      const fx=o.x*W-e*co*L0/2,fy=o.y*H-e*si*L0/2,nl=Math.max(.01,Math.min(3,((p.x-fx)*co+(p.y-fy)*si)*e/H));
+      b.len=+nl.toFixed(4);b.x=(fx+e*co*nl*H/2)/W;b.y=(fy+e*si*nl*H/2)/H;
+      const sl=$('#bLen');if(sl){sl.value=Math.round(nl*100);$('#bLenv').textContent=Math.round(nl*100);}}
     else if(drag.k==='tail'){const b=comp.bubbles[cSel];b.tx=Math.min(1.05,Math.max(-0.05,drag.o.x+dx/W));b.ty=Math.min(1.05,Math.max(-0.05,drag.o.y+dy/H));}
     else if(drag.k==='pan'){const iw=img.naturalWidth,ih=img.naturalHeight;let s=comp.fit==='contain'?Math.min(W/iw,H/ih):Math.max(W/iw,H/ih);s*=comp.zoom||1;
       const ew=W-iw*s,eh=H-ih*s;if(ew<-1)comp.ox=Math.min(1,Math.max(0,drag.o.ox+dx/ew));if(eh<-1)comp.oy=Math.min(1,Math.max(0,drag.o.oy+dy/eh));}
     redraw();}
   function upOne(e){if(!drag)return;const d=drag;drag=null;
+    if(d.k==='barEnd'){const b=comp.bubbles[cSel];if(b){S.meta.barLast=barStyle(b);dbPut('meta',S.meta);}}
     if(d.k==='scat'){scatRecentAdd(d.b);save('works',w);
       /* 1回だけのときは、ちりばめたら終わる。置いたちりばめは選んだままにして、すぐ直せるようにする（v169） */
       if(scatMode==='once'){scatMode=false;render(true);return;}
@@ -3065,7 +3090,10 @@ function vComic(c){
       const T=tabs([['size','大きさ・傾き'],['color','色'],['saved','保存した設定']]);
       const steps=`<div class="rsteps">${[-45,-15,15,45].map(d=>`<button type="button" class="btn ghost sm" data-brk="${d}">${d>0?'+':'−'}${Math.abs(d)}°</button>`).join('')}<button type="button" class="btn ghost sm" data-brk="0">水平</button></div>`;
       const L=barSavedList();let body;
+      if(!barGrow)barGrow=S.meta.barGrow==='l'?'l':'r';
+      const gw=barVert(b)?[['l','▲ 上のはし'],['r','下のはし ▼']]:[['l','◀ 左のはし'],['r','右のはし ▶']];
       if(ctlTab==='size')body=`${rng('bLen','長さ',Math.round((b.len||.35)*100),3,150,1,Math.round((b.len||.35)*100),35)}
+        <div class="f"><span>長さを変えると伸びるはし（もう一方は動きません）</span><div class="tgs">${gw.map(([v,l])=>`<button type="button" class="tg ${barGrow===v?'on':''}" data-bgw="${v}">${l}</button>`).join('')}</div><span class="hint">見本の帯の両はしの白い丸をつかんで動かすと、そのはしだけ伸び縮みします。</span></div>
         ${rng('bTh','太さ',+((b.th||.06)*100).toFixed(1),.5,40,.5,((b.th||.06)*100).toFixed(1),6)}
         ${rng('bRot','傾き',b.rot||0,-180,180,1,dg(b.rot||0),0)}${steps}
         ${rng('bRad','角の丸み',b.rad||0,0,100,1,(b.rad||0)+'%',0)}${more}
@@ -3075,16 +3103,17 @@ function vComic(c){
         ${b.g2?`<div class="f"><span>グラデーションの向き</span><div class="tgs">${[['','⟷ 長さの方向'],['across','↕ 太さの方向'],['mid','◆ 真ん中から両はし']].map(([v,l])=>`<button type="button" class="tg ${(b.gd||'')===v?'on':''}" data-bgd="${v}">${l}</button>`).join('')}<button type="button" class="tg" id="bgSwap">⇄ 色を入れ替える</button></div></div>`:''}
         ${aRow('bIa','ia','帯の濃さ')}
         ${colorRow('ふちの色','oc',b.oc,'なし')}${owRow(b.oc)}
-        <div class="row" style="margin:6px 0 0"><button class="btn sm" id="bsSave">＋ この色を保存</button></div>`;
-      else body=`${L.length?`<div class="bslist">${L.map(s=>`<div class="bsv"><button type="button" class="bsp" data-bsa="${s.id}" aria-label="${esc(s.name)}の色にする"><span class="sw" style="${barCss(s.s||{})}"></span><small>${esc(s.name)}</small></button>${barEd?`<div class="acts"><button type="button" data-bsr="${s.id}">名前</button><button type="button" class="d" data-bsd="${s.id}">削除</button></div>`:''}</div>`).join('')}</div>`
-        :'<p class="hint">まだ保存した設定がありません。「色」で色・グラデーションを決めて「＋ この色を保存」を押すと、ここから呼び出せます。</p>'}
-        <div class="row" style="margin:6px 0 0"><button class="btn sm" id="bsSave">＋ 今の色を保存</button>${L.length?`<button class="btn ghost sm ${barEd?'onb':''}" id="bsEd">${barEd?'✓ 整理を終える':'✎ 名前・削除'}</button>`:''}</div>
-        ${L.length?'<p class="hint" style="margin:6px 0 0">押すと、選んでいる帯をその色にします（大きさ・傾きはそのまま）。次に置く帯も、その色になります。</p>':''}`;
+        <div class="row" style="margin:6px 0 0"><button class="btn sm" id="bsSave">＋ この設定を保存</button></div>`;
+      else body=`${L.length?`<div class="bslist">${L.map(s=>`<div class="bsv"><button type="button" class="bsp" data-bsa="${s.id}" aria-label="${esc(s.name)}の色にする"><span class="sw" style="${barCss(s.s||{})}"></span><small>${esc(s.name)}</small>${s.s&&s.s.len?`<small class="bsz">長さ${Math.round(s.s.len*100)}・太さ${(s.s.th*100).toFixed(1)}</small>`:''}</button>${barEd?`<div class="acts"><button type="button" data-bsr="${s.id}">名前</button><button type="button" class="d" data-bsd="${s.id}">削除</button></div>`:''}</div>`).join('')}</div>`
+        :'<p class="hint">まだ保存した設定がありません。「色」で色・グラデーションを決めて「＋ この設定を保存」を押すと、ここから呼び出せます（色と、長さ・太さ・角の丸み）。ほかの作品でも使えます。</p>'}
+        <div class="row" style="margin:6px 0 0"><button class="btn sm" id="bsSave">＋ 今の設定を保存</button>${L.length?`<button class="btn ghost sm ${barEd?'onb':''}" id="bsEd">${barEd?'✓ 整理を終える':'✎ 名前・削除'}</button>`:''}</div>
+        ${L.length?'<p class="hint" style="margin:6px 0 0">押すと、選んでいる帯をその設定（色と、長さ・太さ・角の丸み）にします。位置・傾きはそのままです。次に置く帯も、ほかの作品でも、その設定で出ます。</p>':''}`;
       box.innerHTML=`<div class="sec">${bar}${T}${body}</div>`;
       /* 色を直したら、次に置く帯もその色にする */
       const remember=()=>{S.meta.barLast=barStyle(b);dbPut('meta',S.meta);};
       box.oninput=box.onclick=()=>setTimeout(remember,0);
-      bindR('bLen',v=>b.len=v/100,v=>Math.round(v));bindR('bTh',v=>b.th=v/100,v=>(+v).toFixed(1));bindR('bRot',v=>b.rot=v,dg);bindR('bRad',v=>{if(v)b.rad=v;else delete b.rad;},v=>v+'%');
+      bindR('bLen',v=>barSetLen(b,v/100,barSide(b)*(barGrow==='l'?-1:1),W,H),v=>Math.round(v));
+      $$('[data-bgw]',box).forEach(x=>x.onclick=()=>{barGrow=x.dataset.bgw;S.meta.barGrow=barGrow;dbPut('meta',S.meta);ctl();});bindR('bTh',v=>b.th=v/100,v=>(+v).toFixed(1));bindR('bRot',v=>b.rot=v,dg);bindR('bRad',v=>{if(v)b.rad=v;else delete b.rad;},v=>v+'%');
       $$('[data-brk]',box).forEach(x=>x.onclick=()=>{const d=+x.dataset.brk;let r=d?(b.rot||0)+d:0;r=((r+180)%360+360)%360-180;b.rot=r;save('works',w);draw();ctl();});
       $$('[data-bgd]',box).forEach(x=>x.onclick=()=>{if(x.dataset.bgd)b.gd=x.dataset.bgd;else delete b.gd;save('works',w);draw();ctl();});
       const gs=$('#bgSwap');if(gs)gs.onclick=()=>{[b.color,b.g2]=[b.g2,b.color||'#000000'];save('works',w);draw();ctl();};
@@ -3092,7 +3121,7 @@ function vComic(c){
       const sv=$('#bsSave');if(sv)sv.onclick=async()=>{const nm=ask('この色の設定の名前',`帯${barSavedList().length+1}`);if(nm===null)return;
         await barSavedSave([...barSavedList(),{id:uid(),name:(nm||'').trim()||`帯${barSavedList().length+1}`,s:barStyle(b),created:Date.now()}]);toast('色の設定を保存しました（「保存した設定」から呼び出せます）');ctlTab='saved';ctl();};
       const be=$('#bsEd');if(be)be.onclick=()=>{barEd=!barEd;ctl();};
-      $$('[data-bsa]',box).forEach(x=>x.onclick=()=>{const s=barSavedList().find(y=>y.id===x.dataset.bsa);if(!s)return;for(const k of BAR_KEYS)delete b[k];Object.assign(b,JSON.parse(JSON.stringify(s.s||{})));if(!b.color)b.color='#000000';
+      $$('[data-bsa]',box).forEach(x=>x.onclick=()=>{const s=barSavedList().find(y=>y.id===x.dataset.bsa);if(!s)return;const ss=s.s||{};for(const k of BAR_KEYS)if(!((k==='len'||k==='th')&&ss[k]==null))delete b[k];Object.assign(b,JSON.parse(JSON.stringify(ss)));if(!b.color)b.color='#000000';
         save('works',w);draw();toast(`「${s.name}」の色にしました`);});
       $$('[data-bsr]',box).forEach(x=>x.onclick=async()=>{const L2=barSavedList(),s=L2.find(y=>y.id===x.dataset.bsr);if(!s)return;const nm=ask('新しい名前',s.name);if(nm===null)return;s.name=nm.trim()||s.name;await barSavedSave(L2);ctl();});
       $$('[data-bsd]',box).forEach(x=>x.onclick=async()=>{const L2=barSavedList(),s=L2.find(y=>y.id===x.dataset.bsd);if(!s)return;let ok=true;try{ok=confirm(`「${s.name}」を削除しますか？（もう置いた帯の色は変わりません）`);}catch(_){}if(!ok)return;
@@ -3676,7 +3705,8 @@ function vSettings(){
   <div class="sec"><h2>プロンプトの形</h2>
     <p class="hint" style="margin:0 0 10px">PixAI の公式ブログの勧めに合わせています。使うモデルの系統に合わせて選んでください。シーンの画面でも切り替えられます。</p>
     ${Object.entries(FMT).map(([k,v])=>`<label class="switch" style="margin-bottom:10px"><input type="radio" name="fmt" value="${k}" ${(S.meta.fmt||'tag')===k?'checked':''}><span>${v.label}<span class="hint">${v.hint}</span></span></label>`).join('')}
-    <label class="switch" style="margin-top:14px"><input type="checkbox" id="lip" ${S.meta.loraInPrompt?'checked':''}><span>LoRA を &lt;lora:名前:重み&gt; の形でプロンプトにも書く<span class="hint">PixAI では LoRA を画面で選ぶので、ふだんはオフのままで大丈夫です。ほかの生成ツールで使うときにオンにします。</span></span></label>
+    <label class="switch" style="margin-top:14px"><input type="checkbox" id="ojSet" ${S.meta.outJoin?'checked':''}><span>服装のタグに人物の呼び方を付ける（2人以上のとき）<span class="hint">red dress → girl in red dress のように、人物ごとの服装に呼び方（girl・boy など）を付けます。2人の服装が入れかわったり、1人に集まったりするのをおさえます。タグの形・かっこでまとめる形で使えます（文章の形では使いません）。</span></span></label>
+    <label class="switch" style="margin-top:14px"><input type="checkbox" id="lip"${S.meta.loraInPrompt?'checked':''}><span>LoRA を &lt;lora:名前:重み&gt; の形でプロンプトにも書く<span class="hint">PixAI では LoRA を画面で選ぶので、ふだんはオフのままで大丈夫です。ほかの生成ツールで使うときにオンにします。</span></span></label>
   </div>
   <div class="sec"><h2>字体（セリフの文字）</h2>
     <p class="hint" style="margin:0 0 10px">字体のファイル（.ttf・.otf・.woff）を取り込むと、吹き出しで使えます。ファイルはこのスマホの中に保存するので、ネットにつながなくても使えます。字体の使い方の決まり（ライセンス）は、配っているところで確かめてください。</p>
@@ -3707,6 +3737,7 @@ function vSettings(){
   $('#impRep').onchange=e=>{const f=e.target.files[0];if(f)importAll(f,true);e.target.value='';};
   $('#persist').onclick=async()=>{if(!(navigator.storage&&navigator.storage.persist))return toast('このブラウザでは使えません');const ok=await navigator.storage.persist();$('#pst').textContent=ok?'「消されにくい」状態になりました。':'ブラウザに断られました。ホーム画面に追加してから、もう一度押してください。';};
   $('#lip').onchange=e=>{S.meta.loraInPrompt=e.target.checked;dbPut('meta',S.meta);};
+  $('#ojSet').onchange=e=>{S.meta.outJoin=e.target.checked;dbPut('meta',S.meta);toast(e.target.checked?'服装のタグに呼び方を付けます':'服装のタグに呼び方を付けません');};
   $$('input[name=fmt]',view).forEach(r=>r.onchange=()=>{S.meta.fmt=r.value;dbPut('meta',S.meta);toast('プロンプトの形を変えました');});
   $('#sample').onclick=insertSample;
   $('#fontHelp').onclick=openFontHelp;
