@@ -566,6 +566,7 @@ body.editing #toast{bottom:calc(24px + env(safe-area-inset-bottom))}
 /* 表情のカードは、ふつうの見本の並び（3列）の7割の大きさ（v133） */
 .fgrid{grid-template-columns:repeat(auto-fill,calc((100% - 12px)*.7/3))}.fgrid button.on small{color:var(--acc);font-weight:700}.fgrid button.new .gi{font-size:26px;color:var(--acc)}
 .pgrid .gi{aspect-ratio:1;width:100%;background:var(--soft) center/cover no-repeat;display:flex;align-items:center;justify-content:center;color:var(--sub);font-size:11px;padding:4px}
+.pgrid .gi{overflow:hidden;word-break:break-all;text-align:center;line-height:1.3}
 .pgrid small{font-size:11px;padding:3px 4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--ink)}
 .pitem b{font-size:14px}
 .pitem small{float:right;color:var(--sub);font-size:11px;margin-top:2px}
@@ -953,7 +954,7 @@ const FMT={
 
 /* ========== データベース（IndexedDB） ========== */
 let db=null;
-const APP_VER='v189';/* sw.js の VERSION と同じにする */
+const APP_VER='v190';/* sw.js の VERSION と同じにする */
 const STORES=['parts','scenes','works','images','meta','fonts','stamps'];
 function openDB(){return new Promise((res,rej)=>{const r=indexedDB.open('manga4koma',3);r.onupgradeneeded=()=>{const d=r.result;for(const s of STORES)if(!d.objectStoreNames.contains(s))d.createObjectStore(s,{keyPath:'id'});};r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error);});}
 function tx(store,mode,fn){return new Promise((res,rej)=>{if(!db)return res(undefined);const t=db.transaction(store,mode);const req=fn(t.objectStore(store));let out;if(req)req.onsuccess=()=>{out=req.result;};t.oncomplete=()=>res(out);t.onerror=()=>rej(t.error);t.onabort=()=>rej(t.error);});}
@@ -1117,7 +1118,9 @@ async function imgURL(id,thumb){const k=id+(thumb?':t':':f');if(urlCache[k])retu
 /* 部品の見本画像（表情・画風などのイメージ）。部品のデータの中に小さい画像として入れておく */
 const partUrls={};
 function partImgUrl(p){if(!p||!p.img)return '';const c=partUrls[p.id];if(c&&c.b===p.img)return c.u;if(c)URL.revokeObjectURL(c.u);const u=URL.createObjectURL(p.img);partUrls[p.id]={b:p.img,u};return u;}
-const IMG_TYPES=['face','style','angle'];/* 見本を並べて選べる種類 */
+const IMG_TYPES=['face','style','angle','bg'];/* 見本を並べて選べる種類 */
+const GRID_ONE=['bg'];/* 1つだけ選ぶ欄を、いつも3列のパネルで選ぶ種類（v190） */
+const BAKE_TYPES=['face','bg'];/* 見本の画像を、見えている四角だけ切り抜いて保存する種類 */
 /* 見本の画像の見せる所（v134）：p.crop={x,y,z,a}。x・y は真ん中に来る画像の位置（0〜1）、z は拡大（1〜5）、a は画像の横÷縦。
    画像はそのまま残し、四角い枠（表情・画風のカード、部品の画面）に出すときの background-size・position だけを変える */
 const cropFix=c=>{const a=c.a>0?c.a:1,m=Math.min(a,1),z=Math.max(1,Math.min(5,c.z||1)),W=a/m*z,H=1/m*z,cl=(v,L)=>L<=1?.5:Math.max(.5/L,Math.min(1-.5/L,v));return{a,z,W,H,x:cl(c.x==null?.5:c.x,W),y:cl(c.y==null?.5:c.y,H)};};
@@ -1132,7 +1135,7 @@ function bakeCrop(blob,crop,size){return new Promise(res=>{const u=URL.createObj
   const cv=document.createElement('canvas');cv.width=cv.height=Math.max(1,Math.round(Math.min(size,sw,sh)));const g=cv.getContext('2d');g.imageSmoothingQuality='high';g.fillStyle='#fff';g.fillRect(0,0,cv.width,cv.height);
   g.drawImage(im,sx,sy,sw,sh,0,0,cv.width,cv.height);cv.toBlob(b=>{URL.revokeObjectURL(u);res(b||null);},'image/jpeg',.85);};im.onerror=()=>{URL.revokeObjectURL(u);res(null);};im.src=u;});}
 /* 切り抜く必要があれば切り抜く（変えたら true） */
-async function faceBake(p){if(p.type!=='face'||!p.img)return false;if(p.imgSq&&cropIsId(p.crop))return false;
+async function faceBake(p){if(!BAKE_TYPES.includes(p.type)||!p.img)return false;if(p.imgSq&&cropIsId(p.crop))return false;
   const b=await bakeCrop(p.img,p.crop,FACE_SQ);if(!b)return false;p.img=b;p.crop={x:.5,y:.5,z:1,a:1};p.imgSq=1;return true;}
 /* 前に保存した表情の画像も、開いたときに1回だけ切り抜く */
 async function faceBakeAll(){for(const p of S.parts){try{if(await faceBake(p)){p.updated=Date.now();await dbPut('parts',p);}}catch(_){}}}
@@ -1694,6 +1697,14 @@ const catAttr=t=>`data-cat="${t}" style="--c:${CATC[t]||'#888'}"`;
 function partSel(label,type,val,attrs){const p=byId('parts',val);
   /* 表情・画風は、見本画像があれば画像を並べて選べるようにする */
   const ps=IMG_TYPES.includes(type)?pRecSort(S.parts.filter(x=>x.type===type)):[];
+  /* 背景（v190）：画像がなくても、いつも3列のパネルで選ぶ（画像なしは名前だけ）。押すと選ぶ・もう一度押すと外す。
+     派生のある背景を選ぶと、下に「基本・派生」のボタンが出る。いちばん後ろの「＋ 登録」で新しく作る */
+  if(GRID_ONE.includes(type)){const b0=val?vBase(val):'',ps2=pRecSort(S.parts.filter(x=>x.type===type));
+    const tile=x=>{const on=x.id===b0,v=on&&val!==x.id?P_(val):null,im=(v&&v.img)?v:x;
+      return `<button type="button" class="${on?'on':''}" data-gpick="${x.id}" title="${esc(x.tags||'')}">${on?'<em class="ck" aria-hidden="true">✓</em>':''}<span class="gi" ${im.img?`style="${cropBg(im)}"`:''}>${im.img?'':esc(x.name||'名前なし')}</span><small>${esc(v?v.name||'派生':(x.name||'名前なし'))}</small></button>`;};
+    const bp=b0&&P_(b0),vr=bp&&(bp.vars||[]).length?`<div class="vpick"><small>${esc(bp.name||'名前なし')}の派生：</small>${[['','基本'],...bp.vars.map(v=>[v.id,v.name||'派生'])].map(([vid,n])=>{const id=vid?bp.id+VSEP+vid:bp.id;return `<button type="button" class="vp ${val===id?'on':''}" data-gvar="${id}">${esc(n)}</button>`;}).join('')}</div>`:'';
+    return `<div class="f cat" ${catAttr(type)}><span>${pic(type)}${label}（長押しで直す）</span><select hidden ${attrs} data-type="${type}" aria-label="${label}">${opts(type,val)}</select>
+      <div class="pgrid${b0?' has-on':''}">${ps2.map(tile).join('')}<button type="button" class="new" data-gnew="1"><span class="gi">＋</span><small>登録</small></button></div>${vr}${p&&p.tags?`<div class="ptags">${esc(p.tags)}</div>`:''}</div>`;}
   const grid=ps.some(x=>x.img)?`<div class="pgrid">${ps.map(x=>`<button type="button" class="${x.id===val?'on':''}" data-gpick="${x.id}"><span class="gi" ${x.img?`style="${cropBg(x)}"`:''}>${x.img?'':'画像なし'}</span><small>${esc(x.name||'名前なし')}</small></button>`).join('')}</div>`:'';
   return `<div class="f cat" ${catAttr(type)}><span>${pic(type)}${label}</span><div class="sel"><select ${attrs} data-type="${type}" aria-label="${label}">${opts(type,val)}</select>${p?`<button class="ico" data-editpart="${p.id}" title="この部品を直す" aria-label="この部品を直す">✎</button>`:''}</div>${p&&p.tags?`<div class="ptags">${esc(p.tags)}</div>`:''}${grid}</div>`;}
 /* いくつでも選べる部品（体の状態・絡み） */
@@ -1945,7 +1956,8 @@ function vScene(c){
   $('#sMemo').oninput=e=>{sc.memo=e.target.value;save('scenes',sc);};
   $$('[data-role]',view).forEach(b=>b.onclick=()=>{const r=b.dataset.role;sc.roles=sc.roles.includes(r)?sc.roles.filter(x=>x!==r):[...sc.roles,r];b.classList.toggle('on');save('scenes',sc);});
   /* 部品を選ぶ */
-  $$('[data-gpick]',view).forEach(b=>b.onclick=()=>{const sel=b.closest('.f').querySelector('select[data-type]');sel.value=sel.value===b.dataset.gpick?'':b.dataset.gpick;sel.onchange();});
+  $$('[data-gpick]',view).forEach(b=>b.onclick=()=>{const sel=b.closest('.f').querySelector('select[data-type]');sel.value=sel.value&&vBase(sel.value)===b.dataset.gpick?'':b.dataset.gpick;sel.onchange();});
+  $$('[data-gvar],[data-gnew]',view).forEach(b=>b.onclick=()=>{const sel=b.closest('.f').querySelector('select[data-type]');sel.value=b.dataset.gvar||'__new';sel.onchange();});
   $$('select[data-type]',view).forEach(s=>s.onchange=()=>{
     const slot=s.dataset.slot,f=s.dataset.f,scf=s.dataset.scf;
     const setv=v=>{if(slot!=null)sc.chars[+slot][f]=v;else sc[scf]=v;};
@@ -3353,13 +3365,13 @@ function openGalItem(x){
 /* ===== 表情の一覧（v182） =====
    シーンの表情の欄と同じ、画像を並べた表示にする。押すと部品を直す。
    「⇅ 並び替え」を押すと、画像を指でつかんで動かせる。並びは p.ord に入れ、シーンの表情の欄も同じ並びになる */
-const ORD_TYPES=['face'];
+const ORD_TYPES=['face','bg'];
 let pReorder=false;
 function vPGrid(t,T){
   const list=pRecSort(S.parts.filter(p=>p.type===t));const R=pReorder;
   view.innerHTML=`
   ${R?'':mergeBanner(t)+simBanner(t)}<p class="hint" style="margin:0 0 12px">${R?'画像を指でつかんで、置きたい所まで動かしてください。終わったら「✓ 完了」を押します。':esc(T.hint)+'（押すと直せます）'}</p>
-  ${list.length?`<div class="pgrid fgrid plgrid${R?' reord':''}" id="plGrid">${list.map(p=>`<div class="gwrap" data-oid="${p.id}"><button type="button" class="gbtn" data-id="${p.id}" aria-label="${esc(p.name||'名前なし')}" title="${esc(p.tags||'')}"><span class="gi" ${p.img?`style="${cropBg(p)}"`:''}>${p.img?'':'画像なし'}</span><small>${esc(p.name||'名前なし')}</small></button>${R?'':starMini(p,`data-pstar="${p.id}"`)}</div>`).join('')}</div>`
+  ${list.length?`<div class="pgrid${t==='face'?' fgrid':''} plgrid${R?' reord':''}" id="plGrid">${list.map(p=>`<div class="gwrap" data-oid="${p.id}"><button type="button" class="gbtn" data-id="${p.id}" aria-label="${esc(p.name||'名前なし')}" title="${esc(p.tags||'')}"><span class="gi" ${p.img?`style="${cropBg(p)}"`:''}>${p.img?'':(t==='face'?'画像なし':esc(p.name||'名前なし'))}</span><small>${esc(p.name||'名前なし')}${(p.vars||[]).length?`（派生${p.vars.length}）`:''}</small></button>${R?'':starMini(p,`data-pstar="${p.id}"`)}</div>`).join('')}</div>`
   :`<div class="empty"><b>${T.label}はまだありません</b>「＋ 新しい${T.label}」で登録します。</div>`}
   <div class="fabbar">${list.length>1?`<button class="fab ord${R?' on':''}" id="ordBtn">${R?'✓ 完了':'⇅ 並び替え'}</button>`:''}${R?'':`<button class="fab" id="newPart">＋ 新しい${T.label}</button>`}</div>`;
   const ob=$('#ordBtn');if(ob)ob.onclick=()=>{pReorder=!pReorder;if(!pReorder)toast('並びを保存しました');render(true);};
