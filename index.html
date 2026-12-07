@@ -986,7 +986,7 @@ const FMT={
 
 /* ========== データベース（IndexedDB） ========== */
 let db=null;
-const APP_VER='v202';/* sw.js の VERSION と同じにする */
+const APP_VER='v203';/* sw.js の VERSION と同じにする */
 const STORES=['parts','scenes','works','images','meta','fonts','stamps'];
 function openDB(){return new Promise((res,rej)=>{const r=indexedDB.open('manga4koma',3);r.onupgradeneeded=()=>{const d=r.result;for(const s of STORES)if(!d.objectStoreNames.contains(s))d.createObjectStore(s,{keyPath:'id'});};r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error);});}
 function tx(store,mode,fn){return new Promise((res,rej)=>{if(!db)return res(undefined);const t=db.transaction(store,mode);const req=fn(t.objectStore(store));let out;if(req)req.onsuccess=()=>{out=req.result;};t.oncomplete=()=>res(out);t.onerror=()=>rej(t.error);t.onabort=()=>rej(t.error);});}
@@ -6014,20 +6014,21 @@ function openPoseEditor(sc,slotI,partId,onDone){
    ・重ねるときは明るい方（手前）が勝つ（lighten）。
    ・hand・foot は 0 なし・1 片方・2 両方。地面についていればタグに入れる。 */
 const DP_CATS=[['','（なし）',''],['stand','立ち姿','standing'],['sit','座り姿','sitting'],['kneel','膝立ち','kneeling'],['lie','寝そべり','lying'],['wariza','横座り・女の子座り','wariza, sitting'],['squat','しゃがみ','squatting'],['lean','前傾','leaning forward'],['arch','反り','arched back'],['twist','ひねり','twisting torso'],['cute','かわいい',''],['other','その他','']];
-const DP_ANGS=[['','正面',''],['above','俯瞰','from above'],['side','横向き','from side'],['diag','斜め',''],['below','アオリ','from below'],['behind','後ろ','from behind']];
+/* アングル（v203）：'' は（なし）。最初は（なし）。正面は 'front'（タグは付けない） */
+const DP_ANGS=[['','（なし）',''],['front','正面',''],['above','俯瞰','from above'],['side','横向き','from side'],['diag','斜め',''],['below','アオリ','from below'],['behind','後ろ','from behind']];
 const DP_Z={f:{l:'手前',v:1,s:1.06,dy:.02,r:0},m:{l:'同じ位置',v:.86,s:1,dy:0,r:1},b:{l:'奥',v:.7,s:.86,dy:-.07,r:2}};
 const DP_HAND=['','hand on ground','hands on ground'],DP_FOOT=['','one foot on ground','feet on ground'];
 const DP_W=800,DP_H=912;
 let dpFilter='',dpFilterA='',dpSelI=0;
-const dpAngKey=p=>((p&&p.dp)||{}).ang||'front';
+const dpAngKey=p=>((p&&p.dp)||{}).ang||'none';
 /* 絞り込みのボタン（カテゴリ data-dpc・アングル data-dpa）。fc・fa は今の選び */
-function dpFiltHTML(ps,fc,fa){const cats=DP_CATS.filter(c=>c[0]&&ps.some(p=>(p.dp||{}).cat===c[0])),angs=DP_ANGS.filter(a=>ps.some(p=>dpAngKey(p)===(a[0]||'front')));
+function dpFiltHTML(ps,fc,fa){const cats=DP_CATS.filter(c=>c[0]&&ps.some(p=>(p.dp||{}).cat===c[0])),angs=DP_ANGS.filter(a=>ps.some(p=>dpAngKey(p)===(a[0]||'none')));
   return (cats.length?`<div class="dpcats"><span>カテゴリ</span><button type="button" data-dpc="" class="${fc?'':'on'}">すべて</button>${cats.map(c=>`<button type="button" data-dpc="${c[0]}" class="${fc===c[0]?'on':''}">${c[1]}</button>`).join('')}</div>`:'')
-    +(angs.length?`<div class="dpcats"><span>アングル</span><button type="button" data-dpa="" class="${fa?'':'on'}">すべて</button>${angs.map(a=>`<button type="button" data-dpa="${a[0]||'front'}" class="${fa===(a[0]||'front')?'on':''}">${a[1]}</button>`).join('')}</div>`:'');}
+    +(angs.length?`<div class="dpcats"><span>アングル</span><button type="button" data-dpa="" class="${fa?'':'on'}">すべて</button>${angs.map(a=>`<button type="button" data-dpa="${a[0]||'none'}" class="${fa===(a[0]||'none')?'on':''}">${a[1]}</button>`).join('')}</div>`:'');}
 const dpHit=(p,fc,fa)=>(!fc||((p.dp||{}).cat||'')===fc)&&(!fa||dpAngKey(p)===fa);
 const dpCatTag=p=>{const c=DP_CATS.find(x=>x[0]===((p&&p.dp)||{}).cat);return c?c[2]:'';};
 const dpCatName=p=>{const c=DP_CATS.find(x=>x[0]===((p&&p.dp)||{}).cat);return c&&c[0]?c[1]:'';};
-const dpAngName=p=>{const a=DP_ANGS.find(x=>x[0]===((p&&p.dp)||{}).ang);return a?a[1]:'';};
+const dpAngName=p=>{const a=DP_ANGS.find(x=>x[0]===((p&&p.dp)||{}).ang);return a&&a[0]?a[1]:'';};
 function dpGet(sc){if(!sc.dpose||!Array.isArray(sc.dpose.L))sc.dpose={L:[],trans:false};return sc.dpose;}
 function dpLoad(blob){return new Promise((res,rej)=>{const u=URL.createObjectURL(blob);const im=new Image();im.onload=()=>{URL.revokeObjectURL(u);res(im);};im.onerror=()=>{URL.revokeObjectURL(u);rej(new Error('画像を読めません'));};im.src=u;});}
 /* 取り込んだ画像を、長い辺1200までの PNG にする。背景の暗さも調べる */
@@ -6529,7 +6530,7 @@ async function dpOpen3D(src){let m;try{m=await import('./pose3d.js');}catch(e){t
     if(src){const p=P_(src.id);if(!p)return;p.img=r.blob;p.dp=Object.assign({},p.dp||{},{bg:r.bg,h:r.h,cut:[],pose3d:pose,n:(meta&&meta.n)||1,view:(meta&&meta.view)||[],kp:(meta&&meta.kp)||null,kpm:null});
       if(meta&&!p.tags&&meta.tags)p.tags=meta.tags;if(meta&&!p.dp.tags2&&meta.tags2)p.dp.tags2=meta.tags2;await saveNow('parts',p);for(const k in dpLCache)if(k.startsWith(p.id+':'))delete dpLCache[k];toast('3Dのポーズで画像を作り直しました');render(true);return;}
     const k=S.parts.filter(x=>x.type==='depth').length+1;
-    const p={id:uid(),type:'depth',name:(meta&&meta.name)||('3Dポーズ '+k),tags:(meta&&meta.tags)||'',subject:'',weight:'',loraName:'',neg:'',memo:'3Dの人形で作成',text:'',img:r.blob,dp:{cat:(meta&&meta.cat)||'',ang:'',bg:r.bg,h:r.h,cut:[],tol:1.2,gap:2,shrink:0,pose3d:pose,n:(meta&&meta.n)||1,tags2:(meta&&meta.tags2)||'',view:(meta&&meta.view)||[],kp:(meta&&meta.kp)||null},created:Date.now()};
+    const p={id:uid(),type:'depth',name:(meta&&meta.name)||('3Dポーズ '+k),tags:(meta&&meta.tags)||'',subject:'',weight:'',loraName:'',neg:'',memo:'3Dの人形で作成',text:'',img:r.blob,dp:{cat:'',ang:'',bg:r.bg,h:r.h,cut:[],tol:1.2,gap:2,shrink:0,pose3d:pose,n:(meta&&meta.n)||1,tags2:(meta&&meta.tags2)||'',view:(meta&&meta.view)||[],kp:(meta&&meta.kp)||null},created:Date.now()};
     S.parts.push(p);await saveNow('parts',p);render(true);setTimeout(()=>openDepthPart(p.id,()=>render(true)),250);}});}
 /* ===== 深度ポーズの部品を直す =====
    opt.noNext：「保存して次を貼り付け」を出さない（シーンの人物に選ぶときなど） */
