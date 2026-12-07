@@ -182,6 +182,11 @@ nav#tabs button.on{color:var(--acc);font-weight:700}
 .slot.fold>*:not(.sh){display:none}
 .slot.fold>.sh{margin-bottom:0}
 .fsum{display:block;flex-basis:100%;font-size:12px;font-weight:400;color:var(--sub);margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+/* シーンの画面：欄の見出しの左のアイコン（h2 の data-ic が絵、--c が色）。どの部品の欄かを見分けやすくする */
+.sec>h2[data-ic]{position:relative;padding-left:36px;min-height:22px}
+.sec>h2[data-ic]::before{content:attr(data-ic);position:absolute;left:-2px;top:-4px;display:flex;align-items:center;justify-content:center;width:28px;height:28px;border-radius:8px;font-size:16px;line-height:1;background:var(--soft);background:color-mix(in srgb,var(--c,#888) 15%,var(--card));box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--c,#888) 30%,transparent)}
+.sec.prompt>h2[data-ic]::before{top:50%;margin-top:-14px}/* プロンプトはコピーのボタンで高くなるので、真ん中にそろえる */
+#camGuide{white-space:normal;text-align:left;max-width:100%}/* 幅の狭いスマホ（320px）で、はみ出さずに折り返す */
 .foldall{display:flex;justify-content:flex-end;gap:6px;margin:0 0 8px}
 /* プロンプトの見出しのコピー（たたんでいるときだけ出す。開いているときは中のコピーを使う） */
 .sec.prompt>h2 .pcp{display:inline-flex;gap:6px;margin-left:auto}
@@ -465,6 +470,11 @@ body.editing #toast{bottom:calc(24px + env(safe-area-inset-bottom))}
 /* シーン一覧 */
 .filters{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:8px}
 .filters input{grid-column:1/-1}
+/* シーン一覧の並び替え（背景の右）。押すたびに「★付き」と「最近」が入れかわる */
+.filters.has-sort{grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto}
+.filters select{min-width:0}
+.sortbtn{border:1px solid var(--line2);background:var(--card);border-radius:10px;padding:0 7px;font-size:13px;font-weight:600;color:var(--ink);white-space:nowrap;display:flex;align-items:center;gap:1px}
+.sortbtn .ar{color:var(--sub);font-weight:400}.sortbtn b{color:#f59f00}
 .rolebar{display:flex;gap:6px;margin:0 0 12px;flex-wrap:wrap}
 .rolebar button{border:1px solid var(--line2);background:var(--card);border-radius:999px;padding:4px 12px;font-size:13px}
 .rolebar button.on{background:var(--ink);border-color:var(--ink);color:#fff}
@@ -957,7 +967,7 @@ const FMT={
 
 /* ========== データベース（IndexedDB） ========== */
 let db=null;
-const APP_VER='v192';/* sw.js の VERSION と同じにする */
+const APP_VER='v194';/* sw.js の VERSION と同じにする */
 const STORES=['parts','scenes','works','images','meta','fonts','stamps'];
 function openDB(){return new Promise((res,rej)=>{const r=indexedDB.open('manga4koma',3);r.onupgradeneeded=()=>{const d=r.result;for(const s of STORES)if(!d.objectStoreNames.contains(s))d.createObjectStore(s,{keyPath:'id'});};r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error);});}
 function tx(store,mode,fn){return new Promise((res,rej)=>{if(!db)return res(undefined);const t=db.transaction(store,mode);const req=fn(t.objectStore(store));let out;if(req)req.onsuccess=()=>{out=req.result;};t.oncomplete=()=>res(out);t.onerror=()=>rej(t.error);t.onabort=()=>rej(t.error);});}
@@ -1636,23 +1646,26 @@ function vWork(c){
 }
 
 /* ========== シーン一覧（選ぶ画面を兼ねる） ========== */
-const F={q:'',chara:'',bg:'',role:''};
+/* sort：シーン一覧の並び（'star'＝★付きを上に・その中は直した日時の新しい順、'new'＝直した日時の新しい順）。この端末に覚えておく */
+const F={q:'',chara:'',bg:'',role:'',sort:(()=>{try{return localStorage.getItem('scSort')==='new'?'new':'star';}catch(_){return'star';}})()};
+const sortLab=()=>F.sort==='new'?'<span class="ar">⇅</span>最近':'<span class="ar">⇅</span><b>★</b>付き';
 function vScenes(c){
   const pk=c.pick;
   setHead(pk?`「${ROLE[pk.i]}」に入れるシーンを選ぶ`:'シーン');
   const charas=S.parts.filter(p=>p.type==='chara'),bgs=S.parts.filter(p=>p.type==='bg');
   view.innerHTML=`
   ${pk?`<div class="pickbar"><span>タップしたシーンが「${ROLE[pk.i]}」に入ります</span><button class="btn sm" id="pkNew">新しく作る</button></div>`:''}
-  <div class="filters">
+  <div class="filters has-sort">
     <input id="fq" type="search" placeholder="名前・タグ・メモで探す" value="${esc(F.q)}">
     <select id="fc"><option value="">人物：すべて</option>${charas.map(p=>`<option value="${p.id}"${F.chara===p.id?' selected':''}>${esc(p.name)}</option>`).join('')}</select>
     <select id="fb"><option value="">背景：すべて</option>${bgs.map(p=>`<option value="${p.id}"${F.bg===p.id?' selected':''}>${esc(p.name)}</option>`).join('')}</select>
+    <button type="button" class="sortbtn" id="fsort" aria-label="並び替え（今：${F.sort==='new'?'最近順':'★付きが上'}）">${sortLab()}</button>
   </div>
   <div class="rolebar">${['',...ROLE].map(r=>`<button data-r="${r}" class="${F.role===r?'on':''}">${r||'すべて'}</button>`).join('')}</div>
   <div id="slist"></div>
   ${pk?'':'<button class="fab" id="newSc">＋ 新しいシーン</button>'}`;
   const draw=()=>{
-    const list=[...S.scenes].sort((a,b)=>(b.updated||0)-(a.updated||0)).filter(sc=>{
+    const list=[...S.scenes].sort((a,b)=>(F.sort==='star'?(b.star?1:0)-(a.star?1:0):0)||(b.updated||0)-(a.updated||0)).filter(sc=>{
       if(F.chara&&!(sc.chars||[]).some(s=>s.chara===F.chara))return false;
       if(F.bg&&!A_(sc.bg).some(x=>vBase(x)===F.bg))return false;
       if(F.role&&!(sc.roles||[]).includes(F.role)&&!usedIn(sc.id).some(u=>ROLE[u.i]===F.role))return false;
@@ -1675,6 +1688,7 @@ function vScenes(c){
   $('#fq').oninput=e=>{F.q=e.target.value;draw();};
   $('#fc').onchange=e=>{F.chara=e.target.value;draw();};
   $('#fb').onchange=e=>{F.bg=e.target.value;draw();};
+  $('#fsort').onclick=e=>{F.sort=F.sort==='star'?'new':'star';try{localStorage.setItem('scSort',F.sort);}catch(_){}const b=e.currentTarget;b.innerHTML=sortLab();b.setAttribute('aria-label',`並び替え（今：${F.sort==='new'?'最近順':'★付きが上'}）`);draw();toast(F.sort==='new'?'直した日時の新しい順にしました':'★付きを上にしました');};
   $$('.rolebar button',view).forEach(b=>b.onclick=()=>{F.role=b.dataset.r;$$('.rolebar button',view).forEach(x=>x.classList.toggle('on',x===b));draw();});
   const ns=$('#newSc');if(ns)ns.onclick=async()=>{const s=newScene();await saveNow('scenes',s);go('scene',{id:s.id});};
   const pn=$('#pkNew');if(pn)pn.onclick=async()=>{const s=newScene();s.roles=[ROLE[pk.i]];await saveNow('scenes',s);const w=byId('works',pk.work);if(w){w.panels[pk.i]=s.id;await saveNow('works',w);}stack.pop();history.replaceState({n:stack.length+1},'');stack.push({v:'scene',id:s.id});render();};
@@ -1788,7 +1802,7 @@ function vScene(c){
   <label class="f"><span>向いている場面（いくつでも）</span><div class="rolepick">${ROLE.map((r,i)=>`<button class="r${i} ${sc.roles.includes(r)?'on':''}" data-role="${r}">${r}</button>`).join('')}</div></label>
 
   <div class="foldall" id="foldAll"><button type="button" class="btn ghost sm" data-fa="close">すべてたたむ</button><button type="button" class="btn ghost sm" data-fa="open">すべてひらく</button></div>
-  <div class="sec prompt" data-nosum="1"><h2>プロンプト <span class="pcp"><button type="button" class="btn sm" data-cp="pos">ポジをコピー</button><button type="button" class="btn sm ghost" data-cp="neg">ネガをコピー</button></span></h2>
+  <div class="sec prompt" data-nosum="1"><h2 data-ic="📝" style="--c:#4c5fd5">プロンプト <span class="pcp"><button type="button" class="btn sm" data-cp="pos">ポジをコピー</button><button type="button" class="btn sm ghost" data-cp="neg">ネガをコピー</button></span></h2>
     <div class="plabel"><select class="fmtsel" id="fmtSel" aria-label="プロンプトの形">${Object.entries(FMT).map(([k,v])=>`<option value="${k}"${(S.meta.fmt||'tag')===k?' selected':''}>${v.label}</option>`).join('')}</select><button class="btn sm" id="cpPos">コピー</button></div>
     ${(sc.chars||[]).length>1?`<label class="switch ojsw" id="ojRow" ${(S.meta.fmt||'tag')==='prose'?'hidden':''}><input type="checkbox" id="ojSc" ${S.meta.outJoin?'checked':''}><span>服装のタグに呼び方を付ける<span class="hint">人物ごとの服装を girl wearing … and … の1つにまとめます。2人の服装が混ざるときに</span></span></label>`:''}
     <pre class="pbox" id="pPos"></pre>
@@ -1797,11 +1811,11 @@ function vScene(c){
     <div id="dupBox"></div>
   </div>
 
-  <div class="sec" id="wSec"><h2>重み <small>タグを押して、強く・弱くする</small></h2>
+  <div class="sec" id="wSec"><h2 data-ic="🎚️" style="--c:#f59f00">重み <small>タグを押して、強く・弱くする</small></h2>
     <div id="wBody"></div>
   </div>
 
-  <div class="sec"><h2>人物 <small>人数のタグ（1girl・2girls など）は自動で付きます</small></h2>
+  <div class="sec"><h2 data-ic="👤" style="--c:#3b82f6">人物 <small>人数のタグ（1girl・2girls など）は自動で付きます</small></h2>
     <datalist id="subjList2"><option value="girl"><option value="boy"><option value="woman"><option value="man"><option value="mature female"><option value="mature male"><option value="old man"><option value="old woman"></datalist>
     ${sc.chars.map((sl,i)=>`<div class="slot pc ps${i%6}${sl.lead?' lead':''}" style="--pc:${pcol(i)}"><div class="sh"><span class="pcb"><i>${i+1}</i>人物 ${i+1}${P_(sl.chara)?`<small style="font-weight:400">（${esc(P_(sl.chara).name||'')}）</small>`:''}</span><span class="shb"><button type="button" class="btn sm leadb ${sl.lead?'on':''}" data-lead="${i}" aria-pressed="${!!sl.lead}">${sl.lead?'★ 主役':'☆ 主役'}</button><button class="btn sm danger" data-delslot="${i}">外す</button></span></div>
       ${partSel('人物','chara',sl.chara,`data-slot="${i}" data-f="chara"`)}
@@ -1824,13 +1838,13 @@ function vScene(c){
   </div>
   ${dpSecHTML(sc)}
 
-  <div class="sec"><h2>絡み <small>人物どうしの関わり</small></h2>
+  <div class="sec"><h2 data-ic="🤝" style="--c:#d946ef">絡み <small>人物どうしの関わり</small></h2>
     ${chipSel('絡み','inter',sc.inter,'data-chip="inter"')}
     ${sc.inter.map(id=>{const p=P_(id);if(!p)return'';return `${(p.links||[]).length?`<p class="hint lkh">🔗「${esc(p.name||'名前なし')}」で呼び出す設定：${p.links.map(l=>esc(lkName(l))).join('・')}</p>`:''}<div class="row" style="margin:0 0 8px"><button type="button" class="btn ghost sm" data-lkrec="${esc(vBase(id))}">📥 今のシーンの設定を「${esc(P_(vBase(id))&&P_(vBase(id)).name||'名前なし')}」に記録</button></div>`;}).join('')}
     ${sc.inter.length&&sc.chars.length<2?'<p class="hint" style="margin:-6px 0 0">絡みは、人物が2人以上のときに使います。</p>':''}
   </div>
 
-  <div class="sec"><h2>背景・カメラ・画風</h2>
+  <div class="sec"><h2 data-ic="🏞️" style="--c:#22a34a">背景・カメラ・画風</h2>
     ${chipSel('背景','bg',A_(sc.bg),'data-chip="bg"')}
     ${chipSel('カメラ位置','angle',sc.angle,'data-chip="angle"')}
     <div class="row" style="margin:-4px 0 10px"><button type="button" class="btn ghost sm" id="camGuide">🎥 ガイドで決める（図を動かしてカメラ位置のタグを作る）</button></div>
@@ -1845,7 +1859,7 @@ function vScene(c){
     </div>
   </div>
 
-  <div class="sec"><h2>ネガポジ <small>ネガポジ・ネガティブの部品</small></h2>
+  <div class="sec"><h2 data-ic="⚖️" style="--c:#64748b">ネガポジ <small>ネガポジ・ネガティブの部品</small></h2>
     ${chipSel('ネガポジ','np',sc.np,'data-chip="np"')}
     ${chipSel('ネガティブ','negp',sc.negp,'data-chip="negp"')}
     <label class="f" style="margin-top:12px"><span>ネガティブに足すタグ（このシーンだけ）</span><input data-st="neg" value="${esc(sc.neg)}" placeholder="glasses, text, watermark"></label>
@@ -1853,7 +1867,7 @@ function vScene(c){
     ${negHelp()}
   </div>
 
-  <div class="sec"><h2>LoRA <small>PixAI の画面で選ぶ LoRA と重みを記録</small></h2>
+  <div class="sec"><h2 data-ic="🧩" style="--c:#475569">LoRA <small>PixAI の画面で選ぶ LoRA と重みを記録</small></h2>
     ${loraParts.length?loraParts.map(p=>{const on=sc.loras.find(l=>l.id===p.id);return `<div class="lrow"><input type="checkbox" data-lora="${p.id}" ${on?'checked':''} aria-label="${esc(p.name)}">
       <div class="ln">${esc(p.name)}<small>${esc(p.loraName&&p.loraName!==p.name?p.loraName+'・':'')}標準の重み ${esc(p.weight??'')}${p.tags?'・'+esc(p.tags):''}</small></div>
       ${on?`<input type="number" step="0.05" inputmode="decimal" data-lw="${p.id}" value="${esc(on.weight??'')}" placeholder="${esc(p.weight??'')}" aria-label="重み">`:''}</div>`;}).join('')
@@ -1861,7 +1875,7 @@ function vScene(c){
     <button class="btn ghost sm" id="addLora" style="margin-top:8px">＋ LoRA を登録</button>
   </div>
 
-  <div class="sec"><h2>生成した画像 <small>1枚目が表紙になります</small></h2>
+  <div class="sec"><h2 data-ic="🖼️" style="--c:#0d9488">生成した画像 <small>1枚目が表紙になります</small></h2>
     <p class="hint" style="margin:-4px 0 10px">画像を追加すると、そのときのプロンプトの設定も一緒に記録します。画像を押すと、その設定をシーンに取り込めます。</p>
     <div class="imgs">${sc.images.map((id,k)=>`<button class="im" data-imgi="${k}"><img data-img="${id}" alt="">${k===0?'<em>表紙</em>':''}${(sc.imgMeta||{})[id]?'<i class="snapb" title="設定を記録済み">設定</i>':''}</button>`).join('')}
     <label class="im add">＋ 画像を追加<input type="file" accept="image/*" multiple hidden id="addImg"></label></div>
@@ -6211,7 +6225,7 @@ function dpSecHTML(sc){const D=dpGet(sc),chars=sc.chars||[],n=chars.length;
   /* 人物 i が、人物 i-1 の2人のポーズの2人目か（人物 i に自分の深度ポーズがないとき） */
   const sub=i=>{if(i<1)return null;const e=D.L[i-1],p=e&&P_(e.id),e2=D.L[i];return p&&dpN(p)>1&&!(e2&&P_(e2.id))?{e,p}:null;};
   const kpNo=posed.filter(i=>!dpKp(P_(D.L[i].id)));const sp=P_((D.L[dpSelI]||{}).id),spm=sp&&Array.isArray((sp.dp||{}).kpm)&&sp.dp.kpm.length;
-  return `<div class="sec" id="dpSec"><h2>🌗 深度ポーズ <small>ポーズ・手足の接地・前後</small></h2>
+  return `<div class="sec" id="dpSec"><h2 data-ic="🌗" style="--c:#334155">深度ポーズ <small>ポーズ・手足の接地・前後</small></h2>
     ${n?chars.map((sl,i)=>{const e=D.L[i]||{},p=P_(e.id),cn=P_(sl.chara);
       return `<div class="dprow pc ps${i%6}" style="--pc:${pcol(i)}"><button type="button" class="dpth" data-dppick="${i}" aria-label="人物${i+1}の深度ポーズを選ぶ">${p&&p.img?`<img src="${partImgUrl(p)}" alt="">`:'<b>＋</b><small>ポーズ</small>'}</button>
         <div class="dpinfo"><div class="dpnm"><b class="pcb"><i>${i+1}</i>人物${i+1}</b>${sl.lead?'<span class="leadt">★ 主役</span>':''}${cn?`<small>${esc(cn.name||'')}</small>`:''}</div>
