@@ -486,6 +486,11 @@ body.editing #toast{bottom:calc(24px + env(safe-area-inset-bottom))}
 .ocsw .ocn{width:auto;border-radius:14px;padding:0 10px;font-size:12px;background:var(--card);color:var(--sub);border-color:var(--line2)}
 .ocsw .ocn.on{color:var(--ink);font-weight:700}
 .ocsw .ocadd{background:var(--card);border:1px dashed var(--line3);color:var(--sub);font-size:16px;line-height:1}
+/* 服装の状態（v199）：色の丸の下に、状態のボタン */
+.ostsw{display:flex;flex-wrap:wrap;gap:6px;margin-top:7px}
+.ostsw button{border:1px solid var(--line2);background:var(--card);color:var(--sub);border-radius:14px;padding:3px 10px;font-size:12px;line-height:1.4}
+.ostsw button.on{background:var(--ink);border-color:var(--ink);color:#fff;font-weight:700}
+.ostsw .ocadd{border-style:dashed;font-size:14px;padding:1px 10px}
 .ocdot{flex:none;width:26px;height:26px;border-radius:50%;background:var(--sw);border:1px solid rgba(0,0,0,.25)}
 .rolebar{display:flex;gap:6px;margin:0 0 12px;flex-wrap:wrap}
 .rolebar button{border:1px solid var(--line2);background:var(--card);border-radius:999px;padding:4px 12px;font-size:13px}
@@ -979,7 +984,7 @@ const FMT={
 
 /* ========== データベース（IndexedDB） ========== */
 let db=null;
-const APP_VER='v198';/* sw.js の VERSION と同じにする */
+const APP_VER='v199';/* sw.js の VERSION と同じにする */
 const STORES=['parts','scenes','works','images','meta','fonts','stamps'];
 function openDB(){return new Promise((res,rej)=>{const r=indexedDB.open('manga4koma',3);r.onupgradeneeded=()=>{const d=r.result;for(const s of STORES)if(!d.objectStoreNames.contains(s))d.createObjectStore(s,{keyPath:'id'});};r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error);});}
 function tx(store,mode,fn){return new Promise((res,rej)=>{if(!db)return res(undefined);const t=db.transaction(store,mode);const req=fn(t.objectStore(store));let out;if(req)req.onsuccess=()=>{out=req.result;};t.oncomplete=()=>res(out);t.onerror=()=>rej(t.error);t.onabort=()=>rej(t.error);});}
@@ -1248,10 +1253,33 @@ function ocolRe(){const w=[...new Set([...OCOL_WORDS,...(S.meta.ocols||[]).map(c
   return new RegExp('^(?:(?:'+w.join('|')+')\\s+)+','i');}
 function colorTag(t,col){const m=/^(\(*)(.*?)(:\s*-?[\d.]+\)+|\)+)?$/.exec(String(t).trim())||['','',String(t),''];return (m[1]||'')+col+' '+m[2].replace(ocolRe(),'')+(m[3]||'');}
 const ocolOf=(sl,id)=>(sl&&sl.ocol||{})[vBase(id)]||'';
-const outTags=(sl,id)=>{const t=T_(id),c=ocolOf(sl,id);return c&&t.length?[colorTag(t[0],c),...t.slice(1)]:t;};
+const outTags=(sl,id)=>{const t=T_(id),c=ocolOf(sl,id);return [...(c&&t.length?[colorTag(t[0],c),...t.slice(1)]:t),...ostTags(sl,id)];};
+/* ===== 服装の状態（v199） =====
+   色と同じく、シーンの人物ごと・服装ごとに1つ選ぶ。sl.ost={服装の部品のid: 状態のid}。
+   プロンプトでは、その服装のタグのすぐ後ろに状態のタグを足す。{g} はその服の名前（1つ目のタグから色・重みを外したもの）に置きかわる。
+     例：school uniform ＋ ずり上げ → school uniform, (clothes lift:1.2), school uniform lift, lifted by self
+   重み (…:1.2) は PixAI で状態がはっきり出るように付けている。弱めたいときは数字を下げる。
+   状態は「＋」から自分で足せる。S.meta.osts=[{id,ja,tags}]。自動同期でほかの端末にも入る（ostsT）。
+   最初からある状態を変えるときは OSTS の [id, 画面の名前, タグ] を直す（id は変えない。シーンが覚えているため） */
+const OSTS=[
+  ['lift','ずり上げ','(clothes lift:1.2), {g} lift, lifted by self'],
+  ['pull','ずり下げ','(clothes pull:1.2), {g} pull, pulled down'],
+  ['lift1','ずり上げ（片方）','(clothes lift:1.1), {g} lift, (one side lifted:1.2), asymmetrical clothes'],
+  ['pull1','ずり下げ（片方）','(clothes pull:1.1), {g} pull, (one side pulled down:1.2), asymmetrical clothes'],
+  ['legs','脱いだ服が足に','(clothes around legs:1.2), {g} around legs, {g} removed'],
+  ['undress','脱いでいる途中','(undressing:1.2), taking off {g}, partially undressed']];
+const ostAll=()=>[...OSTS,...(S.meta.osts||[]).filter(x=>x&&x.id&&x.tags).map(x=>[x.id,x.ja||x.tags,x.tags])];
+const ostOf=(sl,id)=>{const k=(sl&&sl.ost||{})[vBase(id)]||'';return k&&ostAll().some(x=>x[0]===k)?k:'';};
+/* 服の名前：1つ目のタグから重みのかっこと色の言葉を外す（(red school uniform:1.2) → school uniform） */
+function garmentOf(t){const m=/^(\(*)(.*?)(:\s*-?[\d.]+\)+|\)+)?$/.exec(String(t||'').trim());return ((m?m[2]:String(t||'')).replace(ocolRe(),'').trim())||'clothes';}
+function ostTags(sl,id){const k=ostOf(sl,id);if(!k)return[];const st=ostAll().find(x=>x[0]===k),g=garmentOf(T_(id)[0]);
+  return splitTags(st[2].replace(/\{g\}/g,g)).map(x=>x.trim()).filter(Boolean);}
+function ostRow(sl,i,b,id){const k=ostOf(sl,id);
+  return `<div class="ostsw"><button type="button" class="${k?'':'on'}" data-ost="${i}" data-ob="${b}" data-os="" aria-pressed="${!k}">状態なし</button>${ostAll().map(([sid,ja,tg])=>`<button type="button" class="${k===sid?'on':''}" data-ost="${i}" data-ob="${b}" data-os="${esc(sid)}" title="${esc(tg)}" aria-pressed="${k===sid}">${esc(ja)}</button>`).join('')}<button type="button" class="ocadd" data-ostadd="1" title="状態を足す・消す" aria-label="状態を足す・消す">＋</button></div>`;}
 function ocolRow(sl,i){const ids=A_(sl.outfit).filter(id=>P_(id));if(!ids.length)return'';
-  return `<div class="f cat ocol" ${catAttr('outfit')}><span>🎨 服装の色 <small class="hint">選んだ服の1つ目のタグに色を付けます</small></span>${ids.map(id=>{const p=P_(id),b=vBase(id),c=ocolOf(sl,id),lab=(ocolAll().find(x=>x[0]===c)||[])[1]||c;
-    return `<div class="ocrow"><b>${esc(p.name||'名前なし')}</b> <small>${c?`${esc(lab)}（${esc(colorTag(T_(id)[0]||'',c))}）`:'部品のまま'}</small><div class="ocsw"><button type="button" class="ocn${c?'':' on'}" data-ocol="${i}" data-ob="${b}" data-oc="" aria-pressed="${!c}">なし</button>${ocolAll().map(([en,ja,hex])=>`<button type="button" class="${c===en?'on':''}" data-ocol="${i}" data-ob="${b}" data-oc="${esc(en)}" title="${esc(ja)}" aria-label="${esc(ja)}" aria-pressed="${c===en}" style="--sw:${esc(hex)}"></button>`).join('')}<button type="button" class="ocadd" data-ocadd="1" title="色を足す・消す" aria-label="色を足す・消す">＋</button></div></div>`;}).join('')}</div>`;}
+  return `<div class="f cat ocol" ${catAttr('outfit')}><span>🎨 服装の色・状態 <small class="hint">色は1つ目のタグの前に、状態はタグの後ろに入ります</small></span>${ids.map(id=>{const p=P_(id),b=vBase(id),c=ocolOf(sl,id),lab=(ocolAll().find(x=>x[0]===c)||[])[1]||c;
+    const so=ostOf(sl,id),sj=so?(ostAll().find(x=>x[0]===so)||[])[1]:'';
+    return `<div class="ocrow"><b>${esc(p.name||'名前なし')}</b> <small>${c?`${esc(lab)}（${esc(colorTag(T_(id)[0]||'',c))}）`:'色は部品のまま'}${so?`／${esc(sj)}（${esc(ostTags(sl,id).join(', '))}）`:''}</small><div class="ocsw"><button type="button" class="ocn${c?'':' on'}" data-ocol="${i}" data-ob="${b}" data-oc="" aria-pressed="${!c}">なし</button>${ocolAll().map(([en,ja,hex])=>`<button type="button" class="${c===en?'on':''}" data-ocol="${i}" data-ob="${b}" data-oc="${esc(en)}" title="${esc(ja)}" aria-label="${esc(ja)}" aria-pressed="${c===en}" style="--sw:${esc(hex)}"></button>`).join('')}<button type="button" class="ocadd" data-ocadd="1" title="色を足す・消す" aria-label="色を足す・消す">＋</button></div>${ostRow(sl,i,b,id)}</div>`;}).join('')}</div>`;}
 /* 色を足す・消す画面（v198） */
 function openOcolAdd(onDone){
   const L=()=>(S.meta.ocols||[]).filter(c=>c&&c.tag);
@@ -1272,6 +1300,30 @@ function openOcolAdd(onDone){
       S.meta.ocols=[...L(),{id:uid(),tag,ja:ja||tag,hex:$('#ocHex').value}];sv();toast(`「${ja||tag}」を足しました`);draw();};
     $$('[data-ocdel]').forEach(b=>b.onclick=()=>{const c=L().find(x=>x.id===b.dataset.ocdel);if(!c||!confirm(`「${c.ja||c.tag}」を消しますか？\n（この色を選んでいるシーンは、その色の言葉のまま残ります）`))return;S.meta.ocols=L().filter(x=>x!==c);sv();draw();});
     $('#ocClose').onclick=()=>{closeSheet();onDone&&onDone();};};
+  draw();
+}
+/* 服装の状態を足す・消す画面（v199） */
+function openOstAdd(onDone){
+  const L=()=>(S.meta.osts||[]).filter(x=>x&&x.id&&x.tags);
+  const draw=()=>{openSheet(`<h2>服装の状態を足す</h2>
+    <p class="hint" style="margin:-6px 0 12px">足した状態は、すべてのシーンの「服装の色・状態」に並びます。タグの <b>{g}</b> は服の名前に置きかわります（例：{g} lift → skirt lift）。PixAI で強く出したいタグは (tag:1.2) のように重みを付けます。</p>
+    <label class="f"><span>名前（画面に出る名前）</span><input id="osJa" placeholder="例：はだけている" autocomplete="off"></label>
+    <label class="f"><span>タグ（英語。カンマで区切る）</span><textarea id="osTag" rows="2" placeholder="例：(open clothes:1.2), unbuttoned {g}" autocapitalize="off"></textarea></label>
+    <div class="row"><button type="button" class="btn" id="osSave">この状態を足す</button></div>
+    <h3 style="margin:18px 0 8px;font-size:14px">最初からある状態</h3>
+    ${OSTS.map(x=>`<div class="lrow"><div class="ln">${esc(x[1])}<small>${esc(x[2])}</small></div></div>`).join('')}
+    <h3 style="margin:18px 0 8px;font-size:14px">足した状態</h3>
+    ${L().length?L().map(x=>`<div class="lrow"><div class="ln">${esc(x.ja||x.tags)}<small>${esc(x.tags)}</small></div><button type="button" class="btn danger sm" data-osdel="${esc(x.id)}">消す</button></div>`).join('')
+      :'<p class="hint">まだありません。</p>'}
+    <div class="row" style="margin-top:12px"><button type="button" class="btn ghost wide" id="osClose">閉じる</button></div>`);
+    const sv=()=>{S.meta.ostsT=Date.now();dbPut('meta',S.meta);};
+    $('#osSave').onclick=()=>{const ja=$('#osJa').value.trim(),tags=splitTags($('#osTag').value).map(x=>x.trim()).filter(Boolean).join(', ');
+      if(!ja)return toast('名前を入れてください');if(!tags)return toast('タグ（英語）を入れてください');
+      if(!/^[\x20-\x7e]+$/.test(tags)||/[<>]/.test(tags))return toast('タグは英語で書いてください');
+      if(ostAll().some(x=>x[1]===ja))return toast('同じ名前の状態がもうあります');
+      S.meta.osts=[...L(),{id:'u'+uid(),ja,tags}];sv();toast(`「${ja}」を足しました`);draw();};
+    $$('[data-osdel]').forEach(b=>b.onclick=()=>{const x=L().find(y=>y.id===b.dataset.osdel);if(!x||!confirm(`「${x.ja}」を消しますか？\n（この状態を選んでいるシーンは「状態なし」になります）`))return;S.meta.osts=L().filter(y=>y!==x);sv();draw();});
+    $('#osClose').onclick=()=>{closeSheet();onDone&&onDone();};};
   draw();
 }
 function slotInfo(sl){
@@ -1466,7 +1518,7 @@ function buildPrompt0(sc,D){
     const S2=[];
     if(trig.length)S2.push(uniq(trig).join(', ')+',');
     const head=s=>TX_(s.sl.chara)||`${art(s.subj)} ${s.subj}${s.feat.length?' with '+s.feat.join(', '):''}`;
-    const details=s=>{const d=[];const ph=(s.sl.phys||[]).map(id=>TX_(id)||uniq(T_(id),s.rm).map(baseOf).join(', ')).filter(Boolean).join(', ');if(ph)d.push(ph);const oTx=A_(s.sl.outfit).map(TX_).filter(Boolean);const o=A_(s.sl.outfit).some(id=>ocolOf(s.sl,id))?A_(s.sl.outfit).map(id=>(!ocolOf(s.sl,id)&&TX_(id))||uniq(outTags(s.sl,id),s.rm).join(', ')).filter(Boolean).join(', '):oTx.length?oTx.join(', '):s.out.join(', ');if(o)d.push(/^wear/i.test(o)?o:'wearing '+o);
+    const details=s=>{const d=[];const ph=(s.sl.phys||[]).map(id=>TX_(id)||uniq(T_(id),s.rm).map(baseOf).join(', ')).filter(Boolean).join(', ');if(ph)d.push(ph);const oTx=A_(s.sl.outfit).map(TX_).filter(Boolean);const o=A_(s.sl.outfit).some(id=>ocolOf(s.sl,id)||ostOf(s.sl,id))?A_(s.sl.outfit).map(id=>(!ocolOf(s.sl,id)&&!ostOf(s.sl,id)&&TX_(id))||uniq(outTags(s.sl,id),s.rm).join(', ')).filter(Boolean).join(', '):oTx.length?oTx.join(', '):s.out.join(', ');if(o)d.push(/^wear/i.test(o)?o:'wearing '+o);
       const pTx=A_(s.sl.action).map(TX_).filter(Boolean);const pz=pTx.length?pTx.join(', '):s.pose.join(', ');if(pz)d.push(pz);const ac=(s.sl.act||[]).map(id=>TX_(id)||uniq(T_(id),s.rm).join(', ')).filter(Boolean).join(', ');if(ac)d.push(ac);const fTx=A_(s.sl.face).map(TX_).filter(Boolean);const fc=fTx.length?fTx.join(', '):s.face.join(', ');if(fc)d.push(fc);
       const bd=(s.sl.body||[]).map(id=>TX_(id)||uniq(T_(id),s.rm).join(', ')).filter(Boolean).join(', ');if(bd)d.push(bd);if(s.other.length)d.push(s.other.join(', '));if(s.add.length)d.push(s.add.join(', '));if(s.pic.length)d.push(s.pic.join(', '));if(s.opa.length)d.push(s.opa.join(', '));return d;};
     if(slots.length===1){const s=slots[0];S2.push(sent([head(s),...details(s)].join(', ')));}
@@ -2064,6 +2116,8 @@ function vScene(c){
   });
   /* 服装の色（v197）：押した色にする。「なし」で部品のまま */
   $$('[data-ocadd]',view).forEach(b=>b.onclick=()=>openOcolAdd(()=>render(true)));
+  $$('[data-ostadd]',view).forEach(b=>b.onclick=()=>openOstAdd(()=>render(true)));
+  $$('[data-ost]',view).forEach(b=>b.onclick=()=>{const sl=sc.chars[+b.dataset.ost];if(!sl)return;const o=Object.assign({},sl.ost||{});if(b.dataset.os)o[b.dataset.ob]=b.dataset.os;else delete o[b.dataset.ob];sl.ost=o;save('scenes',sc);render(true);});
   $$('[data-ocol]',view).forEach(b=>b.onclick=()=>{const sl=sc.chars[+b.dataset.ocol];if(!sl)return;const oc=Object.assign({},sl.ocol||{});if(b.dataset.oc)oc[b.dataset.ob]=b.dataset.oc;else delete oc[b.dataset.ob];sl.ocol=oc;save('scenes',sc);render(true);});
   /* 絡みに、今のシーンの設定（光・背景・画風を除く）を記録する */
   $$('[data-lkrec]',view).forEach(b=>b.onclick=async()=>{const p=byId('parts',b.dataset.lkrec);if(!p)return;const L=linksFromScene(sc);if(!L.length)return toast('記録する設定がありません');
@@ -3983,7 +4037,7 @@ function openSyncHelp(){
 const blobOf=async v=>v==null?null:(v instanceof Blob)?v:(typeof v==='function')?await v():await unb64(v);
 /* 吹き出しのセット（bsets）・3Dの体型（p3dBodies）・3Dの保存したポーズ（p3dPoses）：一覧ごと、直した日時（bsetsT・p3dBodiesT）の新しい方を残す。
    日時が同じ（どちらも直していない）ときは、中身が同じものを1つにまとめて合わせる */
-const LIST_KEYS=[['ocols','ocolsT'],['bsets','bsetsT'],['p3dBodies','p3dBodiesT'],['p3dPoses','p3dPosesT'],['scatSaved','scatSavedT'],['gachas','gachasT'],['stFolders','stFoldersT'],['barSaved','barSavedT']];/* barSaved：黒帯の色の設定（v185） *//* stFolders：セリフ画像のフォルダ（v183） *//* gachas：画像ガチャ（v171） *//* scatSaved：保存したちりばめ（v164） *//* p3dPoses：3Dの「📂 ポーズ」で保存したポーズ（v109 から同期） */
+const LIST_KEYS=[['osts','ostsT'],['ocols','ocolsT'],['bsets','bsetsT'],['p3dBodies','p3dBodiesT'],['p3dPoses','p3dPosesT'],['scatSaved','scatSavedT'],['gachas','gachasT'],['stFolders','stFoldersT'],['barSaved','barSavedT']];/* barSaved：黒帯の色の設定（v185） *//* stFolders：セリフ画像のフォルダ（v183） *//* gachas：画像ガチャ（v171） *//* scatSaved：保存したちりばめ（v164） *//* p3dPoses：3Dの「📂 ポーズ」で保存したポーズ（v109 から同期） */
 function listSig(x){const c=Object.assign({},x,{id:0,created:0,updated:0,used:0});/* used：保存したちりばめの最後に使った日時（v166） */if(Array.isArray(c.bubbles))c.bubbles=c.bubbles.map(b=>Object.assign({},b,{id:0}));return JSON.stringify(c);}
 function mergeList(dm,key,tkey,replace){
   const L=dm&&dm[key];if(!Array.isArray(L))return false;
