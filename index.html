@@ -475,6 +475,8 @@ body.editing #toast{bottom:calc(24px + env(safe-area-inset-bottom))}
 .filters select{min-width:0}
 .sortbtn{border:1px solid var(--line2);background:var(--card);border-radius:10px;padding:0 7px;font-size:13px;font-weight:600;color:var(--ink);white-space:nowrap;display:flex;align-items:center;gap:1px}
 .sortbtn .ar{color:var(--sub);font-weight:400}.sortbtn b{color:#f59f00}
+/* 部品の★付きの印（シーンで選ぶ欄） */
+.pst{color:#f59f00;font-weight:700;margin-right:2px}
 .rolebar{display:flex;gap:6px;margin:0 0 12px;flex-wrap:wrap}
 .rolebar button{border:1px solid var(--line2);background:var(--card);border-radius:999px;padding:4px 12px;font-size:13px}
 .rolebar button.on{background:var(--ink);border-color:var(--ink);color:#fff}
@@ -967,7 +969,7 @@ const FMT={
 
 /* ========== データベース（IndexedDB） ========== */
 let db=null;
-const APP_VER='v195';/* sw.js の VERSION と同じにする */
+const APP_VER='v196';/* sw.js の VERSION と同じにする */
 const STORES=['parts','scenes','works','images','meta','fonts','stamps'];
 function openDB(){return new Promise((res,rej)=>{const r=indexedDB.open('manga4koma',3);r.onupgradeneeded=()=>{const d=r.result;for(const s of STORES)if(!d.objectStoreNames.contains(s))d.createObjectStore(s,{keyPath:'id'});};r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error);});}
 function tx(store,mode,fn){return new Promise((res,rej)=>{if(!db)return res(undefined);const t=db.transaction(store,mode);const req=fn(t.objectStore(store));let out;if(req)req.onsuccess=()=>{out=req.result;};t.oncomplete=()=>res(out);t.onerror=()=>rej(t.error);t.onabort=()=>rej(t.error);});}
@@ -1694,7 +1696,7 @@ function vScenes(c){
 }
 
 /* ========== シーンの編集 ========== */
-function opts(type,sel){const ps=pRecSort(S.parts.filter(p=>p.type===type));return `<option value="">（なし）</option>${ps.map(p=>`<option value="${p.id}"${p.id===sel?' selected':''}>${esc(p.name||'名前なし')}${(p.vars||[]).length?'（派生あり）':''}</option>`+(p.vars||[]).map(v=>`<option value="${p.id}${VSEP}${v.id}"${p.id+VSEP+v.id===sel?' selected':''}>　└ ${esc(v.name||'派生')}</option>`).join('')).join('')}<option value="__new">＋ 新しく登録…</option>`;}
+function opts(type,sel){const ps=starFirst(pRecSort(S.parts.filter(p=>p.type===type)),type);return `<option value="">（なし）</option>${ps.map(p=>`<option value="${p.id}"${p.id===sel?' selected':''}>${p.star&&type!=='face'?'★ ':''}${esc(p.name||'名前なし')}${(p.vars||[]).length?'（派生あり）':''}</option>`+(p.vars||[]).map(v=>`<option value="${p.id}${VSEP}${v.id}"${p.id+VSEP+v.id===sel?' selected':''}>　└ ${esc(v.name||'派生')}</option>`).join('')).join('')}<option value="__new">＋ 新しく登録…</option>`;}
 /* 部品の種類ごとの色（シーンの欄と部品の一覧で同じ色を使う） */
 const CATC={add:'#9ca3af',pic:'#0d9488',act:'#f43f5e',chara:'#3b82f6',phys:'#0ea5a4',outfit:'#8b5cf6',action:'#f97316',face:'#ec4899',body:'#ef4444',inter:'#d946ef',bg:'#22a34a',angle:'#6366f1',camera:'#0891b2',light:'#eab308',fx:'#84cc16',np:'#64748b',negp:'#b91c1c',other:'#78716c',openpose:'#0f766e',depth:'#334155',lead:'#f59e0b',style:'#a16207',lora:'#475569'};
 /* 長押し：0.5秒押し続けたら fn を呼ぶ。そのあとの「押した」はなかったことにする */
@@ -1712,8 +1714,8 @@ const pic=t=>CATI[t]?`<i class="pic" aria-hidden="true">${CATI[t]}</i>`:'';
 const catAttr=t=>`data-cat="${t}" style="--c:${CATC[t]||'#888'}"`;
 function partSel(label,type,val,attrs){const p=byId('parts',val);
   /* 表情・画風は、見本画像があれば画像を並べて選べるようにする */
-  const ps=IMG_TYPES.includes(type)?pRecSort(S.parts.filter(x=>x.type===type)):[];
-  const grid=ps.some(x=>x.img)?`<div class="pgrid">${ps.map(x=>`<button type="button" class="${x.id===val?'on':''}" data-gpick="${x.id}"><span class="gi" ${x.img?`style="${cropBg(x)}"`:''}>${x.img?'':'画像なし'}</span><small>${esc(x.name||'名前なし')}</small></button>`).join('')}</div>`:'';
+  const ps=IMG_TYPES.includes(type)?starFirst(pRecSort(S.parts.filter(x=>x.type===type)),type):[];
+  const grid=ps.some(x=>x.img)?`<div class="pgrid">${ps.map(x=>`<button type="button" class="${x.id===val?'on':''}" data-gpick="${x.id}"><span class="gi" ${x.img?`style="${cropBg(x)}"`:''}>${x.img?'':'画像なし'}</span><small>${starMk(x,type)}${esc(x.name||'名前なし')}</small></button>`).join('')}</div>`:'';
   return `<div class="f cat" ${catAttr(type)}><span>${pic(type)}${label}</span><div class="sel"><select ${attrs} data-type="${type}" aria-label="${label}">${opts(type,val)}</select>${p?`<button class="ico" data-editpart="${p.id}" title="この部品を直す" aria-label="この部品を直す">✎</button>`:''}</div>${p&&p.tags?`<div class="ptags">${esc(p.tags)}</div>`:''}${grid}</div>`;}
 /* いくつでも選べる部品（体の状態・絡み） */
 /* ===== 直近で使った順（v181） =====
@@ -1734,8 +1736,11 @@ function pRecSort(ps){const{m,t}=pRecMap(),rec=p=>m.has(p.id)?m.get(p.id):((p.cr
   if(ps.some(p=>typeof p.ord==='number'))return ps.sort((a,b)=>{const oa=typeof a.ord==='number',ob=typeof b.ord==='number';
     if(oa&&ob)return a.ord-b.ord;if(oa!==ob)return oa?1:-1;return(b.created||0)-(a.created||0)||(a.name||'').localeCompare(b.name||'','ja');});
   return ps.sort((a,b)=>rec(b)-rec(a)||(a.name||'').localeCompare(b.name||'','ja'));}
+/* ★を先に（v196）：シーンで部品を選ぶとき、表情以外は★付きの部品を前に出す（★どうし・★なしどうしは今までの並び） */
+const starFirst=(ps,type)=>type==='face'?ps:[...ps.filter(p=>p.star),...ps.filter(p=>!p.star)];
+const starMk=(p,type)=>p.star&&type!=='face'?'<b class="pst" aria-label="★付き">★</b>':'';
 function pUse(id){if(!id||id==='__new')return;S.meta.pUsed=S.meta.pUsed||{};S.meta.pUsed[vBase(id)]=Date.now();dbPut('meta',S.meta);}
-function chipSel(label,type,arr,attrs){arr=A_(arr);const ps=pRecSort(S.parts.filter(p=>p.type===type));
+function chipSel(label,type,arr,attrs){arr=A_(arr);const ps=starFirst(pRecSort(S.parts.filter(p=>p.type===type)),type);
   /* 派生のある部品を選ぶと、下に「基本・派生」のボタンが出る */
   const selOf=p=>arr.find(x=>vBase(x)===p.id);
   const vrow=ps.filter(p=>(p.vars||[]).length&&selOf(p)).map(p=>{const cur=selOf(p);
@@ -1747,18 +1752,18 @@ function chipSel(label,type,arr,attrs){arr=A_(arr);const ps=pRecSort(S.parts.fil
   const giSt=q=>q.img?`style="${cropBg(q)}"`:(type==='angle'&&cgAutoUrl(q)?`style="background-image:url(${cgAutoUrl(q)})"`:'');
   /* 背景（v190〜）：3列のパネル（画像のないものは名前を出す）。v191 からいくつでも選べる */
   const tile=p=>{const cur=selOf(p),v=cur&&cur!==p.id?P_(cur):null,im=(v&&v.img)?v:p;
-      return `<button type="button" class="${cur?'on':''}" ${attrs} data-pid="${p.id}" title="${esc(p.tags||'')}">${cur?'<em class="ck" aria-hidden="true">✓</em>':''}<span class="gi" ${giSt(im)}>${giSt(im)?'':type==='bg'?esc(p.name||'名前なし'):'画像なし'}</span><small>${cur?'✓ ':''}${esc(v?v.name:(p.name||'名前なし'))}</small></button>`;};
+      return `<button type="button" class="${cur?'on':''}" ${attrs} data-pid="${p.id}" title="${esc(p.tags||'')}">${cur?'<em class="ck" aria-hidden="true">✓</em>':''}<span class="gi" ${giSt(im)}>${giSt(im)?'':type==='bg'?esc(p.name||'名前なし'):'画像なし'}</span><small>${cur?'✓ ':''}${starMk(p,type)}${esc(v?v.name:(p.name||'名前なし'))}</small></button>`;};
   const newT=`<button type="button" class="new" ${attrs} data-pid="__new"><span class="gi">＋</span><small>登録</small></button>`;
   /* 背景（v192）：直近で使った3つと、選んでいるものだけを出す。ほかは「ほかの背景」を押すと開く（このシーンを開いている間は開いたまま） */
   if(type==='bg'&&ps.length>3){const{m,t}=pRecMap(),rec=p=>m.has(p.id)?m.get(p.id):((p.created||0)>t?9e15:0);
-    const top=[...ps].sort((a,b)=>rec(b)-rec(a)||(a.name||'').localeCompare(b.name||'','ja')).slice(0,3);
+    const stars=ps.filter(p=>p.star),top=[...stars,...[...ps].filter(p=>!p.star).sort((a,b)=>rec(b)-rec(a)||(a.name||'').localeCompare(b.name||'','ja')).slice(0,3)];/* ★付きの背景はいつも出す */
     const vis=[...top,...ps.filter(p=>selOf(p)&&!top.includes(p))],rest=ps.filter(p=>!vis.includes(p)),op=!!(cur()&&cur().bgMore);
-    return `<div class="f cat" ${catAttr(type)}><span>${pic(type)}${label}（いくつでも・長押しで直す）</span>${selBar}<small class="muted">直近で使った背景</small><div class="pgrid${has}" style="margin-top:4px">${vis.map(tile).join('')}${newT}</div>
+    return `<div class="f cat" ${catAttr(type)}><span>${pic(type)}${label}（いくつでも・長押しで直す）</span>${selBar}<small class="muted">${stars.length?'★付きと直近で使った背景':'直近で使った背景'}</small><div class="pgrid${has}" style="margin-top:4px">${vis.map(tile).join('')}${newT}</div>
       ${rest.length?`<button type="button" class="btn ghost bgmore" id="bgMore" aria-expanded="${op}">${op?'▲ ほかの背景をたたむ':`▼ ほかの背景（${rest.length}）`}</button>${op?`<div class="pgrid bgrest${has}">${rest.map(tile).join('')}</div>`:''}`:''}${vrow}</div>`;}
   if(GRID_ALL.includes(type)||(IMG_TYPES.includes(type)&&ps.some(p=>p.img)))return `<div class="f cat" ${catAttr(type)}><span>${pic(type)}${label}（いくつでも・長押しで直す）</span>${selBar}<div class="pgrid${type==='bg'?'':' fgrid'}${has}">${ps.map(tile).join('')}${newT}</div>${vrow}
     ${ps.length&&!ps.some(p=>p.img||giSt(p))?`<span class="hint">${(PT[type]||{}).label||''}の部品を長押しして「見本の画像」に画像を入れると（貼り付けもできます）、ここに画像が出ます。</span>`:''}</div>`;
   return `<div class="f cat" ${catAttr(type)}><span>${pic(type)}${label}（いくつでも・長押しで直す）</span>${selBar}<div class="tgs${has}">${ps.map(p=>{const cur=selOf(p),v=cur&&cur!==p.id?P_(cur):null;
-    return `<button type="button" class="tg ${cur?'on':''}" ${attrs} data-pid="${p.id}">${cur?'✓ ':''}${esc(v?v.name:(p.name||'名前なし'))}${(p.vars||[]).length&&!cur?' <small class="vn">＋派生</small>':''}</button>`;}).join('')}<button type="button" class="tg new" ${attrs} data-pid="__new">＋ 登録</button></div>${vrow}</div>`;}
+    return `<button type="button" class="tg ${cur?'on':''}" ${attrs} data-pid="${p.id}">${cur?'✓ ':''}${starMk(p,type)}${esc(v?v.name:(p.name||'名前なし'))}${(p.vars||[]).length&&!cur?' <small class="vn">＋派生</small>':''}</button>`;}).join('')}<button type="button" class="tg new" ${attrs} data-pid="__new">＋ 登録</button></div>${vrow}</div>`;}
 let wSel=null;
 /* ===== シーンの画面の欄をたたむ =====
    見出し（プロンプト・人物・絡み・背景など）を押すと、たたむ・ひらく。人物は1人ずつたためる。
@@ -1767,10 +1772,10 @@ let wSel=null;
 /* たたんだ欄の中で選んでいるもの（部品の名前・足すタグ）を短く並べる */
 function foldSum(el){const a=[];
   $$('select',el).forEach(x=>{if(x.value){const o=x.options[x.selectedIndex],pp=P_(x.value);if(pp)a.push(pp.name||'名前なし');else if(o)a.push(o.textContent.trim());}});
-  $$('.tg.on:not(.new)',el).forEach(x=>a.push(x.textContent.replace(/^✓\s*/,'').trim()));
-  $$('.pgrid button.on[data-pid] small',el).forEach(x=>a.push(x.textContent.replace(/^✓\s*/,'').trim()));
+  $$('.tg.on:not(.new)',el).forEach(x=>a.push(x.textContent.replace(/^✓\s*/,'').replace(/^★/,'').trim()));
+  $$('.pgrid button.on[data-pid] small',el).forEach(x=>a.push(x.textContent.replace(/^✓\s*/,'').replace(/^★/,'').trim()));
   $$('input[data-t="add"],input[data-st="add"]',el).forEach(x=>{if(x.value.trim())a.push('＋'+x.value.trim());});
-  $$('input[data-lora]:checked',el).forEach(x=>{const n=x.closest('.lrow');const ln=n&&$('.ln',n);if(ln)a.push(ln.firstChild.textContent.trim());});
+  $$('input[data-lora]:checked',el).forEach(x=>{const n=x.closest('.lrow');const ln=n&&$('.ln',n);if(ln)a.push([...ln.childNodes].filter(n=>n.nodeName!=='SMALL'&&n.nodeName!=='B').map(n=>n.textContent).join('').trim());});
   $$('.im img',el).length&&a.push(`画像 ${$$('.im img',el).length} 枚`);
   return a.join('・')||'（なし）';}
 function setupFold(c){
@@ -1794,7 +1799,7 @@ function vScene(c){
   sc.chars=sc.chars||[];sc.loras=sc.loras||[];sc.images=sc.images||[];sc.roles=sc.roles||[];sc.inter=sc.inter||[];sc.angle=sc.angle||[];sc.fx=sc.fx||[];sc.np=sc.np||[];sc.negp=sc.negp||[];sc.other=sc.other||[];
   sc.chars.forEach(c=>{c.body=c.body||[];c.phys=c.phys||[];c.act=c.act||[];c.other=c.other||[];c.outfit=A_(c.outfit);c.action=A_(c.action);});
   setHead(sc.title||'無題のシーン');
-  const loraParts=S.parts.filter(p=>p.type==='lora');
+  const loraParts=starFirst(S.parts.filter(p=>p.type==='lora'),'lora');
   const u=usedIn(sc.id);
   view.innerHTML=`
   <label class="f"><span>シーンの名前</span><input id="sTitle" value="${esc(sc.title)}" placeholder="例：ビーチで振り向くミカ"></label>
@@ -1868,7 +1873,7 @@ function vScene(c){
 
   <div class="sec"><h2 data-ic="🧩" style="--c:#475569">LoRA <small>PixAI の画面で選ぶ LoRA と重みを記録</small></h2>
     ${loraParts.length?loraParts.map(p=>{const on=sc.loras.find(l=>l.id===p.id);return `<div class="lrow"><input type="checkbox" data-lora="${p.id}" ${on?'checked':''} aria-label="${esc(p.name)}">
-      <div class="ln">${esc(p.name)}<small>${esc(p.loraName&&p.loraName!==p.name?p.loraName+'・':'')}標準の重み ${esc(p.weight??'')}${p.tags?'・'+esc(p.tags):''}</small></div>
+      <div class="ln">${starMk(p,'lora')}${esc(p.name)}<small>${esc(p.loraName&&p.loraName!==p.name?p.loraName+'・':'')}標準の重み ${esc(p.weight??'')}${p.tags?'・'+esc(p.tags):''}</small></div>
       ${on?`<input type="number" step="0.05" inputmode="decimal" data-lw="${p.id}" value="${esc(on.weight??'')}" placeholder="${esc(p.weight??'')}" aria-label="重み">`:''}</div>`;}).join('')
     :'<p class="hint" style="margin:0 0 8px">LoRA はまだ登録されていません。</p>'}
     <button class="btn ghost sm" id="addLora" style="margin-top:8px">＋ LoRA を登録</button>
@@ -6318,12 +6323,12 @@ function dpSecWire(sc){const box=$('#dpSec');if(!box)return;const D=dpGet(sc);
 }
 /* 人物 i の深度ポーズを選ぶシート */
 function dpPick(sc,i){const D=dpGet(sc),cur=(D.L[i]||{}).id;
-  const ps=S.parts.filter(p=>p.type==='depth').sort((a,b)=>(a.name||'').localeCompare(b.name||'','ja'));
+  const ps=starFirst(S.parts.filter(p=>p.type==='depth').sort((a,b)=>(a.name||'').localeCompare(b.name||'','ja')),'depth');
   let fc='',fa='';
   openSheet(`<h2>人物${i+1}の深度ポーズ</h2>
     <div class="row" style="margin:0 0 8px">${pasteBtn('dpPkIn')}<label class="btn ghost sm">画像から新しく追加<input type="file" accept="image/*" hidden id="dpPkIn"></label></div>${pasteBox('dpPkIn')}
     <div id="dpPkF">${dpFiltHTML(ps,fc,fa)}</div><p class="hint" id="dpPkN" hidden style="margin:0 0 6px">当てはまる深度ポーズがありません。</p>
-    ${ps.length?`<div class="pgrid dpgrid">${ps.map(p=>`<button type="button" class="${p.id===cur?'on':''}" data-dpp="${p.id}"><span class="gi" style="background-image:url(${partImgUrl(p)})"></span><small>${esc(p.name||'名前なし')}<br><span class="dpga">${esc([dpCatName(p),dpAngName(p)].filter(Boolean).join('・'))}</span></small></button>`).join('')}</div>`
+    ${ps.length?`<div class="pgrid dpgrid">${ps.map(p=>`<button type="button" class="${p.id===cur?'on':''}" data-dpp="${p.id}"><span class="gi" style="background-image:url(${partImgUrl(p)})"></span><small>${starMk(p,'depth')}${esc(p.name||'名前なし')}<br><span class="dpga">${esc([dpCatName(p),dpAngName(p)].filter(Boolean).join('・'))}</span></small></button>`).join('')}</div>`
       :'<p class="hint">まだありません。深度ポーズの画像をコピーして「📋 貼り付け」を押すと登録できます。</p>'}
     <div class="row"><button type="button" class="btn ghost" id="dpPkCancel">やめる</button></div>`);
   const sb=$('#sheetBody');
