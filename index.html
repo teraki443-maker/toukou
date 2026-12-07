@@ -990,7 +990,7 @@ const FMT={
 
 /* ========== データベース（IndexedDB） ========== */
 let db=null;
-const APP_VER='v206';/* sw.js の VERSION と同じにする */
+const APP_VER='v207';/* sw.js の VERSION と同じにする */
 const STORES=['parts','scenes','works','images','meta','fonts','stamps'];
 function openDB(){return new Promise((res,rej)=>{const r=indexedDB.open('manga4koma',3);r.onupgradeneeded=()=>{const d=r.result;for(const s of STORES)if(!d.objectStoreNames.contains(s))d.createObjectStore(s,{keyPath:'id'});};r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error);});}
 function tx(store,mode,fn){return new Promise((res,rej)=>{if(!db)return res(undefined);const t=db.transaction(store,mode);const req=fn(t.objectStore(store));let out;if(req)req.onsuccess=()=>{out=req.result;};t.oncomplete=()=>res(out);t.onerror=()=>rej(t.error);t.onabort=()=>rej(t.error);});}
@@ -1397,6 +1397,19 @@ function openPovAdd(onDone){
     $('#pvClose').onclick=()=>{closeSheet();onDone&&onDone();};};
   draw();
 }
+/* ===== いつもの服装（v207） =====
+   人物の部品に、その人がふだん着ている服装の部品を登録しておく（p.outfit0=[服装の部品のid…]）。
+   シーンで人物を選ぶ（替える）と、服装の欄が「空」か「前の人物のいつもの服装のまま」のときだけ、新しい人物のいつもの服装にする。
+   自分で選んだ服装があるときは変えない。選ばれたあとで外したり、ほかの服に替えたりもできる */
+const out0Of=id=>A_((P_(id)||{}).outfit0).filter(x=>P_(x));
+function out0Apply(sl,oldId,newId){const cur=A_(sl.outfit),od=out0Of(oldId),nd=out0Of(newId);
+  const same=(a,b)=>a.length===b.length&&a.every(x=>b.includes(x));
+  if(!(cur.length===0||(od.length&&same(cur,od))))return'';
+  if(same(cur,nd))return'';sl.outfit=nd.slice();
+  return nd.length?`いつもの服装（${nd.map(x=>P_(x).name||'名前なし').join('・')}）も選びました`:'';}
+function out0HTML(p){const sel=A_(p.outfit0),ps=starFirst(pRecSort(S.parts.filter(q=>q.type==='outfit')),'outfit');
+  return `<div class="f"><span>いつもの服装（なくてもよい）</span><div class="tgs" id="pOut0">${ps.length?ps.map(q=>`<button type="button" class="tg ${sel.includes(q.id)?'on':''}" data-o0="${q.id}" aria-pressed="${sel.includes(q.id)}">${sel.includes(q.id)?'✓ ':''}<span>${starMk(q,'outfit')}${esc(q.name||'名前なし')}</span></button>`).join(''):'<small class="hint">服装の部品がまだありません。部品の「服装」で登録すると、ここで選べます。</small>'}</div>
+    <span class="hint">シーンでこの人物を選ぶと、ここで選んだ服装も自動で選ばれます（服装の欄が空のとき、または前の人物のいつもの服装のままのとき）。キャラクターの普段着を服装の部品にしておくと便利です。いくつでも選べます。</span></div>`;}
 function slotInfo(sl){
   const c=P_(sl.chara),rm=splitTags(sl.remove);
   /* 呼び方：シーンの人物の欄（sl.subj）に書いたものを先に使う。空なら部品の呼び方、それもなければ girl */
@@ -2167,8 +2180,9 @@ function vScene(c){
     const slot=s.dataset.slot,f=s.dataset.f,scf=s.dataset.scf;
     const setv=v=>{if(slot!=null)sc.chars[+slot][f]=v;else sc[scf]=v;};
     const getv=()=>slot!=null?sc.chars[+slot][f]:sc[scf];
-    if(s.value==='__new'){s.value=getv()||'';openPart(null,s.dataset.type,p=>{setv(p.id);saveNow('scenes',sc);render(true);});return;}
-    setv(s.value);pUse(s.value);save('scenes',sc);render(true);
+    const o0=(oldId,newId)=>{if(f==='chara'&&slot!=null){const m=out0Apply(sc.chars[+slot],oldId,newId);if(m)toast(m);}};/* いつもの服装（v207） */
+    if(s.value==='__new'){s.value=getv()||'';openPart(null,s.dataset.type,p=>{o0(getv(),p.id);setv(p.id);saveNow('scenes',sc);render(true);});return;}
+    o0(getv(),s.value);setv(s.value);pUse(s.value);save('scenes',sc);render(true);
   });
   {const bm=$('#bgMore',view);if(bm)bm.onclick=()=>{const c=cur();c.bgMore=!c.bgMore;render(true);if(c.bgMore){const r=$('.bgrest',view);if(r)r.scrollIntoView({behavior:'smooth',block:'nearest'});}};}
   $$('[data-editpart]',view).forEach(b=>b.onclick=()=>openPart(b.dataset.editpart,null,()=>render(true)));
@@ -3730,6 +3744,7 @@ function openPart(id,type,onSave){
       <span class="hint">四角の中の画像を指でなぞると動かせます。拡大のバー（PC はマウスのホイールでも）で大きくして、顔の部分が四角に入るようにします。シーンで選ぶときのカードに、この四角の中が出ます（画像そのものは切りません）。</span></div>`:''}
     <span class="hint">PixAI で作った絵など、どんな感じかがわかる画像を入れておくと選びやすくなります。</span></div>
   ${p.type==='chara'?`<label class="f"><span>呼び方（プロンプトの先頭の言葉）</span><input id="pSubj" list="subjList" value="${esc(p.subject)}" placeholder="girl"><datalist id="subjList"><option value="girl"><option value="boy"><option value="woman"><option value="man"><option value="1girl"><option value="1boy"></datalist><span class="hint">girl・boy などで書くと、人数のタグ（1girl・2girls・1boy）が自動で付きます</span></label>`:''}
+  ${p.type==='chara'?out0HTML(p):''}
   ${p.type==='lora'?`<label class="f"><span>LoRA の正式な名前（PixAI で探すときの名前）</span><input id="pLname" value="${esc(p.loraName)}" placeholder="名前と同じなら空のまま"></label>
   <label class="f"><span>標準の重み</span><input id="pW" type="number" step="0.05" inputmode="decimal" value="${esc(p.weight)}"></label>`:''}
   <div class="f jain"><span>日本語で入れる（英語に直して、下のタグに足します）</span><div class="sel"><input id="pJa" placeholder="例：黒髪、ポニーテール、笑顔"><button type="button" class="btn sm" id="pJaGo">英語に</button></div>
@@ -3761,6 +3776,10 @@ function openPart(id,type,onSave){
     $$('[data-vt]',box).forEach(x=>x.oninput=()=>{VARS[+x.dataset.vt].tags=x.value;});
     $$('[data-vdel]',box).forEach(x=>x.onclick=()=>{const v=VARS[+x.dataset.vdel];if((v.name||v.tags)&&!confirm(`派生「${v.name||'名前なし'}」を消しますか？（保存したときに消えます。使っているシーンは、基本の形になります）`))return;VARS.splice(+x.dataset.vdel,1);drawVars();});};
   drawVars();
+  /* いつもの服装（v207）：押すたびに選ぶ・外す */
+  let OUT0=A_(p.outfit0).slice();
+  $$('[data-o0]').forEach(b=>b.onclick=()=>{const id=b.dataset.o0,on=!OUT0.includes(id);OUT0=on?[...OUT0,id]:OUT0.filter(x=>x!==id);
+    b.classList.toggle('on',on);b.setAttribute('aria-pressed',on);b.innerHTML=(on?'✓ ':'')+$('span',b).outerHTML;});
   /* 一緒に選ぶ部品の欄（絡み） */
   const LINKS=JSON.parse(JSON.stringify(p.links||[]));
   const lkOpts=(f,sel)=>S.parts.filter(x=>x.type===f).sort((a,b)=>(a.name||'').localeCompare(b.name||'','ja')).map(x=>`<option value="${x.id}"${x.id===sel?' selected':''}>${esc(x.name||'名前なし')}</option>`+(x.vars||[]).map(v=>`<option value="${x.id}${VSEP}${v.id}"${x.id+VSEP+v.id===sel?' selected':''}>　└ ${esc(v.name||'派生')}</option>`).join('')).join('');
@@ -3857,7 +3876,7 @@ function openPart(id,type,onSave){
     ph.onwheel=e=>{if(!p.img)return;e.preventDefault();const c=cropFix(p.crop||{a:1});setC({z:c.z*(e.deltaY<0?1.1:1/1.1)});};
     $('#pCropZ').oninput=e=>setC({z:+e.target.value});
     $('#pCropReset').onclick=()=>setC({x:.5,y:.5,z:1});}
-  const read=o=>{o.name=$('#pName').value.trim();o.tags=$('#pTags').value.trim();if($('#pSubj'))o.subject=$('#pSubj').value.trim()||'girl';if($('#pLname'))o.loraName=$('#pLname').value.trim();if($('#pW'))o.weight=$('#pW').value;if($('#pNegT'))o.neg=$('#pNegT').value.trim();if($('#pText'))o.text=$('#pText').value.trim();o.memo=$('#pMemo').value;if(!o.name)o.name=(o.tags.slice(0,18)||'名前なし');
+  const read=o=>{if($('#pOut0')){if(OUT0.length)o.outfit0=OUT0.slice();else delete o.outfit0;}o.name=$('#pName').value.trim();o.tags=$('#pTags').value.trim();if($('#pSubj'))o.subject=$('#pSubj').value.trim()||'girl';if($('#pLname'))o.loraName=$('#pLname').value.trim();if($('#pW'))o.weight=$('#pW').value;if($('#pNegT'))o.neg=$('#pNegT').value.trim();if($('#pText'))o.text=$('#pText').value.trim();o.memo=$('#pMemo').value;if(!o.name)o.name=(o.tags.slice(0,18)||'名前なし');
     if($('#pLinks')){const adds={};for(const x of POOL)if(x.f==='add')(adds[x.w]=adds[x.w]||[]).push(x.t);
       const L=LINKS.filter(l=>LK_TX.includes(l.f)?(l.tx||'').trim():l.id).map(l=>LK_TX.includes(l.f)?{w:l.w,f:l.f,tx:l.tx.trim()}:{w:l.w,f:l.f,id:l.id});for(const w in adds)L.push({w:+w,f:'add',tx:adds[w].join(', ')});if(L.length)o.links=L;else delete o.links;}
     if($('#pVars')){const vs=VARS.filter(v=>(v.name||'').trim()||(v.tags||'').trim()).map(v=>Object.assign({},v,{name:(v.name||'').trim()||(v.tags||'').trim().slice(0,18),tags:(v.tags||'').trim()}));if(vs.length)o.vars=vs;else delete o.vars;}
