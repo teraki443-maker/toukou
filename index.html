@@ -708,8 +708,9 @@ details.nh .nhb .sec{border:0;padding:0;background:none;box-shadow:none}
 .dpga{color:var(--sub);font-size:11px}
 .dpgrid>button[hidden],.pitem[hidden],#dpPkN[hidden],#dpBr2F[hidden]{display:none!important}
 .dpedit canvas{cursor:crosshair;touch-action:none;transform-origin:0 0}
-/* 深度ポーズの編集：画像と道具は上に貼りつけて、下の欄を動かしても見える */
-.dpstick{position:sticky;top:-1px;z-index:3;background:var(--card);padding:0 0 6px;margin:0 -2px;box-shadow:0 6px 8px -8px rgba(0,0,0,.35)}
+/* 深度ポーズの編集：画像（黒い枠）は上に貼りつけて、下の欄を一番下まで動かしても見える。
+   .dpstick はシート（#sheetBody）の直下に置く（欄の div.f の中に入れると、その欄を過ぎたところで一緒に流れてしまう） */
+.dpstick{position:sticky;top:-18px;z-index:3;background:var(--card);padding:14px 0 6px;margin:-14px -2px 0;box-shadow:0 6px 8px -8px rgba(0,0,0,.35)}
 #dpView{position:relative;max-height:44vh}
 #dpView canvas{max-height:44vh}
 .dpzoom{position:absolute;right:6px;bottom:6px;display:flex;gap:4px}
@@ -985,7 +986,7 @@ const FMT={
 
 /* ========== データベース（IndexedDB） ========== */
 let db=null;
-const APP_VER='v200';/* sw.js の VERSION と同じにする */
+const APP_VER='v202';/* sw.js の VERSION と同じにする */
 const STORES=['parts','scenes','works','images','meta','fonts','stamps'];
 function openDB(){return new Promise((res,rej)=>{const r=indexedDB.open('manga4koma',3);r.onupgradeneeded=()=>{const d=r.result;for(const s of STORES)if(!d.objectStoreNames.contains(s))d.createObjectStore(s,{keyPath:'id'});};r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error);});}
 function tx(store,mode,fn){return new Promise((res,rej)=>{if(!db)return res(undefined);const t=db.transaction(store,mode);const req=fn(t.objectStore(store));let out;if(req)req.onsuccess=()=>{out=req.result;};t.oncomplete=()=>res(out);t.onerror=()=>rej(t.error);t.onabort=()=>rej(t.error);});}
@@ -6137,7 +6138,7 @@ const dpN=p=>{const d=(p&&p.dp)||{};return d.n||(d.pose3d&&Array.isArray(d.pose3
 /* プロンプトに入るタグ。per[i] は人物 i、scene は全体。
    2人のポーズ（dpN=2）を人物 i に選ぶと、人物 i に人物1のタグ（p.tags）、人物 i+1 に人物2のタグ（p.dp.tags2）が入る（人物 i+1 に自分の深度ポーズがないとき） */
 /* 体の向きのタグ（v127）。3Dで作ったポーズの p.dp.view[k].f から。左右を反転したときは、右向き・左向きも入れかえる */
-const DP_FACE={v:'facing viewer',a:'facing away',r:'facing right',l:'facing left'};
+const DP_FACE={v:'facing viewer',a:'facing away',r:'facing right',l:'facing left',up:'on back',dn:'on stomach'};
 const dpFace=(v,flip)=>{const f=v&&v.f;if(!f)return'';return DP_FACE[flip&&(f==='r'||f==='l')?(f==='r'?'l':'r'):f]||'';};
 const DP_SIDE={left:'on left',right:'on right',center:'in center'};
 /* ===== 向き・立ち位置・前後を自分で決める（v200） =====
@@ -6145,20 +6146,25 @@ const DP_SIDE={left:'on left',right:'on right',center:'in center'};
    f 向き：'' 自動（3Dの記録から）・'v' 正面・'a' 背中・'r' 右向き・'l' 左向き・'n' 入れない
    s 立ち位置：'' 自動（シーンでの並びから）・'left'・'center'・'right'・'n' 入れない
    z 前後：'' 自動（シーンの「前後」から）・'f' 手前・'b' 奥・'n' 入れない
+   （v202）f に 'up' 仰向け（on back）・'dn' うつ伏せ（on stomach）。右向き・左向きは、こちらから見た向き（画面の右を向く＝facing right）。
+   u 上下（2人の関係）：'' なし・'top' 相手の上（on top）・'under' 相手の下（underneath）
+   c 見切れ：'' なし・'head' 頭ごと（head out of frame）・'face' 顔（face out of frame）・'eyes' 目から上（eyes out of frame）
    シーンで左右を反転したときは、右と左を入れかえる。選んだものは自動より優先する */
-const DP_MAN_F=[['','自動'],['v','正面'],['a','背中'],['r','右向き'],['l','左向き'],['n','入れない']];
+const DP_MAN_F=[['','自動'],['v','正面'],['a','背中'],['r','右向き'],['l','左向き'],['up','仰向け'],['dn','うつ伏せ'],['n','入れない']];
+const DP_MAN_U=[['','なし'],['top','上（相手の上）'],['under','下（相手の下）']],DP_U={top:'on top',under:'underneath'};
+const DP_MAN_C=[['','なし'],['head','頭ごと'],['face','顔'],['eyes','目から上']],DP_C={head:'head out of frame',face:'face out of frame',eyes:'eyes out of frame'};
 const DP_MAN_S=[['','自動'],['left','左'],['center','真ん中'],['right','右'],['n','入れない']];
 const DP_MAN_Z=[['','自動'],['f','手前'],['b','奥'],['n','入れない']];
-const dpManOf=p=>{const L=((p&&p.dp)||{}).man,n=dpN(p);return Array.from({length:n},(_,k)=>Object.assign({f:'',s:'',z:''},Array.isArray(L)&&L[k]||{}));};
-const dpManClean=L=>Array.isArray(L)&&L.some(m=>m&&(m.f||m.s||m.z))?L.map(m=>({f:m.f||'',s:m.s||'',z:m.z||''})):undefined;
+const dpManOf=p=>{const L=((p&&p.dp)||{}).man,n=dpN(p);return Array.from({length:n},(_,k)=>Object.assign({f:'',s:'',z:'',u:'',c:''},Array.isArray(L)&&L[k]||{}));};
+const dpManClean=L=>Array.isArray(L)&&L.some(m=>m&&(m.f||m.s||m.z||m.u||m.c))?L.map(m=>({f:m.f||'',s:m.s||'',z:m.z||'',u:m.u||'',c:m.c||''})):undefined;
 const dpSwapLR=(v,flip)=>flip?({r:'l',l:'r',left:'right',right:'left'})[v]||v:v;
 function dpManHTML(p){const L=dpManOf(p),n=L.length,vw=(p.dp||{}).view||[];
   const seg=(k,key,lab,opts,cur,auto)=>`<div class="dpseg"><span>${lab}</span>${opts.map(([v,l])=>`<button type="button" data-dmi="${k}" data-dmk="${key}" data-v="${v}" class="${cur===v?'on':''}" aria-pressed="${cur===v}">${esc(!v&&auto?`自動（${auto}）`:l)}</button>`).join('')}</div>`;
   const fAuto=k=>{const f=vw[k]&&vw[k].f;return f?(DP_MAN_F.find(x=>x[0]===f)||[])[1]:'';};
   return `<div class="f dpman"><span>向き・立ち位置・前後（プロンプトに入る）</span>
     ${L.map((m,k)=>`<div class="dpmanp">${n>1?`<b>人物${k+1}</b>`:''}
-      ${seg(k,'f','向き',DP_MAN_F,m.f,fAuto(k))}${seg(k,'s','位置',DP_MAN_S,m.s,'')}${seg(k,'z','前後',DP_MAN_Z,m.z,'')}</div>`).join('')}
-    <span class="hint">向き：facing viewer・facing away・facing right・facing left／位置：on left・in center・on right／前後：in foreground・in background が入ります。「自動」は、向きは3Dの記録から、位置と前後はシーンでの置き方から決めます。うまく入らないときは選んでください。シーンで左右を反転すると、右と左は入れかわります。</span></div>`;}
+      ${seg(k,'f','向き',DP_MAN_F,m.f,fAuto(k))}${seg(k,'s','位置',DP_MAN_S,m.s,'')}${seg(k,'z','前後',DP_MAN_Z,m.z,'')}${seg(k,'u','上下',DP_MAN_U,m.u,'')}${seg(k,'c','見切れ',DP_MAN_C,m.c,'')}</div>`).join('')}
+    <span class="hint">向き：facing viewer・facing away・facing right・facing left・on back・on stomach／位置：on left・in center・on right／前後：in foreground・in background／上下：on top・underneath／見切れ：head out of frame・face out of frame・eyes out of frame が入ります。<b>右向き・左向き、左・右は、こちらから見た向きです</b>（画面の右を向いていれば「右向き」）。上下は画面の上下ではなく、2人のどちらが上に乗っているかです。「自動」は、向きは3Dの記録から、位置と前後はシーンでの置き方から決めます。うまく入らないときは選んでください。シーンで左右を反転すると、右と左は入れかわります。</span></div>`;}
 function dpTags(sc){const D=sc&&sc.dpose;const n=((sc&&sc.chars)||[]).length;if(!D||!Array.isArray(D.L))return{per:[],scene:[],order:null,side:[]};
   const per=[],scene=[],used=[],mk=[];/* mk[i]：人物 i の、自分で決めた向き・位置・前後（{f,s,z,flip}） */
   const faceT=(vw,m,flip)=>m&&m.f==='n'?'':m&&m.f?DP_FACE[dpSwapLR(m.f,flip)]||'':dpFace(vw,flip);
@@ -6187,7 +6193,8 @@ function dpTags(sc){const D=sc&&sc.dpose;const n=((sc&&sc.chars)||[]).length;if(
   const SV=Object.values(DP_SIDE),ZV=['in foreground','in background'];let mset=false;
   mk.forEach((m,i)=>{if(!m)return;
     if(m.s){per[i]=per[i].filter(t=>!SV.includes(t));delete side[i];if(m.s!=='n'){side[i]=dpSwapLR(m.s,m.flip);per[i].push(DP_SIDE[side[i]]);}mset=true;}
-    if(m.z){per[i]=per[i].filter(t=>!ZV.includes(t));if(m.z!=='n')per[i].push(m.z==='f'?'in foreground':'in background');}});
+    if(m.z){per[i]=per[i].filter(t=>!ZV.includes(t));if(m.z!=='n')per[i].push(m.z==='f'?'in foreground':'in background');}
+    if(DP_U[m.u])per[i].push(DP_U[m.u]);if(DP_C[m.c])per[i].push(DP_C[m.c]);});
   if(mset){const R={left:0,center:1,right:2};const ks=[];for(let i=0;i<n;i++)if(side[i])ks.push({i,k:R[side[i]],x:xs[i]==null?.5:xs[i]});
     order=ks.length?ks.sort((a,b)=>a.k-b.k||a.x-b.x).map(o=>o.i):null;}
   return{per:per.map(x=>[...new Set(x)]),scene:[...new Set(scene)],order,side};}
@@ -6531,16 +6538,16 @@ function openDepthPart(id,onSave,blob0,opt){opt=opt||{};
   const p=src?Object.assign({},src,{dp:Object.assign({cat:'',ang:'',bg:null},src.dp||{})}):{id:uid(),type:'depth',name:'',tags:'',subject:'',weight:'',loraName:'',neg:'',memo:'',text:'',img:null,dp:{cat:opt.cat||'',ang:'',bg:null},created:Date.now()};
   const used=src?partUsage(src.id):0;let im=null;
   openSheet(`<h2>${src?'深度ポーズを直す':'新しい深度ポーズ'}${opt.n?` <small class="hint">続けて ${opt.n} 件目</small>`:''}</h2>
-    <div class="f"><span>深度の画像 <b id="dpCutN"></b></span>
-      <div class="dpstick">
+    <div class="dpstick"><div class="f" style="margin:0"><span>深度の画像 <b id="dpCutN"></b></span></div>
         <div class="dpedit" id="dpView"><canvas id="dpPrev" class="dpchk" width="10" height="10" aria-label="背景を消す"></canvas><div class="ph" id="dpPh">${opt.n?'次の画像をコピーして「📋 貼り付け」を押してください':'画像なし'}</div>
-          <div class="dpzoom"><button type="button" data-dz="-1" aria-label="小さく">－</button><button type="button" data-dz="0">全体</button><button type="button" data-dz="1" aria-label="大きく">＋</button></div></div>
+          <div class="dpzoom"><button type="button" data-dz="-1" aria-label="小さく">－</button><button type="button" data-dz="0">全体</button><button type="button" data-dz="1" aria-label="大きく">＋</button></div></div></div>
+      <div class="f">
         <div class="dptool">
           <div class="dpmode"><button type="button" data-dpm="1" class="on">👆 タップで消す</button><button type="button" data-dpm="3">✏️ なぞって消す</button><button type="button" data-dpm="2">🖌 なぞって戻す</button></div>
           <div class="dptrow"><button type="button" class="btn sm" id="dpCutEdge">ふちをまとめて消す</button><button type="button" class="btn ghost sm" id="dpCutUndo">↶ 1つ戻す</button><button type="button" class="btn ghost sm" id="dpCutClr">全部戻す</button></div>
           <div class="dptrow"><span class="dpst">輪郭を縮める<button type="button" data-sh="-1" aria-label="縮めるのを減らす">－</button><b id="dpShV"></b><button type="button" data-sh="1" aria-label="もっと縮める">＋</button></span>
             <label class="dpbr" id="dpBr2F" hidden><span>筆</span><input type="range" id="dpBr2" min="0.005" max="0.08" step="0.005" aria-label="筆の太さ"><b id="dpBr2V"></b></label></div>
-          <input type="hidden" id="dpSh"></div></div>
+          <input type="hidden" id="dpSh"></div>
       <details class="dpadv"><summary>細かい調整</summary>
         <label class="dprng2"><span>境目の見分け <b id="dpTolV"></b></span><input type="range" id="dpTol" min="0.3" max="4" step="0.1"></label><p class="hint">体まで消えるときは左へ、背景が残るときは右へ。</p>
         <label class="dprng2"><span>輪郭のすき間をふさぐ <b id="dpGapV"></b></span><input type="range" id="dpGap" min="0" max="6" step="1"></label><p class="hint">タップで脚や腕の中まで消えるときは右へ。</p></details>
