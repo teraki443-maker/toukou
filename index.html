@@ -695,6 +695,7 @@ details.nh .nhb .sec{border:0;padding:0;background:none;box-shadow:none}
 .dpinfo{flex:1;min-width:0}
 .dpnm{display:flex;gap:6px;align-items:baseline;flex-wrap:wrap}.dpnm b{font-size:13px}.dpnm small{color:var(--sub);font-size:12px}
 .dppn{font-size:13px;margin-top:2px;word-break:break-all}
+.dpman .dpmanp{padding:6px 0 4px;border-top:1px solid var(--line)}.dpman .dpmanp:first-of-type{border-top:0}.dpman .dpmanp>b{font-size:13px}
 .dpseg{display:flex;align-items:center;gap:4px;margin-top:6px;flex-wrap:wrap}
 .pdwrap{position:relative}.pdwrap>.pitem{width:100%;padding-bottom:40px}.pdwrap>.pdup{position:absolute;right:10px;bottom:16px;padding:3px 10px;font-size:12px}
 .dpkpbox{margin:0 0 6px}.dpkppl{border:2px solid #ffb020;border-radius:10px;padding:8px 10px;margin:6px 0;font-size:13px;line-height:1.6}.dpkppl .row{margin:6px 0 0}
@@ -984,7 +985,7 @@ const FMT={
 
 /* ========== データベース（IndexedDB） ========== */
 let db=null;
-const APP_VER='v199';/* sw.js の VERSION と同じにする */
+const APP_VER='v200';/* sw.js の VERSION と同じにする */
 const STORES=['parts','scenes','works','images','meta','fonts','stamps'];
 function openDB(){return new Promise((res,rej)=>{const r=indexedDB.open('manga4koma',3);r.onupgradeneeded=()=>{const d=r.result;for(const s of STORES)if(!d.objectStoreNames.contains(s))d.createObjectStore(s,{keyPath:'id'});};r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error);});}
 function tx(store,mode,fn){return new Promise((res,rej)=>{if(!db)return res(undefined);const t=db.transaction(store,mode);const req=fn(t.objectStore(store));let out;if(req)req.onsuccess=()=>{out=req.result;};t.oncomplete=()=>res(out);t.onerror=()=>rej(t.error);t.onabort=()=>rej(t.error);});}
@@ -6139,17 +6140,38 @@ const dpN=p=>{const d=(p&&p.dp)||{};return d.n||(d.pose3d&&Array.isArray(d.pose3
 const DP_FACE={v:'facing viewer',a:'facing away',r:'facing right',l:'facing left'};
 const dpFace=(v,flip)=>{const f=v&&v.f;if(!f)return'';return DP_FACE[flip&&(f==='r'||f==='l')?(f==='r'?'l':'r'):f]||'';};
 const DP_SIDE={left:'on left',right:'on right',center:'in center'};
+/* ===== 向き・立ち位置・前後を自分で決める（v200） =====
+   深度ポーズの部品の画面で、人物ごとに選ぶ。p.dp.man=[{f,s,z}, …]（人物1、2人のポーズなら人物2）。
+   f 向き：'' 自動（3Dの記録から）・'v' 正面・'a' 背中・'r' 右向き・'l' 左向き・'n' 入れない
+   s 立ち位置：'' 自動（シーンでの並びから）・'left'・'center'・'right'・'n' 入れない
+   z 前後：'' 自動（シーンの「前後」から）・'f' 手前・'b' 奥・'n' 入れない
+   シーンで左右を反転したときは、右と左を入れかえる。選んだものは自動より優先する */
+const DP_MAN_F=[['','自動'],['v','正面'],['a','背中'],['r','右向き'],['l','左向き'],['n','入れない']];
+const DP_MAN_S=[['','自動'],['left','左'],['center','真ん中'],['right','右'],['n','入れない']];
+const DP_MAN_Z=[['','自動'],['f','手前'],['b','奥'],['n','入れない']];
+const dpManOf=p=>{const L=((p&&p.dp)||{}).man,n=dpN(p);return Array.from({length:n},(_,k)=>Object.assign({f:'',s:'',z:''},Array.isArray(L)&&L[k]||{}));};
+const dpManClean=L=>Array.isArray(L)&&L.some(m=>m&&(m.f||m.s||m.z))?L.map(m=>({f:m.f||'',s:m.s||'',z:m.z||''})):undefined;
+const dpSwapLR=(v,flip)=>flip?({r:'l',l:'r',left:'right',right:'left'})[v]||v:v;
+function dpManHTML(p){const L=dpManOf(p),n=L.length,vw=(p.dp||{}).view||[];
+  const seg=(k,key,lab,opts,cur,auto)=>`<div class="dpseg"><span>${lab}</span>${opts.map(([v,l])=>`<button type="button" data-dmi="${k}" data-dmk="${key}" data-v="${v}" class="${cur===v?'on':''}" aria-pressed="${cur===v}">${esc(!v&&auto?`自動（${auto}）`:l)}</button>`).join('')}</div>`;
+  const fAuto=k=>{const f=vw[k]&&vw[k].f;return f?(DP_MAN_F.find(x=>x[0]===f)||[])[1]:'';};
+  return `<div class="f dpman"><span>向き・立ち位置・前後（プロンプトに入る）</span>
+    ${L.map((m,k)=>`<div class="dpmanp">${n>1?`<b>人物${k+1}</b>`:''}
+      ${seg(k,'f','向き',DP_MAN_F,m.f,fAuto(k))}${seg(k,'s','位置',DP_MAN_S,m.s,'')}${seg(k,'z','前後',DP_MAN_Z,m.z,'')}</div>`).join('')}
+    <span class="hint">向き：facing viewer・facing away・facing right・facing left／位置：on left・in center・on right／前後：in foreground・in background が入ります。「自動」は、向きは3Dの記録から、位置と前後はシーンでの置き方から決めます。うまく入らないときは選んでください。シーンで左右を反転すると、右と左は入れかわります。</span></div>`;}
 function dpTags(sc){const D=sc&&sc.dpose;const n=((sc&&sc.chars)||[]).length;if(!D||!Array.isArray(D.L))return{per:[],scene:[],order:null,side:[]};
-  const per=[],scene=[],used=[];
+  const per=[],scene=[],used=[],mk=[];/* mk[i]：人物 i の、自分で決めた向き・位置・前後（{f,s,z,flip}） */
+  const faceT=(vw,m,flip)=>m&&m.f==='n'?'':m&&m.f?DP_FACE[dpSwapLR(m.f,flip)]||'':dpFace(vw,flip);
   for(let i=0;i<n;i++){const e=D.L[i],p=e&&P_(e.id),t=[];
     if(p){t.push(...splitTags(dpCatTag(p)),...splitTags(p.tags));const a=DP_ANGS.find(x=>x[0]===((p.dp||{}).ang));if(a&&a[2])scene.push(a[2]);
-      const vw=(p.dp||{}).view,fc=dpFace(vw&&vw[0],e.flip);if(fc)t.push(fc);
+      const M=dpManOf(p);mk[i]=Object.assign({flip:!!e.flip},M[0]);
+      const vw=(p.dp||{}).view,fc=faceT(vw&&vw[0],M[0],e.flip);if(fc)t.push(fc);
       if(e.hand)t.push(DP_HAND[e.hand]);if(e.foot)t.push(DP_FOOT[e.foot]);used.push(i);}
     per.push(t);}
   /* 2人のポーズを人物 i に選んだとき、人物 i+1 には人物2のタグと向き */
   const two=i=>{const e=D.L[i],p=e&&P_(e.id),e2=D.L[i+1];return i+1<n&&p&&dpN(p)>1&&!(e2&&P_(e2.id));};
   for(let i=0;i<n-1;i++){if(!two(i))continue;const e=D.L[i],p=P_(e.id),vw=(p.dp||{}).view;
-    if((p.dp||{}).tags2)per[i+1].push(...splitTags(p.dp.tags2));const fc=dpFace(vw&&vw[1],e.flip);if(fc)per[i+1].push(fc);}
+    if((p.dp||{}).tags2)per[i+1].push(...splitTags(p.dp.tags2));const M=dpManOf(p);mk[i+1]=Object.assign({flip:!!e.flip},M[1]||{});const fc=faceT(vw&&vw[1],M[1],e.flip);if(fc)per[i+1].push(fc);}
   /* 立ち位置（v127）：重ねた絵の中の、人物ごとの横の位置（0〜1）。置き方は dpGeo と同じ考え方（x を決めていなければ、横に等しく並べる）。
      2人のポーズは、3Dで記録した2人の位置（p.dp.view[k].x）の差を、大きさに合わせて広げる。
      2人以上の位置がわかり、左端と右端が離れていれば、左から on left・（間は in center）・on right を入れる。order は左からの人物の番号 */
@@ -6161,6 +6183,13 @@ function dpTags(sc){const D=sc&&sc.dpose;const n=((sc&&sc.chars)||[]).length;if(
   if(kn.length>1&&kn[kn.length-1].x-kn[0].x>.08){order=kn.map(k=>k.i);kn.forEach((k,j)=>{side[k.i]=j===0?'left':j===kn.length-1?'right':'center';per[k.i].push(DP_SIDE[side[k.i]]);});}
   if(used.length>1){const r=i=>(DP_Z[D.L[i].z]||DP_Z.m).r,mn=Math.min(...used.map(r)),mx=Math.max(...used.map(r));
     if(mn!==mx)for(const i of used){if(r(i)===mn)per[i].push('in foreground');else if(r(i)===mx)per[i].push('in background');}}
+  /* 自分で決めた立ち位置・前後（v200）で、自動のものを置きかえる。立ち位置を決めた人物があれば、書く順も左から右に並べ直す */
+  const SV=Object.values(DP_SIDE),ZV=['in foreground','in background'];let mset=false;
+  mk.forEach((m,i)=>{if(!m)return;
+    if(m.s){per[i]=per[i].filter(t=>!SV.includes(t));delete side[i];if(m.s!=='n'){side[i]=dpSwapLR(m.s,m.flip);per[i].push(DP_SIDE[side[i]]);}mset=true;}
+    if(m.z){per[i]=per[i].filter(t=>!ZV.includes(t));if(m.z!=='n')per[i].push(m.z==='f'?'in foreground':'in background');}});
+  if(mset){const R={left:0,center:1,right:2};const ks=[];for(let i=0;i<n;i++)if(side[i])ks.push({i,k:R[side[i]],x:xs[i]==null?.5:xs[i]});
+    order=ks.length?ks.sort((a,b)=>a.k-b.k||a.x-b.x).map(o=>o.i):null;}
   return{per:per.map(x=>[...new Set(x)]),scene:[...new Set(scene)],order,side};}
 /* 置き方。x・y・s が null なら自動 */
 /* 頭・肩・胸の位置（v145）。部品の画像の中の 0〜1（左上が 0,0）。人物ごとに1つ（2人のポーズは2つ）。
@@ -6525,6 +6554,7 @@ function openDepthPart(id,onSave,blob0,opt){opt=opt||{};
     ${dpN(p)>1?`<label class="f"><span>人物1のタグ（なくてもよい）</span><textarea id="dpTags" rows="2" placeholder="hand on hip, looking at viewer">${esc(p.tags||'')}</textarea></label>
     <label class="f"><span>人物2のタグ（なくてもよい）</span><textarea id="dpTags2" rows="2" placeholder="arms crossed, looking at another">${esc(p.dp.tags2||'')}</textarea><span class="hint">2人のポーズです。シーンで人物1にこのポーズを選ぶと、人物1・人物2にそれぞれのタグが入ります（人物2にほかの深度ポーズを選んだときは、人物2はそちらのタグ）。</span></label>`
     :`<label class="f"><span>足すタグ（なくてもよい）</span><textarea id="dpTags" rows="2" placeholder="hand on hip, looking at viewer">${esc(p.tags||'')}</textarea><span class="hint">シーンで選ぶと、カテゴリ・アングルのタグと一緒にプロンプトに入ります（カテゴリ・手足は人物ごと、アングルは全体）。手・足が地面についているかは、シーンで選びます。</span></label>`}
+    ${dpManHTML(p)}
     <label class="f"><span>メモ</span><textarea id="dpMemo" rows="2">${esc(p.memo||'')}</textarea></label>
     ${used?`<div class="banner info">この深度ポーズは ${used} 件のシーンで使っています。</div>`:''}
     ${src&&src.dp&&src.dp.pose3d?'<div class="row" style="margin:0 0 8px"><button type="button" class="btn ghost" id="dp3dEdit">🧍 3Dの人形で直す</button></div>':''}<div class="row"><button class="btn" id="dpSave">保存</button>${!src&&!opt.noNext?'<button class="btn" id="dpNext">保存して次を貼り付け</button>':''}${src?'<button class="btn danger" id="dpDel">削除</button>':''}<button class="btn ghost" id="dpCancel">${opt.n?'終わる':'やめる'}</button></div>
@@ -6589,10 +6619,13 @@ function openDepthPart(id,onSave,blob0,opt){opt=opt||{};
   if(blob0)setBlob(blob0);else if(p.img)dpLoad(p.img).then(x=>{im=x;show();});else show();
   $('#dpIn',sb).onchange=e=>{const f=e.target.files[0];e.target.value='';if(f)setBlob(f);};
   $('#dpCancel',sb).onclick=()=>closeSheet();
+  const man=dpManOf(p).map(x=>Object.assign({},x));
+  $$('[data-dmk]',sb).forEach(b=>b.onclick=()=>{const m=man[+b.dataset.dmi];if(!m)return;m[b.dataset.dmk]=b.dataset.v;
+    $$(`[data-dmi="${b.dataset.dmi}"][data-dmk="${b.dataset.dmk}"]`,sb).forEach(x=>{x.classList.toggle('on',x===b);x.setAttribute('aria-pressed',x===b);});});
   {const e3=$('#dp3dEdit',sb);if(e3)e3.onclick=()=>{closeSheet();setTimeout(()=>dpOpen3D(src),60);};}
   const doSave=async next=>{if(!p.img)return toast('先に画像を貼り付けてください');
     p.name=$('#dpName',sb).value.trim()||'深度ポーズ';p.tags=$('#dpTags',sb).value.trim();p.memo=$('#dpMemo',sb).value;if(!cut.length&&!confirm('背景をまだ消していません。このまま保存しますか？（重ねたとき、背景の明るい所が残ります）'))return;
-    p.dp={cat:$('#dpCat',sb).value,ang:$('#dpAng',sb).value,bg:dpBg(p),h:p.dp.h||(im?dpSig(im):''),cut:cut.map(x=>x.slice()),tol:+tl.value,gap:+gp.value,shrink:+sh.value};if(src&&src.dp&&src.dp.pose3d)p.dp.pose3d=src.dp.pose3d;
+    p.dp=Object.assign({},(src&&src.dp)||{},{man:dpManClean(man)},{cat:$('#dpCat',sb).value,ang:$('#dpAng',sb).value,bg:dpBg(p),h:p.dp.h||(im?dpSig(im):''),cut:cut.map(x=>x.slice()),tol:+tl.value,gap:+gp.value,shrink:+sh.value});if(!p.dp.man)delete p.dp.man;if(src&&src.dp&&src.dp.h&&p.dp.h!==src.dp.h){delete p.dp.view;delete p.dp.kp;delete p.dp.kpm;}/* 画像を替えたときは、3Dの記録（向き・位置・頭の位置）は合わないので外す */
     /* 2人のポーズ（v98）：人数と人物2のタグも残す */
     if(src&&src.dp&&src.dp.n)p.dp.n=src.dp.n;{const t2=$('#dpTags2',sb);if(t2)p.dp.tags2=t2.value.trim();else if(src&&src.dp&&src.dp.tags2)p.dp.tags2=src.dp.tags2;}
     const i=S.parts.findIndex(x=>x.id===p.id);if(i>=0)S.parts[i]=p;else S.parts.push(p);await saveNow('parts',p);closeSheet();onSave&&onSave(p);toast('「'+p.name+'」を保存しました');
