@@ -986,7 +986,7 @@ const FMT={
 
 /* ========== データベース（IndexedDB） ========== */
 let db=null;
-const APP_VER='v203';/* sw.js の VERSION と同じにする */
+const APP_VER='v204';/* sw.js の VERSION と同じにする */
 const STORES=['parts','scenes','works','images','meta','fonts','stamps'];
 function openDB(){return new Promise((res,rej)=>{const r=indexedDB.open('manga4koma',3);r.onupgradeneeded=()=>{const d=r.result;for(const s of STORES)if(!d.objectStoreNames.contains(s))d.createObjectStore(s,{keyPath:'id'});};r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error);});}
 function tx(store,mode,fn){return new Promise((res,rej)=>{if(!db)return res(undefined);const t=db.transaction(store,mode);const req=fn(t.objectStore(store));let out;if(req)req.onsuccess=()=>{out=req.result;};t.oncomplete=()=>res(out);t.onerror=()=>rej(t.error);t.onabort=()=>rej(t.error);});}
@@ -1269,7 +1269,9 @@ const OSTS=[
   ['lift1','ずり上げ（片方）','(clothes lift:1.1), {g} lift, (one side lifted:1.2), asymmetrical clothes'],
   ['pull1','ずり下げ（片方）','(clothes pull:1.1), {g} pull, (one side pulled down:1.2), asymmetrical clothes'],
   ['legs','脱いだ服が足に','(clothes around legs:1.2), {g} around legs, {g} removed'],
-  ['undress','脱いでいる途中','(undressing:1.2), taking off {g}, partially undressed']];
+  ['undress','脱いでいる途中','(undressing:1.2), taking off {g}, partially undressed'],
+  ['open','中央から開いている','(open clothes:1.2), open {g}, unbuttoned, (center opening:1.1)'],/* v204 */
+  ['fall','脱げて落ちている','(wardrobe malfunction:1.2), (clothes falling:1.2), {g} slipping off, falling {g}, motion lines']];
 const ostAll=()=>[...OSTS,...(S.meta.osts||[]).filter(x=>x&&x.id&&x.tags).map(x=>[x.id,x.ja||x.tags,x.tags])];
 const ostOf=(sl,id)=>{const k=(sl&&sl.ost||{})[vBase(id)]||'';return k&&ostAll().some(x=>x[0]===k)?k:'';};
 /* 服の名前：1つ目のタグから重みのかっこと色の言葉を外す（(red school uniform:1.2) → school uniform） */
