@@ -491,6 +491,10 @@ body.editing #toast{bottom:calc(24px + env(safe-area-inset-bottom))}
 .ostsw button{border:1px solid var(--line2);background:var(--card);color:var(--sub);border-radius:14px;padding:3px 10px;font-size:12px;line-height:1.4}
 .ostsw button.on{background:var(--ink);border-color:var(--ink);color:#fff;font-weight:700}
 .ostsw .ocadd{border-style:dashed;font-size:14px;padding:1px 10px}
+.povgrid .gi{padding:2px;background:var(--soft)}.f.cat .pgrid.povgrid small{white-space:normal;text-overflow:clip;line-height:1.25;min-height:2.5em;display:flex;align-items:center;justify-content:center;font-size:10.5px}.povgrid button.new .gi{font-size:26px;color:var(--acc)}
+.povsvg{width:100%;height:100%;fill:none;stroke:var(--ink);stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
+.povsvg .pf{fill:var(--ink);stroke:none}.povsvg .ps{stroke:var(--c,var(--acc));stroke-dasharray:3 3}
+.povf .povt{display:block;margin-top:6px;color:var(--sub);font-size:11px;word-break:break-all}
 .ocdot{flex:none;width:26px;height:26px;border-radius:50%;background:var(--sw);border:1px solid rgba(0,0,0,.25)}
 .rolebar{display:flex;gap:6px;margin:0 0 12px;flex-wrap:wrap}
 .rolebar button{border:1px solid var(--line2);background:var(--card);border-radius:999px;padding:4px 12px;font-size:13px}
@@ -986,7 +990,7 @@ const FMT={
 
 /* ========== データベース（IndexedDB） ========== */
 let db=null;
-const APP_VER='v204';/* sw.js の VERSION と同じにする */
+const APP_VER='v206';/* sw.js の VERSION と同じにする */
 const STORES=['parts','scenes','works','images','meta','fonts','stamps'];
 function openDB(){return new Promise((res,rej)=>{const r=indexedDB.open('manga4koma',3);r.onupgradeneeded=()=>{const d=r.result;for(const s of STORES)if(!d.objectStoreNames.contains(s))d.createObjectStore(s,{keyPath:'id'});};r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error);});}
 function tx(store,mode,fn){return new Promise((res,rej)=>{if(!db)return res(undefined);const t=db.transaction(store,mode);const req=fn(t.objectStore(store));let out;if(req)req.onsuccess=()=>{out=req.result;};t.oncomplete=()=>res(out);t.onerror=()=>rej(t.error);t.onabort=()=>rej(t.error);});}
@@ -1330,6 +1334,69 @@ function openOstAdd(onDone){
     $('#osClose').onclick=()=>{closeSheet();onDone&&onDone();};};
   draw();
 }
+/* ===== pov（だれかの目線）（v205） =====
+   シーンの「背景・カメラ・画風」で1つ選ぶ。sc.pov=id。プロンプトでは構図が効くように、人数のタグのすぐあと（いちばん前のほう）に入る。
+   ネガティブ（4つ目）があれば、ネガティブにも入る。男性の体が写る pov は、性器だけが宙に浮く崩れを防ぐため、体のタグとネガティブ（disembodied penis）を入れている。
+   POVS の [id, 画面の名前, タグ, ネガティブ] を直すと中身が変わる（id は変えない。シーンが覚えているため）。
+   自分で足した pov は S.meta.povs=[{id,ja,tags,neg}]。自動同期でほかの端末にも入る（povsT） */
+const POVS=[
+  ['eye','目線（こちらを見る）','(pov:1.2), looking at viewer',''],
+  ['hands','手が写る','(pov:1.2), (pov hands:1.2)',''],
+  ['above','見下ろす（立った人の目線）','(pov:1.2), (from above:1.2), looking up, foreshortening',''],
+  ['below','見上げる（下からの目線）','(pov:1.2), (from below:1.2), looking down, foreshortening',''],
+  ['behind','後ろから（背後の目線）','(pov:1.2), from behind, looking back',''],
+  ['crotch','股から（男性の目線）','(pov crotch:1.3), (pov:1.1), hetero, (male thighs:1.1), testicles, male pubic hair, foreshortening','(disembodied penis:1.4)'],
+  ['lieback','仰向けで足の方を見る（男性）','(pov:1.2), (lying on back:1.2), (pov crotch:1.2), (between legs:1.2), hetero, (male torso:1.1), (male thighs:1.1), foreshortening','(disembodied penis:1.4)']];
+const povAll=()=>[...POVS,...(S.meta.povs||[]).filter(x=>x&&x.id&&x.tags).map(x=>[x.id,x.ja||x.tags,x.tags,x.neg||''])];
+const povOf=sc=>{const k=sc&&sc.pov;return k?povAll().find(x=>x[0]===k)||null:null;};
+/* pov の図（v206）。横から見た図：目（見ている人）・点線（目線）・人。図を変えるときは POV_SVG の中身を直す */
+const povE=(x,y)=>`<path d="M${x-7} ${y}Q${x} ${y-6} ${x+7} ${y}Q${x} ${y+6} ${x-7} ${y}Z"/><circle cx="${x}" cy="${y}" r="2" class="pf"/>`;
+const povL=(a,b,c,d)=>`<line x1="${a}" y1="${b}" x2="${c}" y2="${d}" class="ps"/>`;
+const povF=(x,y)=>`<circle cx="${x}" cy="${y-31}" r="5"/><path d="M${x} ${y-26}V${y-12}M${x} ${y-12}L${x-5} ${y}M${x} ${y-12}L${x+5} ${y}M${x-7} ${y-19}L${x} ${y-23}L${x+7} ${y-19}"/>`;
+const POV_SVG={
+  eye:povE(14,24)+povL(23,23,52,22)+povF(62,52),
+  hands:povE(14,14)+povL(23,15,54,20)+povF(64,50)+'<path d="M16 56L27 42M44 56L37 42"/><circle cx="28" cy="40" r="4"/><circle cx="36" cy="40" r="4"/>',
+  above:povE(12,9)+povL(19,13,53,30)+povF(60,54),
+  below:povE(12,48)+povL(19,44,53,17)+povF(60,52),
+  behind:povE(12,24)+povL(20,24,50,24)+povF(60,52)+'<path d="M65 21l4 2"/><path d="M52 14q-4 4-2 9" class="ps"/>',
+  crotch:'<path d="M6 56L30 40M74 56L50 40M30 40Q40 46 50 40"/>'+povE(40,51)+povL(40,44,40,22)+'<circle cx="40" cy="14" r="5"/><path d="M40 19V31M31 30L40 24L49 30M40 31L34 37M40 31L46 37"/>',
+  lieback:'<circle cx="8" cy="44" r="5"/><path d="M13 46H50M50 46L60 52M50 46L62 48M24 46L30 40"/>'+povE(14,34)+povL(21,32,58,17)+'<circle cx="66" cy="13" r="5"/><path d="M66 18V32M66 32L72 40M72 40L64 44M59 24L66 21L73 24"/>',
+  none:'<circle cx="40" cy="28" r="14"/><path d="M30 38L50 18"/>',
+  user:povE(40,28)+povL(48,28,70,28)};
+const povSvg=id=>`<svg viewBox="0 0 80 58" class="povsvg" aria-hidden="true">${POV_SVG[id]||POV_SVG.user}</svg>`;
+/* 直近で使った3つ（と、選んでいるもの）だけを出し、ほかは「ほかの pov」を押すと開く。使った時刻は S.meta.pUsed['pov:id'] */
+function povRow(sc){const v=povOf(sc),k=v?v[0]:'',{m}=pRecMap(),rec=x=>m.get('pov:'+x[0])||0,all=povAll();
+  const top=[...all].sort((a,b)=>rec(b)-rec(a)).slice(0,3),vis=all.filter(x=>top.includes(x)||x[0]===k),rest=all.filter(x=>!vis.includes(x)),op=!!(cur()&&(cur().more||{}).pov);
+  const tile=([id,ja,tg])=>`<button type="button" class="${k===id?'on':''}" data-pov="${esc(id)}" title="${esc(tg)}" aria-pressed="${k===id}">${k===id?'<em class="ck" aria-hidden="true">✓</em>':''}<span class="gi">${povSvg(id)}</span><small>${esc(ja)}</small></button>`;
+  return `<div class="f cat povf" ${catAttr('angle')}><span>👁 pov（だれかの目線） <small class="hint">構図のタグなので、プロンプトの前のほうに入ります</small></span>
+    <div class="pgrid fgrid povgrid${k?' has-on':''}"><button type="button" class="${k?'':'on'}" data-pov="" aria-pressed="${!k}"><span class="gi">${povSvg('none')}</span><small>なし</small></button>${vis.map(tile).join('')}<button type="button" class="new" data-povadd="1" title="povを足す・消す"><span class="gi">＋</span><small>足す・消す</small></button></div>
+    ${rest.length?`<button type="button" class="btn ghost bgmore" data-more="pov" aria-expanded="${op}">${op?'▲ ほかの pov をたたむ':`▼ ほかの pov（${rest.length}）`}</button>${op?`<div class="pgrid fgrid povgrid bgrest${k?' has-on':''}">${rest.map(tile).join('')}</div>`:''}`:''}
+    ${v?`<small class="povt">${esc(v[2])}${v[3]?`<br>ネガティブ：${esc(v[3])}`:''}</small>`:''}</div>`;}
+function openPovAdd(onDone){
+  const L=()=>(S.meta.povs||[]).filter(x=>x&&x.id&&x.tags);
+  const draw=()=>{openSheet(`<h2>pov を足す</h2>
+    <p class="hint" style="margin:-6px 0 12px">足した pov は、すべてのシーンの「pov」に並びます。強く出したいタグは (tag:1.2) のように重みを付けます。</p>
+    <label class="f"><span>名前（画面に出る名前）</span><input id="pvJa" placeholder="例：横に寝ている人の目線" autocomplete="off"></label>
+    <label class="f"><span>タグ（英語。カンマで区切る）</span><textarea id="pvTag" rows="2" placeholder="例：(pov:1.2), lying on side, from side" autocapitalize="off"></textarea></label>
+    <label class="f"><span>ネガティブ（なくてもよい）</span><textarea id="pvNeg" rows="2" placeholder="例：disembodied hands" autocapitalize="off"></textarea></label>
+    <div class="row"><button type="button" class="btn" id="pvSave">この pov を足す</button></div>
+    <h3 style="margin:18px 0 8px;font-size:14px">最初からある pov</h3>
+    ${POVS.map(x=>`<div class="lrow"><div class="ln">${esc(x[1])}<small>${esc(x[2])}${x[3]?'／ネガ：'+esc(x[3]):''}</small></div></div>`).join('')}
+    <h3 style="margin:18px 0 8px;font-size:14px">足した pov</h3>
+    ${L().length?L().map(x=>`<div class="lrow"><div class="ln">${esc(x.ja||x.tags)}<small>${esc(x.tags)}${x.neg?'／ネガ：'+esc(x.neg):''}</small></div><button type="button" class="btn danger sm" data-pvdel="${esc(x.id)}">消す</button></div>`).join('')
+      :'<p class="hint">まだありません。</p>'}
+    <div class="row" style="margin-top:12px"><button type="button" class="btn ghost wide" id="pvClose">閉じる</button></div>`);
+    const sv=()=>{S.meta.povsT=Date.now();dbPut('meta',S.meta);};
+    const tg=id=>splitTags($(id).value).map(x=>x.trim()).filter(Boolean).join(', ');
+    $('#pvSave').onclick=()=>{const ja=$('#pvJa').value.trim(),tags=tg('#pvTag'),neg=tg('#pvNeg');
+      if(!ja)return toast('名前を入れてください');if(!tags)return toast('タグ（英語）を入れてください');
+      if(!/^[\x20-\x7e]*$/.test(tags+neg)||/[<>]/.test(tags+neg))return toast('タグは英語で書いてください');
+      if(povAll().some(x=>x[1]===ja))return toast('同じ名前の pov がもうあります');
+      S.meta.povs=[...L(),{id:'u'+uid(),ja,tags,neg}];sv();toast(`「${ja}」を足しました`);draw();};
+    $$('[data-pvdel]').forEach(b=>b.onclick=()=>{const x=L().find(y=>y.id===b.dataset.pvdel);if(!x||!confirm(`「${x.ja}」を消しますか？\n（この pov を選んでいるシーンは「なし」になります）`))return;S.meta.povs=L().filter(y=>y!==x);sv();draw();});
+    $('#pvClose').onclick=()=>{closeSheet();onDone&&onDone();};};
+  draw();
+}
 function slotInfo(sl){
   const c=P_(sl.chara),rm=splitTags(sl.remove);
   /* 呼び方：シーンの人物の欄（sl.subj）に書いたものを先に使う。空なら部品の呼び方、それもなければ girl */
@@ -1473,6 +1540,7 @@ function buildPrompt0(sc,D){
     loras.push({name:p.loraName||p.name,label:p.name,weight:w});
     trig.push(...splitTags(p.tags));
   }
+  const PV=povOf(sc),pvT=PV?uniq(splitTags(PV[2]),srm):[];/* pov（v205）：前のほうに入れる */
   const loraTxt=S.meta.loraInPrompt?loras.map(l=>`<lora:${l.name}:${l.weight===''?1:l.weight}>`):[];
   let pos;
   /* タグを { t:タグ, si:人物の番号（人物以外は null）, cat:項目 } にして並べる。
@@ -1502,9 +1570,10 @@ function buildPrompt0(sc,D){
   if(fmt==='group'){
     const out=ordI.map(i=>{const s=slots[i];const t=uniqI(slotItems(s,i)).filter(pfI());used.push(...t);const tw=WJ(t);return tw.length?`${s.subj}(${tw.join(', ')})`:s.subj;});
     const r=uniqI([...restItems(),...I(trig,'lora')]).filter(pfI());used.push(...r);
-    pos=[...out,...secs(r),loraTxt.join(', ')].filter(Boolean).join(SEP);
+    const pv=uniqI(I(pvT,'angle')).filter(pfI());used.unshift(...pv);
+    pos=[...secs(pv),...out,...secs(r),loraTxt.join(', ')].filter(Boolean).join(SEP);
   }else if(fmt==='tag'){
-    used=uniqI([...I(trig,'lora'),...ordI.flatMap(i=>slotItems(slots[i],i)),...restItems()]).filter(pfI()).filter(x=>!(slots.length&&COUNT_RE.test(norm(x.t))));
+    used=uniqI([...I(pvT,'angle'),...I(trig,'lora'),...ordI.flatMap(i=>slotItems(slots[i],i)),...restItems()]).filter(pfI()).filter(x=>!(slots.length&&COUNT_RE.test(norm(x.t))));
     /* 人物が1人のときも、人物のタグを1つのセクションにする */
     const secOf2=x=>x.p!=null?'p'+x.p:x.cat;let k=null;const o=[];for(const x of used){const s=secOf2(x);if(s!==k){o.push([]);k=s;}o[o.length-1].push(x);}
     pos=[countTags(ordI.map(i=>slots[i].subj)).join(', '),...o.map(a=>WJ(a).join(', ')),loraTxt.join(', ')].filter(Boolean).join(SEP);
@@ -1540,6 +1609,7 @@ function buildPrompt0(sc,D){
     if(add.length)S2.push(sent(add.join(', ')));
     if(oth.length)S2.push(sent(oth.join(', ')));
     if(opT.length)S2.push(sent(opT.join(', ')));
+    if(pvT.length)S2.push(sent('Point of view shot: '+pvT.map(baseOf).join(', ')));
     const at=(sc.angle||[]).map(id=>TX_(id)).filter(Boolean),atTags=(sc.angle||[]).filter(id=>!TX_(id)).flatMap(id=>uniq(T_(id),srm).map(baseOf));
     for(const x of at)S2.push(sent(x));if(atTags.length)S2.push(sent('Viewed '+uniq(atTags).join(', ')));
     const cTx=A_(sc.camera).map(TX_).filter(Boolean),ct=cTx.length?cTx.join(', '):cam.join(', ');if(ct)S2.push(sent(cTx.length?ct:'Framing: '+ct));
@@ -1550,7 +1620,7 @@ function buildPrompt0(sc,D){
     const sTx=A_(sc.style).map(TX_).filter(Boolean),sty=sTx.length?sTx.join(', '):style.join(', ');if(sty)S2.push(sent(sTx.length?sty:'Style: '+sty));
     pos=[S2.join(' '),...loraTxt].filter(Boolean).join(' ');
   }
-  const neg=D.neg([...A_(sc.style).flatMap(id=>splitTags(P_(id)&&P_(id).neg)),...(sc.np||[]).flatMap(id=>splitTags(P_(id)&&P_(id).neg)),...(sc.negp||[]).flatMap(id=>splitTags(P_(id)&&P_(id).tags)),...splitTags(sc.neg)]);
+  const neg=D.neg([...A_(sc.style).flatMap(id=>splitTags(P_(id)&&P_(id).neg)),...(sc.np||[]).flatMap(id=>splitTags(P_(id)&&P_(id).neg)),...(sc.negp||[]).flatMap(id=>splitTags(P_(id)&&P_(id).tags)),...splitTags(sc.neg),...splitTags(PV&&PV[3])]);
   return{pos,neg:neg.join(', '),loras,tagList,fmt};
 }
 /* プレビュー：重みを付けたタグに色を付ける */
@@ -1865,6 +1935,14 @@ function chipSel(label,type,arr,attrs){arr=A_(arr);const ps=starFirst(pRecSort(S
     const vis=[...top,...ps.filter(p=>selOf(p)&&!top.includes(p))],rest=ps.filter(p=>!vis.includes(p)),op=!!(cur()&&cur().bgMore);
     return `<div class="f cat" ${catAttr(type)}><span>${pic(type)}${label}（いくつでも・長押しで直す）</span>${selBar}<small class="muted">${stars.length?'★付きと直近で使った背景':'直近で使った背景'}</small><div class="pgrid${has}" style="margin-top:4px">${vis.map(tile).join('')}${newT}</div>
       ${rest.length?`<button type="button" class="btn ghost bgmore" id="bgMore" aria-expanded="${op}">${op?'▲ ほかの背景をたたむ':`▼ ほかの背景（${rest.length}）`}</button>${op?`<div class="pgrid bgrest${has}">${rest.map(tile).join('')}</div>`:''}`:''}${vrow}</div>`;}
+  /* カメラ位置・構図（v206）：背景と同じく、★付き・直近で使った3つ・選んでいるものだけを出す。ほかは「ほかの…」を押すと開く（このシーンを開いている間は開いたまま） */
+  if((type==='angle'||type==='camera')&&ps.length>3){const{m,t}=pRecMap(),rec=p=>m.has(p.id)?m.get(p.id):((p.created||0)>t?9e15:0);
+    const stars=ps.filter(p=>p.star),top=[...stars,...[...ps].filter(p=>!p.star).sort((a,b)=>rec(b)-rec(a)||(a.name||'').localeCompare(b.name||'','ja')).slice(0,3)];
+    const vis=ps.filter(p=>top.includes(p)||selOf(p)),rest=ps.filter(p=>!vis.includes(p)),op=!!(cur()&&(cur().more||{})[type]);
+    const chip=p=>{const c=selOf(p),v=c&&c!==p.id?P_(c):null;return `<button type="button" class="tg ${c?'on':''}" ${attrs} data-pid="${p.id}">${c?'✓ ':''}${starMk(p,type)}${esc(v?v.name:(p.name||'名前なし'))}${(p.vars||[]).length&&!c?' <small class="vn">＋派生</small>':''}</button>`;};
+    const grid=type==='angle',box=(L,x)=>grid?`<div class="pgrid fgrid${has}${x||''}">${L.map(tile).join('')}${x?'':newT}</div>`:`<div class="tgs${has}${x||''}">${L.map(chip).join('')}${x?'':`<button type="button" class="tg new" ${attrs} data-pid="__new">＋ 登録</button>`}</div>`;
+    return `<div class="f cat" ${catAttr(type)}><span>${pic(type)}${label}（いくつでも・長押しで直す）</span>${selBar}<small class="muted">${stars.length?'★付きと直近で使ったもの':'直近で使ったもの'}</small>${box(vis)}
+      ${rest.length?`<button type="button" class="btn ghost bgmore" data-more="${type}" aria-expanded="${op}">${op?`▲ ほかの${label}をたたむ`:`▼ ほかの${label}（${rest.length}）`}</button>${op?box(rest,' bgrest'):''}`:''}${vrow}</div>`;}
   if(GRID_ALL.includes(type)||(IMG_TYPES.includes(type)&&ps.some(p=>p.img)))return `<div class="f cat" ${catAttr(type)}><span>${pic(type)}${label}（いくつでも・長押しで直す）</span>${selBar}<div class="pgrid${type==='bg'?'':' fgrid'}${has}">${ps.map(tile).join('')}${newT}</div>${vrow}
     ${ps.length&&!ps.some(p=>p.img||giSt(p))?`<span class="hint">${(PT[type]||{}).label||''}の部品を長押しして「見本の画像」に画像を入れると（貼り付けもできます）、ここに画像が出ます。</span>`:''}</div>`;
   return `<div class="f cat" ${catAttr(type)}><span>${pic(type)}${label}（いくつでも・長押しで直す）</span>${selBar}<div class="tgs${has}">${ps.map(p=>{const cur=selOf(p),v=cur&&cur!==p.id?P_(cur):null;
@@ -1957,6 +2035,7 @@ function vScene(c){
     ${chipSel('背景','bg',A_(sc.bg),'data-chip="bg"')}
     ${chipSel('カメラ位置','angle',sc.angle,'data-chip="angle"')}
     <div class="row" style="margin:-4px 0 10px"><button type="button" class="btn ghost sm" id="camGuide">🎥 ガイドで決める（図を動かしてカメラ位置のタグを作る）</button></div>
+    ${povRow(sc)}
     ${chipSel('構図','camera',A_(sc.camera),'data-chip="camera"')}
     ${partSel('光','light',sc.light,'data-scf="light"')}
     ${chipSel('エフェクト・動き','fx',sc.fx,'data-chip="fx"')}
@@ -2121,6 +2200,9 @@ function vScene(c){
   /* 服装の色（v197）：押した色にする。「なし」で部品のまま */
   $$('[data-ocadd]',view).forEach(b=>b.onclick=()=>openOcolAdd(()=>render(true)));
   $$('[data-ostadd]',view).forEach(b=>b.onclick=()=>openOstAdd(()=>render(true)));
+  $$('[data-povadd]',view).forEach(b=>b.onclick=()=>openPovAdd(()=>render(true)));
+  $$('[data-pov]',view).forEach(b=>b.onclick=()=>{if(b.dataset.pov){sc.pov=b.dataset.pov;pUse('pov:'+b.dataset.pov);}else delete sc.pov;save('scenes',sc);render(true);});
+  $$('[data-more]',view).forEach(b=>b.onclick=()=>{const c=cur();c.more=Object.assign({},c.more);c.more[b.dataset.more]=!c.more[b.dataset.more];render(true);});
   $$('[data-ost]',view).forEach(b=>b.onclick=()=>{const sl=sc.chars[+b.dataset.ost];if(!sl)return;const o=Object.assign({},sl.ost||{});if(b.dataset.os)o[b.dataset.ob]=b.dataset.os;else delete o[b.dataset.ob];sl.ost=o;save('scenes',sc);render(true);});
   $$('[data-ocol]',view).forEach(b=>b.onclick=()=>{const sl=sc.chars[+b.dataset.ocol];if(!sl)return;const oc=Object.assign({},sl.ocol||{});if(b.dataset.oc)oc[b.dataset.ob]=b.dataset.oc;else delete oc[b.dataset.ob];sl.ocol=oc;save('scenes',sc);render(true);});
   /* 絡みに、今のシーンの設定（光・背景・画風を除く）を記録する */
@@ -2144,7 +2226,7 @@ function vScene(c){
     const imgs=sc.images;S.scenes=S.scenes.filter(x=>x.id!==sc.id);await dbDel('scenes',sc.id);markDeleted(sc.id);for(const id of imgs)await deleteImageIfUnused(id);goBack();};
 }
 /* 画像ごとに、そのときのプロンプトの設定を記録する */
-const SNAP_KEYS=['chars','inter','angle','fx','np','negp','other','openpose','opAuto','bg','camera','light','style','loras','add','remove','neg','weights','dups','pic'];
+const SNAP_KEYS=['pov','chars','inter','angle','fx','np','negp','other','openpose','opAuto','bg','camera','light','style','loras','add','remove','neg','weights','dups','pic'];
 const snapDef=k=>(k==='chars'||k==='inter'||k==='angle'||k==='fx'||k==='np'||k==='negp'||k==='other'||k==='loras')?[]:(k==='weights'||k==='dups')?{}:k==='pic'?null:'';
 const snapVal=(o,k)=>JSON.parse(JSON.stringify(o[k]??snapDef(k)));
 function recordSnap(sc,id){sc.imgMeta=sc.imgMeta||{};const snap={};for(const k of SNAP_KEYS)snap[k]=snapVal(sc,k);const p=buildPrompt(sc);sc.imgMeta[id]={snap,pos:p.pos,neg:p.neg,loras:p.loras,fmt:p.fmt,at:Date.now()};}
@@ -4041,7 +4123,7 @@ function openSyncHelp(){
 const blobOf=async v=>v==null?null:(v instanceof Blob)?v:(typeof v==='function')?await v():await unb64(v);
 /* 吹き出しのセット（bsets）・3Dの体型（p3dBodies）・3Dの保存したポーズ（p3dPoses）：一覧ごと、直した日時（bsetsT・p3dBodiesT）の新しい方を残す。
    日時が同じ（どちらも直していない）ときは、中身が同じものを1つにまとめて合わせる */
-const LIST_KEYS=[['osts','ostsT'],['ocols','ocolsT'],['bsets','bsetsT'],['p3dBodies','p3dBodiesT'],['p3dPoses','p3dPosesT'],['scatSaved','scatSavedT'],['gachas','gachasT'],['stFolders','stFoldersT'],['barSaved','barSavedT']];/* barSaved：黒帯の色の設定（v185） *//* stFolders：セリフ画像のフォルダ（v183） *//* gachas：画像ガチャ（v171） *//* scatSaved：保存したちりばめ（v164） *//* p3dPoses：3Dの「📂 ポーズ」で保存したポーズ（v109 から同期） */
+const LIST_KEYS=[['povs','povsT'],['osts','ostsT'],['ocols','ocolsT'],['bsets','bsetsT'],['p3dBodies','p3dBodiesT'],['p3dPoses','p3dPosesT'],['scatSaved','scatSavedT'],['gachas','gachasT'],['stFolders','stFoldersT'],['barSaved','barSavedT']];/* barSaved：黒帯の色の設定（v185） *//* stFolders：セリフ画像のフォルダ（v183） *//* gachas：画像ガチャ（v171） *//* scatSaved：保存したちりばめ（v164） *//* p3dPoses：3Dの「📂 ポーズ」で保存したポーズ（v109 から同期） */
 function listSig(x){const c=Object.assign({},x,{id:0,created:0,updated:0,used:0});/* used：保存したちりばめの最後に使った日時（v166） */if(Array.isArray(c.bubbles))c.bubbles=c.bubbles.map(b=>Object.assign({},b,{id:0}));return JSON.stringify(c);}
 function mergeList(dm,key,tkey,replace){
   const L=dm&&dm[key];if(!Array.isArray(L))return false;
