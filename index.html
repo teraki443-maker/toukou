@@ -631,6 +631,7 @@ body.editing #toast{bottom:calc(24px + env(safe-area-inset-bottom))}
 .swrap{position:relative}#slist .swrap{height:100%}
 .swrap .pstar{top:9px;right:9px;width:30px;height:30px;border-radius:50%;background:rgba(0,0,0,.42);color:#fff;font-size:18px}
 .swrap .pstar.on{color:#ffcc00}
+.scstarh{border:1px solid #e0a800;background:#fff8dc;color:#7a5a00;border-radius:10px;padding:8px 10px;margin:0 0 10px}
 .estar.on{border-color:#e0a800;color:#a87800;background:#fff8dc}
 .btn:disabled{opacity:.4;cursor:not-allowed}
 .pitem .ptags{font-size:12px}
@@ -990,7 +991,7 @@ const FMT={
 
 /* ========== データベース（IndexedDB） ========== */
 let db=null;
-const APP_VER='v211';/* sw.js の VERSION と同じにする */
+const APP_VER='v212';/* sw.js の VERSION と同じにする */
 const STORES=['parts','scenes','works','images','meta','fonts','stamps'];
 function openDB(){return new Promise((res,rej)=>{const r=indexedDB.open('manga4koma',3);r.onupgradeneeded=()=>{const d=r.result;for(const s of STORES)if(!d.objectStoreNames.contains(s))d.createObjectStore(s,{keyPath:'id'});};r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error);});}
 function tx(store,mode,fn){return new Promise((res,rej)=>{if(!db)return res(undefined);const t=db.transaction(store,mode);const req=fn(t.objectStore(store));let out;if(req)req.onsuccess=()=>{out=req.result;};t.oncomplete=()=>res(out);t.onerror=()=>rej(t.error);t.onabort=()=>rej(t.error);});}
@@ -1170,7 +1171,24 @@ async function seedCams(){
 }
 /* 入力のたびに保存（少し待ってまとめて保存） */
 const pending=new Map();let flushT;
-function save(kind,obj){if(kind==='works'&&cHist.wid===obj.id&&typeof cur==='function'&&cur()&&cur().v==='comic')cHistNote(obj);obj.updated=Date.now();pending.set(obj.id,[kind,obj]);clearTimeout(flushT);flushT=setTimeout(flush,350);}
+/* ★のシーン（v212）：シーンの画面で★のシーンを直すと、元のシーンはそのまま残し、直したものを別の名前のコピーとして保存する。
+   しくみ：シーンの画面を開いたとき（開いたときの直しが済んだあと）の形を scLock[id] にしまう。保存のときに設定が変わっていたら、
+   直している最中のオブジェクト（画面がつかんでいるもの）を新しい id・名前のコピーに変え、元のシーンはしまっておいた形から作り直す。
+   画面はそのままコピーを直し続ける。画像・画像の記録・★・日時は「設定」に数えない（作品からの参照は元のシーンのまま） */
+const scLock={};const SC_FREE=['updated','images','imgMeta','star','created'];
+const scSet=o=>{const c=Object.assign({},o);for(const k of SC_FREE)delete c[k];return JSON.stringify(c);};
+function scStarFork(obj){const c=typeof cur==='function'&&cur();if(!c||c.v!=='scene'||c.id!==obj.id)return;
+  if(!obj.star){delete scLock[obj.id];return;}
+  const L=scLock[obj.id];if(!L){scLock[obj.id]=JSON.stringify(obj);return;}
+  const orig=JSON.parse(L);if(scSet(orig)===scSet(obj)){scLock[obj.id]=JSON.stringify(obj);return;}/* 画像などだけが変わった */
+  const oldId=obj.id,nid=uid(),renamed=(obj.title||'')!==(orig.title||'')&&(obj.title||'').trim();
+  obj.id=nid;obj.star=false;obj.created=Date.now();obj.images=[];obj.imgMeta={};if(!renamed)obj.title=(orig.title||'無題のシーン')+'（コピー）';
+  orig.images=orig.images||[];S.scenes.push(orig);dbPut('scenes',orig).catch(()=>{});delete scLock[oldId];
+  c.id=nid;toast(`★のシーンは変えずに、コピー「${obj.title}」に保存しました`);
+  /* 画面を出し直す（文字を打っている最中・スライダーを動かしている最中は、手を離してから） */
+  const re=()=>{if(cur()&&cur().id===nid)render(true);};const ae=document.activeElement;
+  if(ae&&/^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName)&&ae.type!=='checkbox'&&ae.type!=='radio'&&ae.type!=='button')ae.addEventListener(ae.type==='range'?'change':'blur',()=>setTimeout(re,0),{once:true});else setTimeout(re,0);}
+function save(kind,obj){if(kind==='scenes')scStarFork(obj);if(kind==='works'&&cHist.wid===obj.id&&typeof cur==='function'&&cur()&&cur().v==='comic')cHistNote(obj);obj.updated=Date.now();pending.set(obj.id,[kind,obj]);clearTimeout(flushT);flushT=setTimeout(flush,350);}
 function flush(){const items=[...pending.values()];pending.clear();for(const[k,o]of items)dbPut(k,o).catch(()=>toast('保存できませんでした'));}
 /* ★（v154）：部品（深度ポーズ・OpenPose も）とシーンに付ける。付いているものは削除できない（重なった部品をまとめるときも消さない）。o.star に入り、同期される */
 const STAR_MSG='★が付いているので削除できません。★を外してから削除してください';
@@ -1182,7 +1200,7 @@ const starEd=o=>`<button type="button" class="btn ghost estar" data-estar></butt
 function starEdWire(kind,o,copy,root,delSel){const b=$('[data-estar]',root);if(!b)return;const d=delSel?$(delSel,root):null,h=$('[data-estarh]',root);
   const up=()=>{b.classList.toggle('on',!!o.star);b.textContent=o.star?'★ 削除できない（★を外す）':'☆ ★を付けて削除できなくする';if(d){d.disabled=!!o.star;d.title=o.star?STAR_MSG:'';}if(h)h.hidden=!o.star;};
   up();b.onclick=async()=>{await starFlip(kind,o,copy);up();};}
-function saveNow(kind,obj){obj.updated=Date.now();pending.delete(obj.id);return dbPut(kind,obj).catch(()=>toast('保存できませんでした'));}
+function saveNow(kind,obj){if(kind==='scenes')scStarFork(obj);obj.updated=Date.now();pending.delete(obj.id);return dbPut(kind,obj).catch(()=>toast('保存できませんでした'));}
 addEventListener('pagehide',flush);
 document.addEventListener('visibilitychange',()=>{if(document.hidden)flush();});
 
@@ -2028,14 +2046,17 @@ function setupFold(c){
   const fa=$('#foldAll');if(fa){$('[data-fa="close"]',fa).onclick=()=>{$$('.fh',view).forEach(h=>{if(!h.parentElement.classList.contains('fold'))h.click();});};
     $('[data-fa="open"]',fa).onclick=()=>{$$('.fh',view).forEach(h=>{if(h.parentElement.classList.contains('fold'))h.click();});};}
 }
+const scSeen=new WeakSet();/* シーンの画面を開いた回（stack の1件）ごと */
 function vScene(c){
   const sc=byId('scenes',c.id);if(!sc){stack.pop();return render();}
+  if(!scSeen.has(c))delete scLock[sc.id];
   sc.chars=sc.chars||[];sc.loras=sc.loras||[];sc.images=sc.images||[];sc.roles=sc.roles||[];sc.inter=sc.inter||[];sc.angle=sc.angle||[];sc.fx=sc.fx||[];sc.np=sc.np||[];sc.negp=sc.negp||[];sc.other=sc.other||[];
   sc.chars.forEach(c=>{c.body=c.body||[];c.phys=c.phys||[];c.act=c.act||[];c.other=c.other||[];c.outfit=A_(c.outfit);c.action=A_(c.action);});
   setHead(sc.title||'無題のシーン');
   const loraParts=starFirst(S.parts.filter(p=>p.type==='lora'),'lora');
   const u=usedIn(sc.id);
   view.innerHTML=`
+  ${sc.star?'<p class="hint scstarh">★ このシーンは変わりません。直すと、直したものが「（コピー）」の付いた新しいシーンとして保存されます（名前を変えたときは、その名前で）。</p>':''}
   <label class="f"><span>シーンの名前</span><input id="sTitle" value="${esc(sc.title)}" placeholder="例：ビーチで振り向くミカ"></label>
   <label class="f"><span>向いている場面（いくつでも）</span><div class="rolepick">${ROLE.map((r,i)=>`<button class="r${i} ${sc.roles.includes(r)?'on':''}" data-role="${r}">${r}</button>`).join('')}</div></label>
 
@@ -2274,6 +2295,7 @@ function vScene(c){
   /* 複製・削除 */
   $('#sDup').onclick=async()=>{const n=JSON.parse(JSON.stringify(sc));n.id=uid();n.title=(sc.title||'無題のシーン')+'（コピー）';n.images=[];n.created=Date.now();S.scenes.push(n);await saveNow('scenes',n);stack.pop();history.replaceState({n:stack.length+1},'');stack.push({v:'scene',id:n.id});render();toast('複製しました。変えたいところだけ直してください');};
   starEdWire('scenes',sc,null,view,'#sDel');
+  if(!scSeen.has(c)){scSeen.add(c);if(sc.star)scLock[sc.id]=JSON.stringify(sc);}
   $('#sDel').onclick=async()=>{if(sc.star){toast(STAR_MSG);return;}const uu=usedIn(sc.id);if(!confirm(uu.length?`このシーンは ${uu.length} か所の作品で使っています。削除すると作品からも外れます。削除しますか？`:'このシーンを削除しますか？'))return;
     for(const x of uu){x.w.panels[x.i]='';await saveNow('works',x.w);}
     const imgs=sc.images;S.scenes=S.scenes.filter(x=>x.id!==sc.id);await dbDel('scenes',sc.id);markDeleted(sc.id);for(const id of imgs)await deleteImageIfUnused(id);goBack();};
