@@ -1,4 +1,5 @@
 /* ===== 3Dの人形で深度ポーズを作る（v91〜v93） =====
+   ・v214：人物の位置の欄に「仰向けに倒す」「体を起こす」、視点に「脚の方から」を足した（深度が 脚→腰→胸→頭 の順に奥へなるように）。深度の画像の明暗を強めた（shade の DEPTH_INV・DEPTH_LO）
    ・人形：models/female.glb・male.glb（Quaternius「Universal Base Characters」、CC0。models/LICENSE-models.txt）
    ・three.js 0.160.0 を jsdelivr から読み込む（index.html の importmap。sw.js が端末にしまうので、2回目からはネットなしで動く）
    ・関節は「前後・左右・ひねり」の角度で覚える（ang[骨]=[前後,左右,ひねり]、度）。ふつうに曲がる範囲（LIM）より10度先で止める。
@@ -208,7 +209,7 @@ export async function open3D(o){o=o||{};
   el.innerHTML=`<div class="p3top"><button type="button" class="p3x" data-a="close" aria-label="閉じる">✕</button><b>3Dで深度ポーズを作る</b>
       <button type="button" class="p3ur" data-a="undo" aria-label="戻す">↶ 戻す<i class="p3un"></i></button><button type="button" class="p3ur" data-a="redo" aria-label="進む" hidden>↷ 進む<i class="p3rn"></i></button><button type="button" class="p3lb" data-a="lib">📂 ポーズ</button></div>
     <div class="p3stage"><canvas class="p3cv"></canvas><div class="p3msg">人形を読み込んでいます…</div>
-      <div class="p3view">${[['front','正面'],['side','横'],['back','後ろ'],['above','上から'],['below','下から']].map(([k,l])=>`<button type="button" data-view="${k}">${l}</button>`).join('')}</div>
+      <div class="p3view">${[['front','正面'],['side','横'],['back','後ろ'],['above','上から'],['below','下から'],['feet','脚の方から']].map(([k,l])=>`<button type="button" data-view="${k}">${l}</button>`).join('')}</div>
       <div class="p3zoom"><button type="button" data-zoom="-1" aria-label="小さく">－</button><button type="button" data-zoom="1" aria-label="大きく">＋</button></div>
       <button type="button" class="p3look" data-a="look">深度で見る</button><button type="button" class="p3refb" data-a="ref">🖼 下絵</button></div>
     <div class="p3tool">
@@ -234,6 +235,8 @@ export async function open3D(o){o=o||{};
         <div class="p3og">体の伸縮<small>（%）</small></div>
         ${[['横幅','（左右）'],['高さ','（上下）'],['厚み','（前後）']].map(([l,s],i)=>`<div class="p3pr"><span>${l}<small>${s}</small></span><button type="button" data-fk="${i}" data-d="-1" aria-label="${l}を減らす">▼</button><input type="number" inputmode="decimal" step="1" data-fv="${i}" aria-label="${l}（%）"><button type="button" data-fk="${i}" data-d="1" aria-label="${l}を増やす">▲</button></div>`).join('')}
         <div class="p3row"><button type="button" class="btn sm" data-a="ground">⬇ 地面につける</button><button type="button" data-a="sclReset">伸縮を戻す</button></div>
+        <div class="p3row"><button type="button" class="btn sm" data-a="lieBack">🛏 仰向けに倒す</button><button type="button" data-a="sitUp">体を起こす</button></div>
+        <p class="p3hint" style="margin:4px 0 0">「仰向けに倒す」は、今のポーズのまま、腰の場所を変えずに体ごと後ろへ倒して床に寝かせます（1人のときは、脚の方の斜め上から見る向きにします。2人のときはカメラはそのまま）。頭が奥へ行くので、深度の画像では頭が暗くなります。倒し方は「傾き」の ▲▼ で15度ずつ変えられます。「深度で見る」で確かめられます。</p>
         <p class="p3hint" style="margin:4px 0 0">▲▼ で 5cm ずつ動きます。数字を入れて動かすこともできます。左右は画面の右が＋（正面から見たとき）、上下は上が＋、奥・手前は手前が＋です。動かしたあと「地面につける」を押すと、体のいちばん低い所が地面につきます。体の伸縮は、体の向きに沿って 横幅・高さ・厚み を 5% ずつ変えます（50〜200%。足もとの高さはそのまま）。「大きさ」は形を変えずに全体の大きさを変えます。</p></div>
       <!-- 体型（v105）：部位ごとの太さ・厚み・長さ。名前を付けて保存・呼び出しできる -->
       <div class="p3body"><div class="p3ph"><b class="p3bh">体型</b><span class="p3u">（%。100 がふつう）</span></div>
@@ -591,6 +594,9 @@ vec4 dqDual(vec4 q,vec3 t){return .5*vec4(q.w*t+cross(t,q.xyz),-dot(t,q.xyz));}
   const objData=o=>{const a=attData(o);return{id:o.id,name:o.name,pos:o.pos.map(r4),rot:o.rot.map(v=>Math.round(v*10)/10),scl:o.scl.map(v=>+v.toFixed(3)),...(a?{att:a}:{})};};
   const eachV=(f,step,fn)=>{const v=V();for(const m of f.meshes){const n=m.geometry.attributes.position.count;for(let i=0;i<n;i+=step){m.getVertexPosition(i,v);v.applyMatrix4(m.matrixWorld);fn(v);}}};
   /* 地面につける：体のいちばん低い所を床（高さ0）に */
+  /* 傾きを t にして、腰の左右・奥の場所は前と同じに保ち、体のいちばん低い所を地面につける（v214） */
+  const tiltKeepHip=(f,t)=>{const hp=()=>{pose(f);f.G.updateMatrixWorld(true);return f.bones.pelvis?f.bones.pelvis.getWorldPosition(V()):f.G.position.clone();};
+    const p0=hp();f.tilt=t;const p1=hp();f.pos[0]=+(f.pos[0]+p0.x-p1.x).toFixed(4);f.pos[2]=+(f.pos[2]+p0.z-p1.z).toFixed(4);toGround(f);};
   const toGround=f=>{pose(f);let lo=1e9;eachV(f,3,v=>{if(v.y<lo)lo=v.y;});if(lo<1e8)f.pos[1]=+(f.pos[1]-lo).toFixed(4);};
   /* figs を渡さないときは、人物ぜんぶと物体ぜんぶ（深度の範囲）。渡したときは、その人物だけ（カメラの向け先・最初からあるポーズの絵） */
   const figBox=figs=>{const all=!figs;figs=figs||S.figs;const box=new THREE.Box3();for(const f of figs){pose(f);eachV(f,6,v=>box.expandByPoint(v));}
@@ -669,9 +675,15 @@ vec4 dqDual(vec4 q,vec3 t){return .5*vec4(q.w*t+cross(t,q.xyz),-dot(t,q.xyz));}
     for(let y=0;y<h;y++){const b=y*w;for(let x=0;x<w;x++){let m=1e9;for(let k=Math.max(0,x-R),e=Math.min(w-1,x+R);k<=e;k++){const v=src[b+k];if(v<m)m=v;}t[b+x]=m;}}
     for(let x=0;x<w;x++)for(let y=0;y<h;y++){let m=1e9;for(let k=Math.max(0,y-R),e=Math.min(h-1,y+R);k<=e;k++){const v=t[k*w+x];if(v<m)m=v;}o[y*w+x]=m;}return o;};
   /* 距離 z から明るさ v を作る。ss は何倍で作ったか（境目の幅に使う） */
-  const shade=(z,w,h,ss)=>{const n=w*h,qs=[];for(let i=0;i<n;i+=3)if(z[i])qs.push(1/z[i]);if(!qs.length)return null;qs.sort((a,b)=>a-b);
+  /* v214：奥行きの明暗を強めた。1/z だけだと、手前の物（相手の体など）に明るさの幅を取られて、奥の人物の濃さの差が小さくなる。
+     そこで 1/z（DEPTH_INV の割合）と、距離そのまま（手前→奥をまっすぐ 1→0）を混ぜ、いちばん暗い所を 30 → DEPTH_LO に下げた。
+     前の見え方に戻すときは DEPTH_INV=1・DEPTH_LO=30 にする */
+  const DEPTH_INV=.4,DEPTH_LO=12;
+  const shade=(z,w,h,ss)=>{const n=w*h,qs=[],zs=[];for(let i=0;i<n;i+=3)if(z[i]){qs.push(1/z[i]);zs.push(z[i]);}if(!qs.length)return null;qs.sort((a,b)=>a-b);zs.sort((a,b)=>a-b);
     const lo=qs[Math.floor(qs.length*.005)],hi=qs[Math.min(qs.length-1,Math.floor(qs.length*.995))],sp=Math.max(1e-6,hi-lo);
-    const v=new Float32Array(n);for(let i=0;i<n;i++)if(z[i])v[i]=30+225*Math.max(0,Math.min(1,(1/z[i]-lo)/sp));
+    const zn=zs[Math.floor(zs.length*.005)],zf=zs[Math.min(zs.length-1,Math.floor(zs.length*.995))],zsp=Math.max(1e-6,zf-zn);
+    const cl=x=>Math.max(0,Math.min(1,x));
+    const v=new Float32Array(n);for(let i=0;i<n;i++)if(z[i]){const t=DEPTH_INV*cl((1/z[i]-lo)/sp)+(1-DEPTH_INV)*cl((zf-z[i])/zsp);v[i]=DEPTH_LO+(255-DEPTH_LO)*t;}
     if(sepOn){const zz=new Float32Array(n);for(let i=0;i<n;i++)zz[i]=z[i]||1e9;const m1=minF(zz,w,h,ss),m2=minF(zz,w,h,ss*2),TH=.03;
       for(let i=0;i<n;i++){if(!z[i])continue;if(m1[i]<z[i]-TH)v[i]=Math.max(12,v[i]-55);else if(m2[i]<z[i]-TH)v[i]=Math.max(12,v[i]-25);}}
     return v;};
@@ -687,7 +699,9 @@ vec4 dqDual(vec4 q,vec3 t){return .5*vec4(q.w*t+cross(t,q.xyz),-dot(t,q.xyz));}
   /* カメラ c を、人物 figs の全体が入るように、向き k（正面・横・後ろ・上から・下から）から向ける。見る先を返す */
   const frameCam=(c,figs,k)=>{const box=figBox(figs),t=box.getCenter(V()),sz=box.getSize(V());
     const d=Math.max(sz.y,Math.max(sz.x,sz.z)*OH/OW)*2.4,{fw,lf,up}=figs[0].frame;
-    const dir={front:fw.clone(),back:fw.clone().negate(),side:lf.clone().negate(),above:fw.clone().multiplyScalar(.55).add(up.clone().multiplyScalar(.85)).normalize(),below:fw.clone().multiplyScalar(.8).add(up.clone().multiplyScalar(-.55)).normalize()}[k]||fw.clone();
+    /* feet（v214）：仰向けの人物を、脚の方の斜め上から見下ろす（脚が手前・頭が奥） */
+    const fwY=fw.clone().applyAxisAngle(up,(figs[0].yaw||0)*D2R);
+    const dir={feet:fwY.clone().multiplyScalar(.6).add(up.clone().multiplyScalar(.8)).normalize(),front:fw.clone(),back:fw.clone().negate(),side:lf.clone().negate(),above:fw.clone().multiplyScalar(.55).add(up.clone().multiplyScalar(.85)).normalize(),below:fw.clone().multiplyScalar(.8).add(up.clone().multiplyScalar(-.55)).normalize()}[k]||fw.clone();
     c.position.copy(t).add(dir.multiplyScalar(d));c.up.set(0,1,0);c.lookAt(t);c.updateMatrixWorld();return t;};
   const setView=k=>{if(!S.figs.length)return;const t=frameCam(cam,S.figs,k);ctl.target.copy(t);ctl.update();draw();};
 
@@ -1111,6 +1125,10 @@ vec4 dqDual(vec4 q,vec3 t){return .5*vec4(q.w*t+cross(t,q.xyz),-dot(t,q.xyz));}
     resetAll:()=>{const f=F();if(!f)return;snap();for(const b in f.ang)f.ang[b]=[0,0,0];showAng();draw();},
     armsDown:()=>{const f=F();if(!f)return;snap();for(const b of['upperarm_l','upperarm_r'])if(f.ang[b])f.ang[b]=[0,0,0];showAng();draw();},
     ground:()=>{const f=F();if(!f)return;snap();toGround(f);draw();toast3('体のいちばん低い所を地面につけました');},
+    /* v214：体ごと後ろへ90度倒して床に寝かせ、脚の方から見る（ポーズ（関節の角度）はそのまま） */
+    /* 腰（pelvis）の場所は変えずに倒す（2人のときに、相手との位置がずれないように）。1人のときだけ、カメラを脚の方からにする（2人のときは今のカメラのまま） */
+    lieBack:()=>{const f=F();if(!f)return;snap();tiltKeepHip(f,-90);drawPos();draw();if(S.figs.length<2)setView('feet');toast3(S.figs.length<2?'仰向けに倒しました（脚の方から見ています）':'仰向けに倒しました（腰の場所とカメラはそのまま）');},
+    sitUp:()=>{const f=F();if(!f)return;snap();tiltKeepHip(f,0);drawPos();draw();if(S.figs.length<2)setView('front');toast3('体を起こしました');},
     addFig:async()=>{if(S.figs.length>=2)return;msg.hidden=false;msg.textContent='人形を読み込んでいます…';
       try{const a=S.figs[0];const gap=a?a.height*a.scale*.5:0;const side=a?a.frame.lf.clone().multiplyScalar(-gap):V();snap();
         /* 「☆ 最初の人物2」のセットがあれば、その人形・体型・付けた物で足す（v106） */
