@@ -990,7 +990,7 @@ const FMT={
 
 /* ========== データベース（IndexedDB） ========== */
 let db=null;
-const APP_VER='v208';/* sw.js の VERSION と同じにする */
+const APP_VER='v209';/* sw.js の VERSION と同じにする */
 const STORES=['parts','scenes','works','images','meta','fonts','stamps'];
 function openDB(){return new Promise((res,rej)=>{const r=indexedDB.open('manga4koma',3);r.onupgradeneeded=()=>{const d=r.result;for(const s of STORES)if(!d.objectStoreNames.contains(s))d.createObjectStore(s,{keyPath:'id'});};r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error);});}
 function tx(store,mode,fn){return new Promise((res,rej)=>{if(!db)return res(undefined);const t=db.transaction(store,mode);const req=fn(t.objectStore(store));let out;if(req)req.onsuccess=()=>{out=req.result;};t.oncomplete=()=>res(out);t.onerror=()=>rej(t.error);t.onabort=()=>rej(t.error);});}
@@ -1049,17 +1049,28 @@ async function seedAngles(){
 /* 身体の特徴：大人の男性の体型（v208）。顔は head out of frame で見切れさせる前提なので、体つきのタグを重めにしている。
    大人の男性として出るように、ポジに mature male、ネガに child・shota を入れている */
 const PHYS_M_PRESETS=[
-  ['男性：ぽっちゃり筋肉型','(mature male:1.2), (stocky:1.2), (muscular male:1.1), (chubby:1.1), broad shoulders, thick arms, thick chest, pectorals, (round belly:1.1), thick waist',
-   '(child:1.3), (shota:1.3), (skinny:1.2), (thin:1.1), six pack, slim waist','筋肉もあり、少しお腹が出た体型。肩・腕・胸が厚い'],
-  ['男性：スリム体型','(mature male:1.2), (slim male:1.2), slender, lean body, toned male, (abs:0.9), narrow waist, flat stomach, slim arms, collarbone',
-   '(child:1.3), (shota:1.3), (fat:1.2), (chubby:1.2), (bara:1.1), (very muscular:1.1), belly','細身でスッキリした体型。うっすら腹筋'],
-  ['男性：きゃしゃ（大人）',"(mature male:1.3), (adult:1.2), (slender male:1.2), (narrow shoulders:1.2), (skinny:1.1), delicate build, thin arms, thin waist, long legs, (adam's apple:1.1), adult proportions",
-   '(child:1.4), (shota:1.4), (young boy:1.3), (broad shoulders:1.2), (muscular:1.2), (fat:1.2), chubby','細くてきゃしゃな大人の男性。肩幅がせまく、腕・腰が細い']];
+  ['男性：ぽっちゃり筋肉型','(muscular male:1.2), (chubby male:1.2), (stocky male:1.1), (male chest:1.1), (male pectorals:1.1), (male belly:1.1), broad male shoulders, thick male arms, (mature male:1.2), (adult male:1.1)',
+   '','筋肉もあり、少しお腹が出た体型。肩・腕・胸が厚い'],
+  ['男性：スリム体型','(slim male:1.2), (lean male body:1.1), (toned male:1.1), slender male torso, (male abs:0.9), slim male arms, (mature male:1.2), (adult male:1.1)',
+   '','細身でスッキリした体型。うっすら腹筋'],
+  ['男性：きゃしゃ（大人）',"(slender male:1.2), (skinny male:1.1), (narrow male shoulders:1.2), delicate male build, thin male arms, thin male waist, (adam's apple:1.1), (mature male:1.3), (adult male:1.2), adult proportions",
+   '','細くてきゃしゃな大人の男性。肩幅がせまく、腕・腰が細い']];
+/* v208 の版（女性の体型にも効いてしまった）。部品を直していなければ、v209 の版に入れかえる */
+const PHYS_M_OLD={
+  '男性：ぽっちゃり筋肉型':'(mature male:1.2), (stocky:1.2), (muscular male:1.1), (chubby:1.1), broad shoulders, thick arms, thick chest, pectorals, (round belly:1.1), thick waist',
+  '男性：スリム体型':'(mature male:1.2), (slim male:1.2), slender, lean body, toned male, (abs:0.9), narrow waist, flat stomach, slim arms, collarbone',
+  '男性：きゃしゃ（大人）':"(mature male:1.3), (adult:1.2), (slender male:1.2), (narrow shoulders:1.2), (skinny:1.1), delicate build, thin arms, thin waist, long legs, (adam's apple:1.1), adult proportions"};
+/* v209 の途中の版（プレビューだけ。ネガティブ入り） */
+const PHYS_M_OLD2=['(muscular male:1.2), (chubby male:1.2), (stocky male:1.1), (male chest:1.1), (male pectorals:1.1), (male belly:1.1), broad male shoulders, thick male arms, (mature male:1.2)',
+  '(slim male:1.2), (lean male body:1.1), (toned male:1.1), slender male torso, (male abs:0.9), slim male arms, (mature male:1.2)'];
+/* v209：女性に効かないように、体つきのタグにはすべて male を付けた（slender → slender male、broad shoulders → broad male shoulders など）。
+   ネガティブは使わない（ユーザーの希望。v209）。大人の男性として出るように、ポジに mature male・adult male を入れている */
 async function seedPhysM(){
-  if((S.meta.seedPhysM||0)>=2)return;/* 2：きゃしゃ（大人）を足した版 */
-  const have=new Set(S.parts.filter(p=>p.type==='phys').map(p=>p.name));
-  for(const[name,tags,neg,memo]of PHYS_M_PRESETS){if(have.has(name))continue;const p={id:uid(),type:'phys',name,tags,neg,memo,created:Date.now(),updated:Date.now()};S.parts.push(p);await dbPut('parts',p);}
-  S.meta.seedPhysM=2;await dbPut('meta',S.meta);
+  if((S.meta.seedPhysM||0)>=4)return;/* 2：きゃしゃ（大人）を足した版、3：male を付けた版 */
+  for(const[name,tags,neg,memo]of PHYS_M_PRESETS){const p=S.parts.find(x=>x.type==='phys'&&x.name===name);
+    if(!p){const n={id:uid(),type:'phys',name,tags,neg,memo,created:Date.now(),updated:Date.now()};S.parts.push(n);await dbPut('parts',n);}
+    else if((p.tags||'').trim()===PHYS_M_OLD[name]||PHYS_M_OLD2.includes((p.tags||'').trim())||((p.tags||'').trim()===tags&&p.neg)){p.tags=tags;p.neg=neg;p.memo=memo;p.updated=Date.now();await dbPut('parts',p);}}
+  S.meta.seedPhysM=4;await dbPut('meta',S.meta);
 }
 /* 行動のよく使う部品 */
 const ACT_PRESETS=[['服を持ち上げる','lift up clothes',''],['胸を出す','breast out','']];
