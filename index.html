@@ -994,7 +994,7 @@ const FMT={
 
 /* ========== データベース（IndexedDB） ========== */
 let db=null;
-const APP_VER='v222';/* sw.js の VERSION と同じにする */
+const APP_VER='v223';/* sw.js の VERSION と同じにする */
 const STORES=['parts','scenes','works','images','meta','fonts','stamps'];
 function openDB(){return new Promise((res,rej)=>{const r=indexedDB.open('manga4koma',3);r.onupgradeneeded=()=>{const d=r.result;for(const s of STORES)if(!d.objectStoreNames.contains(s))d.createObjectStore(s,{keyPath:'id'});};r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error);});}
 function tx(store,mode,fn){return new Promise((res,rej)=>{if(!db)return res(undefined);const t=db.transaction(store,mode);const req=fn(t.objectStore(store));let out;if(req)req.onsuccess=()=>{out=req.result;};t.oncomplete=()=>res(out);t.onerror=()=>rej(t.error);t.onabort=()=>rej(t.error);});}
@@ -1026,7 +1026,7 @@ function mapSceneIds(s,fn,snaps){
 async function loadAll(){
   S.parts=await dbAll('parts');S.scenes=await dbAll('scenes');S.works=await dbAll('works');
   S.meta=Object.assign({id:'settings',loraInPrompt:false,lastBackup:0},await dbGet('meta','settings')||{});
-  await seedAngles();await seedCams();await seedFx();await seedNp();await fixNp();await seedAct();await seedPhysM();await seedPhysF();await seedBg();
+  await seedAngles();await seedCams();await seedFx();await seedNp();await fixNp();await seedAct();await seedPhysM();await seedPhysF();await seedPhysH();await seedBg();
   await faceBakeAll();
 }
 /* カメラ位置のよく使う部品を、最初の1回だけ入れておく（消しても、もう一度は入らない） */
@@ -1102,6 +1102,17 @@ async function seedPhysF(){
   const have=new Set(S.parts.filter(p=>p.type==='phys').map(p=>p.name));
   for(const[name,tags,neg,memo]of PHYS_F_PRESETS){if(have.has(name))continue;const n={id:uid(),type:'phys',name,tags,neg,memo,created:Date.now(),updated:Date.now()};S.parts.push(n);await dbPut('parts',n);}
   S.meta.seedPhysF=3;await dbPut('meta',S.meta);
+}
+/* v223：胸の部品3つを、名前の頭に ♥ を付けて新しく入れ直す（中身は PHYS_F_PRESETS と同じ）。前からある部品は消さない。
+   id を決めておくので、ほかの端末でも同じ部品になる（自動同期で2つにならない） */
+/* ♥の部品は、大きさを少し抑える（gigantic を弱め、breasts bigger than head を外す）。乳輪・乳首のタグは入れない */
+const PHYS_H_FROM='(gigantic breasts:1.3), (huge breasts:1.2), (breasts bigger than head:1.1), (heavy breasts:1.2), soft breasts',PHYS_H_TO='(huge breasts:1.2), (gigantic breasts:0.9), (heavy breasts:1.1), soft breasts';
+async function seedPhysH(){
+  if(S.meta.seedPhysH)return;
+  const ids=new Set(S.parts.map(p=>p.id)),have=new Set(S.parts.filter(p=>p.type==='phys').map(p=>p.name));
+  for(let i=0;i<PHYS_F_PRESETS.length;i++){const[nm,t0,neg,memo]=PHYS_F_PRESETS[i],tags=t0.replace(PHYS_H_FROM,PHYS_H_TO),id='physH'+(i+1),name='♥'+nm;if(ids.has(id)||have.has(name))continue;
+    const n={id,type:'phys',name,tags,neg,memo,created:Date.now(),updated:Date.now()};S.parts.push(n);await dbPut('parts',n);}
+  S.meta.seedPhysH=1;await dbPut('meta',S.meta);
 }
 /* 背景のよく使う部品（v210）。[名前, タグ, 文章の形のときの文, メモ]
    脱衣所：開いた扉から、中の脱衣所を広く見る。扉の枠は片側の端だけ手前にぼかして入れ、人物は部屋の中に立つ */
