@@ -994,7 +994,7 @@ const FMT={
 
 /* ========== データベース（IndexedDB） ========== */
 let db=null;
-const APP_VER='v221';/* sw.js の VERSION と同じにする */
+const APP_VER='v222';/* sw.js の VERSION と同じにする */
 const STORES=['parts','scenes','works','images','meta','fonts','stamps'];
 function openDB(){return new Promise((res,rej)=>{const r=indexedDB.open('manga4koma',3);r.onupgradeneeded=()=>{const d=r.result;for(const s of STORES)if(!d.objectStoreNames.contains(s))d.createObjectStore(s,{keyPath:'id'});};r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error);});}
 function tx(store,mode,fn){return new Promise((res,rej)=>{if(!db)return res(undefined);const t=db.transaction(store,mode);const req=fn(t.objectStore(store));let out;if(req)req.onsuccess=()=>{out=req.result;};t.oncomplete=()=>res(out);t.onerror=()=>rej(t.error);t.onabort=()=>rej(t.error);});}
@@ -1470,7 +1470,14 @@ const POVS=[
   ['below','見上げる（下からの目線）','(pov:1.2), (from below:1.2), looking down, foreshortening',''],
   ['behind','後ろから（背後の目線）','(pov:1.2), from behind, looking back',''],
   ['crotch','股から（男性の目線）','(pov crotch:1.3), (pov:1.1), hetero, (male thighs:1.1), testicles, male pubic hair, foreshortening','(disembodied penis:1.4)'],
-  ['lieback','仰向けで足の方を見る（男性）','(pov:1.2), (lying on back:1.2), (pov crotch:1.2), (between legs:1.2), hetero, (male torso:1.1), (male thighs:1.1), foreshortening','(disembodied penis:1.4)']];
+  ['lieback','仰向けで足の方を見る（男性）','(pov:1.2), (lying on back:1.2), (pov crotch:1.2), (between legs:1.2), hetero, (male torso:1.1), (male thighs:1.1), foreshortening','(disembodied penis:1.4)'],
+  /* v222：男性の目線。体はおなかと太ももが少し写る程度（重み 0.8～0.9）。手・ペニスは pov には入れない（ほかの部品で指定したときに、ちゃんと出るように） */
+  ['m_lieup','仰向けで見上げる（男性）','(pov:1.2), (lying on back:1.2), (from below:1.2), looking up, (male chest:0.8), (male abs:0.8), hetero, foreshortening','(disembodied penis:1.4)'],
+  ['m_liefeet','仰向けで自分の足の方を見る（男性）','(pov:1.2), (lying on back:1.2), (pov crotch:1.1), looking down, (male abs:0.9), (male thighs:0.9), hetero, foreshortening','(disembodied penis:1.4)'],
+  ['m_lieside','仰向けで足の方＋少し横を見る（男性）','(pov:1.2), (lying on back:1.2), (pov crotch:1.1), (dutch angle:1.15), looking down, (male abs:0.9), (male thighs:0.9), hetero, foreshortening','(disembodied penis:1.4)'],
+  ['m_kneel','膝立ちで下を見る（男性）','(pov:1.2), (from above:1.2), (kneeling:1.1), looking down, (pov crotch:1.1), (male abs:0.9), (male thighs:0.9), hetero, foreshortening','(disembodied penis:1.4)'],
+  ['m_stand','立って下を見る（男性）','(pov:1.2), (from above:1.3), standing, looking down, (pov crotch:1.1), (male abs:0.9), (male thighs:0.9), hetero, foreshortening','(disembodied penis:1.4)'],
+  ['m_sit','座って下を見る（男性）','(pov:1.2), (from above:1.1), sitting, looking down, (pov crotch:1.1), (male abs:0.9), (male thighs:0.9), hetero, foreshortening','(disembodied penis:1.4)']];
 const povAll=()=>[...POVS,...(S.meta.povs||[]).filter(x=>x&&x.id&&x.tags).map(x=>[x.id,x.ja||x.tags,x.tags,x.neg||''])];
 const povOf=sc=>{const k=sc&&sc.pov;return k?povAll().find(x=>x[0]===k)||null:null;};
 /* pov の図（v206）。横から見た図：目（見ている人）・点線（目線）・人。図を変えるときは POV_SVG の中身を直す */
@@ -1485,6 +1492,12 @@ const POV_SVG={
   behind:povE(12,24)+povL(20,24,50,24)+povF(60,52)+'<path d="M65 21l4 2"/><path d="M52 14q-4 4-2 9" class="ps"/>',
   crotch:'<path d="M6 56L30 40M74 56L50 40M30 40Q40 46 50 40"/>'+povE(40,51)+povL(40,44,40,22)+'<circle cx="40" cy="14" r="5"/><path d="M40 19V31M31 30L40 24L49 30M40 31L34 37M40 31L46 37"/>',
   lieback:'<circle cx="8" cy="44" r="5"/><path d="M13 46H50M50 46L60 52M50 46L62 48M24 46L30 40"/>'+povE(14,34)+povL(21,32,58,17)+'<circle cx="66" cy="13" r="5"/><path d="M66 18V32M66 32L72 40M72 40L64 44M59 24L66 21L73 24"/>',
+  m_lieup:'<circle cx="8" cy="50" r="5"/><path d="M13 52H58M58 52L72 56"/>'+povE(16,40)+povL(22,35,48,14)+'<circle cx="56" cy="8" r="5"/><path d="M56 13V30M56 30L48 40M56 30L64 40M49 20L56 17L63 20"/>',
+  m_liefeet:'<circle cx="8" cy="44" r="5"/><path d="M13 46H50M50 46L60 52M50 46L62 48M30 46L33 40"/>'+povE(14,34)+povL(21,34,40,42)+'<path d="M30 50L26 40M36 50L40 40"/>',
+  m_lieside:'<circle cx="8" cy="44" r="5"/><path d="M13 46H50M50 46L60 52M50 46L62 48M30 46L33 40"/>'+povE(14,34)+povL(21,32,50,20)+'<path d="M44 12q8 0 10 8l-3-1m3 1l2-3"/>',
+  m_kneel:povE(14,14)+'<path d="M14 20V38H28V54M14 27L24 34"/>'+povL(20,18,52,44)+'<circle cx="58" cy="48" r="4"/><path d="M62 49H78"/>',
+  m_stand:povE(14,6)+'<path d="M14 12V34L10 54M14 34L18 54M14 19L22 28"/>'+povL(20,10,54,44)+'<circle cx="60" cy="48" r="4"/><path d="M64 49H78"/>',
+  m_sit:povE(14,16)+'<path d="M14 22V38H30V54M8 38H34M14 28L24 34"/>'+povL(20,20,50,40)+'<circle cx="56" cy="40" r="4"/><path d="M56 44V54"/>',
   none:'<circle cx="40" cy="28" r="14"/><path d="M30 38L50 18"/>',
   user:povE(40,28)+povL(48,28,70,28)};
 const povSvg=id=>`<svg viewBox="0 0 80 58" class="povsvg" aria-hidden="true">${POV_SVG[id]||POV_SVG.user}</svg>`;
