@@ -1,4 +1,5 @@
 /* ===== 3Dの人形で深度ポーズを作る（v91〜v93） =====
+   ・v215：保存の上に「奥行きの明暗」（弱め・ふつう・強め・とても強い）。選んだ強さはこの端末に覚える（localStorage の p3dlv）。DLV・shade
    ・v214：人物の位置の欄に「仰向けに倒す」「体を起こす」、視点に「脚の方から」を足した（深度が 脚→腰→胸→頭 の順に奥へなるように）。深度の画像の明暗を強めた（shade の DEPTH_INV・DEPTH_LO）
    ・人形：models/female.glb・male.glb（Quaternius「Universal Base Characters」、CC0。models/LICENSE-models.txt）
    ・three.js 0.160.0 を jsdelivr から読み込む（index.html の importmap。sw.js が端末にしまうので、2回目からはネットなしで動く）
@@ -202,6 +203,8 @@ const r4=v=>+(+v).toFixed(4);
 const wrapDeg=v=>{v=((v+180)%360+360)%360-180;return v===-180?180:v;};
 
 /* 下絵（v109）。url：画像、urlF：左右反転したもの、w・h：画像の大きさ、op：濃さ（%）、sc：大きさ（%、画面に収まる大きさが100）、x・y：位置（%、右・上が＋）、flip：左右反転 */
+/* 奥行きの明暗（v215）。0：弱め（v213 までと同じ）、1：ふつう（v214）、2：強め、3：とても強い */
+const DLV=[{ja:'弱め',inv:1,lo:30,g:1},{ja:'ふつう',inv:.4,lo:12,g:1},{ja:'強め',inv:0,lo:6,g:1.3},{ja:'とても強い',inv:0,lo:0,g:1.8}];
 const REF={url:'',urlF:'',w:0,h:0,op:60,sc:100,x:0,y:0,flip:false};
 export async function open3D(o){o=o||{};
   document.querySelectorAll('#p3d').forEach(x=>x.remove());
@@ -259,6 +262,7 @@ export async function open3D(o){o=o||{};
           <div class="p3row"><button type="button" class="btn sm" data-oa="ground">⬇ 地面につける</button><button type="button" data-oa="scl0">伸縮を戻す</button><button type="button" data-oa="dup">複製</button><button type="button" data-oa="del">この物体を外す</button></div>
           <p class="p3hint" style="margin:4px 0 0">物体のまわりの赤（X）・緑（Y）・青（Z）の輪を指でなぞると、その軸のまわりに回ります（軸は物体といっしょに傾きます）。－5°・＋5° は、選んだ色の軸で回します。▲▼ で 位置は 5cm、伸縮は 10% ずつ変わります。伸縮の「全体」は、形を変えずに大きさだけ変えます。</p></div>
       <p class="p3hint">体の点をタップすると、その関節に輪が出ます。輪を指でなぞると回ります（ふつうに曲がる範囲より10°先で止まります）。左右は人形から見た左右です。何もない所をなぞるとカメラが回り、何もない所を長押ししてからなぞるとカメラが平行に動きます。<b>人物や物体を長押ししてからなぞると、その人物・物体ぜんたいが回ります（左右：床の上で回る、上下：前後に傾く）</b>。2本の指で拡大・移動です。人物や物体を<b>ダブルタップ</b>すると、赤（左右）・緑（上下）・青（奥と手前）の矢印が出て、矢印をなぞるとその向きに動きます（何もない所をタップすると終わります）。「左右対称」の「左→右」は、人形の左側の形を右側に写します。「↶ 戻す」で、直近5回までの変更を戻せます。</p>
+      <div class="p3dlv"><span>奥行きの明暗</span>${DLV.map((d,i)=>`<button type="button" data-dlv="${i}">${d.ja}</button>`).join('')}<small>強くすると、手前と奥の濃さの差が大きくなります（AI が奥行きを読み取りやすくなります）。弱めは v213 までと同じ見え方です。押すと「深度で見る」で確かめられます。</small></div>
       <label class="p3sepl"><input type="checkbox" class="p3sep"> 重なった所の境目をはっきりさせる<small>手足が体の前にあるとき、奥側の縁を少し暗くして、AI が手足と体をくっつけたり、形を崩したりしにくくします。</small></label>
       <div class="p3row p3save"><button type="button" class="btn" data-a="save">深度ポーズとして保存</button><button type="button" class="btn ghost" data-a="png">PNG を保存</button></div>
     </div>
@@ -325,6 +329,7 @@ vec4 dqDual(vec4 q,vec3 t){return .5*vec4(q.w*t+cross(t,q.xyz),-dot(t,q.xyz));}
   /* 「深度で見る」の絵を画面いっぱいに貼る板 */
   const dvScene=new THREE.Scene(),dvCam=new THREE.OrthographicCamera(-1,1,1,-1,0,1),dvMat=new THREE.MeshBasicMaterial({toneMapped:false});dvScene.add(new THREE.Mesh(new THREE.PlaneGeometry(2,2),dvMat));let dvTex=null;
   /* 重なりの境目をはっきりさせる（手足が体の前にあるとき、奥側の縁を少し暗くする）。端末に覚える */
+  let dlv=1;try{const s0=localStorage.getItem('p3dlv');if(s0!==null&&DLV[+s0])dlv=+s0;}catch(_){}
   let sepOn=true;try{sepOn=localStorage.getItem('p3sep')!=='0';}catch(_){}
   const markers=new THREE.Group();scene.add(markers);
   const mkGeo=new THREE.SphereGeometry(1,12,8),mkMat=new THREE.MeshBasicMaterial({color:0x4c5fd5,depthTest:false,transparent:true,opacity:.85}),mkSel=new THREE.MeshBasicMaterial({color:0xff8a00,depthTest:false});
@@ -678,12 +683,13 @@ vec4 dqDual(vec4 q,vec3 t){return .5*vec4(q.w*t+cross(t,q.xyz),-dot(t,q.xyz));}
   /* v214：奥行きの明暗を強めた。1/z だけだと、手前の物（相手の体など）に明るさの幅を取られて、奥の人物の濃さの差が小さくなる。
      そこで 1/z（DEPTH_INV の割合）と、距離そのまま（手前→奥をまっすぐ 1→0）を混ぜ、いちばん暗い所を 30 → DEPTH_LO に下げた。
      前の見え方に戻すときは DEPTH_INV=1・DEPTH_LO=30 にする */
-  const DEPTH_INV=.4,DEPTH_LO=12;
+  /* v215：強さは DLV から選ぶ（inv：1/z の割合、lo：いちばん暗い所、g：1より大きいと中ほどから奥を暗く） */
   const shade=(z,w,h,ss)=>{const n=w*h,qs=[],zs=[];for(let i=0;i<n;i+=3)if(z[i]){qs.push(1/z[i]);zs.push(z[i]);}if(!qs.length)return null;qs.sort((a,b)=>a-b);zs.sort((a,b)=>a-b);
     const lo=qs[Math.floor(qs.length*.005)],hi=qs[Math.min(qs.length-1,Math.floor(qs.length*.995))],sp=Math.max(1e-6,hi-lo);
     const zn=zs[Math.floor(zs.length*.005)],zf=zs[Math.min(zs.length-1,Math.floor(zs.length*.995))],zsp=Math.max(1e-6,zf-zn);
     const cl=x=>Math.max(0,Math.min(1,x));
-    const v=new Float32Array(n);for(let i=0;i<n;i++)if(z[i]){const t=DEPTH_INV*cl((1/z[i]-lo)/sp)+(1-DEPTH_INV)*cl((zf-z[i])/zsp);v[i]=DEPTH_LO+(255-DEPTH_LO)*t;}
+    const D=DLV[dlv]||DLV[1],DEPTH_INV=D.inv,DEPTH_LO=D.lo;
+    const v=new Float32Array(n);for(let i=0;i<n;i++)if(z[i]){let t=DEPTH_INV*cl((1/z[i]-lo)/sp)+(1-DEPTH_INV)*cl((zf-z[i])/zsp);if(D.g!==1)t=Math.pow(t,D.g);v[i]=DEPTH_LO+(255-DEPTH_LO)*t;}
     if(sepOn){const zz=new Float32Array(n);for(let i=0;i<n;i++)zz[i]=z[i]||1e9;const m1=minF(zz,w,h,ss),m2=minF(zz,w,h,ss*2),TH=.03;
       for(let i=0;i<n;i++){if(!z[i])continue;if(m1[i]<z[i]-TH)v[i]=Math.max(12,v[i]-55);else if(m2[i]<z[i]-TH)v[i]=Math.max(12,v[i]-25);}}
     return v;};
@@ -1160,6 +1166,8 @@ vec4 dqDual(vec4 q,vec3 t){return .5*vec4(q.w*t+cross(t,q.xyz),-dot(t,q.xyz));}
   $$('[data-rk],[data-rn]').forEach(inp=>inp.addEventListener('input',()=>{const k=inp.dataset.rk||inp.dataset.rn,v=parseFloat(inp.value);if(!isFinite(v))return;
     const lim={op:[10,100],sc:[20,300],x:[-100,100],y:[-100,100]}[k];REF[k]=Math.max(lim[0],Math.min(lim[1],Math.round(v)));refApply();}));
   $('.p3rfl').onchange=e=>{REF.flip=e.target.checked;refApply();};
+  {const sh=()=>$$('[data-dlv]').forEach(b=>b.classList.toggle('on',+b.dataset.dlv===dlv));sh();
+    $$('[data-dlv]').forEach(b=>b.onclick=()=>{dlv=+b.dataset.dlv;try{localStorage.setItem('p3dlv',String(dlv));}catch(_){}sh();for(const k in PRE_IMG)delete PRE_IMG[k];if(!S.depthView){S.depthView=true;$('[data-a="look"]').textContent='人形で見る';}draw();toast3('奥行きの明暗：'+DLV[dlv].ja);});}
   {const c=$('.p3sep');c.checked=sepOn;c.onchange=()=>{sepOn=c.checked;try{localStorage.setItem('p3sep',sepOn?'1':'0');}catch(_){}for(const k in PRE_IMG)delete PRE_IMG[k];draw();};}
   /* 保存したポーズの一覧 */
   /* 人物ごとのタグの欄（今の人物の順。入れるとすぐ人物に覚える） */

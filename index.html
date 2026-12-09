@@ -884,7 +884,8 @@ details.nh .nhb .sec{border:0;padding:0;background:none;box-shadow:none}
 .p3oe[hidden]{display:none}
 .p3og{display:flex;align-items:center;gap:6px;margin-top:8px;font-size:13px;font-weight:700}.p3og small{color:var(--sub);font-weight:400;font-size:11px}.p3og .p3st{margin-left:auto;font-weight:400}
 .p3olist{padding:4px 10px}
-.p3sepl{display:block;margin:10px 0 0;font-size:13px}.p3sepl small{display:block;color:var(--sub);font-size:11px;margin:2px 0 0 22px}
+.p3dlv{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:10px 0 0;font-size:13px}.p3dlv>span{font-weight:700;margin-right:2px}.p3dlv small{flex-basis:100%;color:var(--sub);font-size:11px}.p3dlv button{border:1px solid var(--line2);background:var(--card);color:var(--ink);border-radius:999px;padding:5px 10px;font-size:12px}.p3dlv button.on{background:var(--acc-l);border-color:var(--acc);color:var(--acc-d);font-weight:700}/* 奥行きの明暗（v215） */
+.p3sepl{display:block;margin:10px 0 0;font-size:13px}.p3sepl input{width:18px;height:18px;margin:0 4px 0 0;vertical-align:-3px}.p3sepl small{display:block;color:var(--sub);font-size:11px;margin:2px 0 0 22px}
 .p3ltags{padding:2px 10px 8px}.p3tg{display:flex;flex-direction:column;gap:3px;margin-top:6px;font-size:12px;color:var(--sub)}.p3tg input{border:1px solid var(--line2);border-radius:8px;padding:7px 8px;font-size:14px;background:var(--card);color:var(--ink);min-width:0}
 .p3oit{padding:10px 0}.p3oit>div{flex:1;min-width:0}.p3oit b{overflow-wrap:anywhere}
 .dpwho{margin:6px 0 4px}
@@ -991,7 +992,7 @@ const FMT={
 
 /* ========== データベース（IndexedDB） ========== */
 let db=null;
-const APP_VER='v214';/* sw.js の VERSION と同じにする */
+const APP_VER='v215';/* sw.js の VERSION と同じにする */
 const STORES=['parts','scenes','works','images','meta','fonts','stamps'];
 function openDB(){return new Promise((res,rej)=>{const r=indexedDB.open('manga4koma',3);r.onupgradeneeded=()=>{const d=r.result;for(const s of STORES)if(!d.objectStoreNames.contains(s))d.createObjectStore(s,{keyPath:'id'});};r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error);});}
 function tx(store,mode,fn){return new Promise((res,rej)=>{if(!db)return res(undefined);const t=db.transaction(store,mode);const req=fn(t.objectStore(store));let out;if(req)req.onsuccess=()=>{out=req.result;};t.oncomplete=()=>res(out);t.onerror=()=>rej(t.error);t.onabort=()=>rej(t.error);});}
