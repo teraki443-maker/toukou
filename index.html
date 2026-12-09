@@ -994,7 +994,7 @@ const FMT={
 
 /* ========== データベース（IndexedDB） ========== */
 let db=null;
-const APP_VER='v220';/* sw.js の VERSION と同じにする */
+const APP_VER='v221';/* sw.js の VERSION と同じにする */
 const STORES=['parts','scenes','works','images','meta','fonts','stamps'];
 function openDB(){return new Promise((res,rej)=>{const r=indexedDB.open('manga4koma',3);r.onupgradeneeded=()=>{const d=r.result;for(const s of STORES)if(!d.objectStoreNames.contains(s))d.createObjectStore(s,{keyPath:'id'});};r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error);});}
 function tx(store,mode,fn){return new Promise((res,rej)=>{if(!db)return res(undefined);const t=db.transaction(store,mode);const req=fn(t.objectStore(store));let out;if(req)req.onsuccess=()=>{out=req.result;};t.oncomplete=()=>res(out);t.onerror=()=>rej(t.error);t.onabort=()=>rej(t.error);});}
@@ -1080,21 +1080,28 @@ async function seedPhysM(){
    大人の女性として出るように mature female・adult woman を入れている。ネガティブは使わない
    v220：体型のタグ（wide hips・thick thighs・curvy）は外した（体型はユーザーが後から足す） */
 const PHYS_F_PRESETS=[
-  ['女性：大きな胸（仰向け）','(gigantic breasts:1.3), (huge breasts:1.2), (breasts bigger than head:1.1), (heavy breasts:1.2), soft breasts, (large areolae:1.1), (puffy nipples:1.1), (mature female:1.2), adult woman, (saggy breasts:0.5), (breasts spread apart:1.1), breasts resting on chest, gravity',
-   '','仰向けで、重さで胸が左右に流れて少しつぶれる'],
-  ['女性：大きな胸（前かがみ）','(gigantic breasts:1.3), (huge breasts:1.2), (breasts bigger than head:1.1), (heavy breasts:1.2), soft breasts, (large areolae:1.1), (puffy nipples:1.1), (mature female:1.2), adult woman, (saggy breasts:0.6), (hanging breasts:1.2), breasts hanging down, gravity',
+  ['女性：大きな胸（仰向け）','(gigantic breasts:1.3), (huge breasts:1.2), (breasts bigger than head:1.1), (heavy breasts:1.2), soft breasts, (mature female:1.2), adult woman, (saggy breasts:0.5), breasts resting on chest, gravity',
+   '','仰向けで、重さで胸が少しつぶれる'],
+  ['女性：大きな胸（前かがみ）','(gigantic breasts:1.3), (huge breasts:1.2), (breasts bigger than head:1.1), (heavy breasts:1.2), soft breasts, (mature female:1.2), adult woman, (saggy breasts:0.6), (hanging breasts:1.2), breasts hanging down, gravity',
    '','前かがみで、胸が下へ垂れて重さが出る'],
-  ['女性：大きな胸（立ち）','(gigantic breasts:1.3), (huge breasts:1.2), (breasts bigger than head:1.1), (heavy breasts:1.2), soft breasts, (large areolae:1.1), (puffy nipples:1.1), (mature female:1.2), adult woman, (saggy breasts:0.6), breasts pressing together, (underboob:0.8), gravity',
+  ['女性：大きな胸（立ち）','(gigantic breasts:1.3), (huge breasts:1.2), (breasts bigger than head:1.1), (heavy breasts:1.2), soft breasts, (mature female:1.2), adult woman, (saggy breasts:0.6), (underboob:0.8), gravity',
    '','立ち姿で、下側に丸い重みが出る。腕で持ち上げるときは breast lift を足す']];
 /* v216 の版（体型のタグ wide hips・thick thighs・curvy 入り）。部品を直していなければ、v220 の版（胸のタグだけ）に入れかえる */
+/* v221：横向きでも両方の胸を見せようとしないように、乳首・乳輪のタグと、正面向きになりやすいタグ（breasts spread apart・breasts pressing together）を外す。部品を直していても、このタグだけを外す */
+const PHYS_F_DROP=['(large areolae:1.1)','(puffy nipples:1.1)','(breasts spread apart:1.1)','breasts pressing together'];
 const PHYS_F_OLD='(gigantic breasts:1.3), (huge breasts:1.2), (breasts bigger than head:1.1), (heavy breasts:1.2), soft breasts, (large areolae:1.1), (puffy nipples:1.1), wide hips, thick thighs, curvy, (mature female:1.2), adult woman';
 async function seedPhysF(){
-  if((S.meta.seedPhysF||0)>=2)return;
+  if((S.meta.seedPhysF||0)>=3)return;
+  if((S.meta.seedPhysF||0)===2){const nm=new Set(PHYS_F_PRESETS.map(x=>x[0]));
+    for(const p of S.parts){if(p.type!=='phys'||!nm.has(p.name))continue;const t=(p.tags||'').split(',').map(x=>x.trim()).filter(Boolean);const nt=t.filter(x=>!PHYS_F_DROP.includes(x));let ch=nt.length!==t.length;
+      if(p.memo==='仰向けで、重さで胸が左右に流れて少しつぶれる'){p.memo='仰向けで、重さで胸が少しつぶれる';ch=true;}
+      if(ch){p.tags=nt.join(', ');p.updated=Date.now();await dbPut('parts',p);}}
+    S.meta.seedPhysF=3;await dbPut('meta',S.meta);return;}
   if(S.meta.seedPhysF){for(const p of S.parts)if(p.type==='phys'&&(p.tags||'').startsWith(PHYS_F_OLD+', ')){const n=PHYS_F_PRESETS.find(x=>x[0]===p.name);const nt='(gigantic breasts:1.3), (huge breasts:1.2), (breasts bigger than head:1.1), (heavy breasts:1.2), soft breasts, (large areolae:1.1), (puffy nipples:1.1), (mature female:1.2), adult woman'+(p.tags||'').slice(PHYS_F_OLD.length);if(n&&nt===n[1]){p.tags=nt;p.updated=Date.now();await dbPut('parts',p);}}
-    S.meta.seedPhysF=2;await dbPut('meta',S.meta);return;}
+    S.meta.seedPhysF=2;await dbPut('meta',S.meta);await seedPhysF();return;}
   const have=new Set(S.parts.filter(p=>p.type==='phys').map(p=>p.name));
   for(const[name,tags,neg,memo]of PHYS_F_PRESETS){if(have.has(name))continue;const n={id:uid(),type:'phys',name,tags,neg,memo,created:Date.now(),updated:Date.now()};S.parts.push(n);await dbPut('parts',n);}
-  S.meta.seedPhysF=2;await dbPut('meta',S.meta);
+  S.meta.seedPhysF=3;await dbPut('meta',S.meta);
 }
 /* 背景のよく使う部品（v210）。[名前, タグ, 文章の形のときの文, メモ]
    脱衣所：開いた扉から、中の脱衣所を広く見る。扉の枠は片側の端だけ手前にぼかして入れ、人物は部屋の中に立つ */
