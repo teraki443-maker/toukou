@@ -559,6 +559,7 @@ body.editing #toast{bottom:calc(24px + env(safe-area-inset-bottom))}
 .wgl{font-size:12px;font-weight:700;color:color-mix(in srgb,var(--c) 75%,var(--ink));margin-bottom:4px}.wper{--c:#3b82f6}.wwho{font-weight:normal;color:var(--sub,#666);font-size:.8em}
 .wg .tgs{gap:5px}
 .wi{font-style:normal;margin-right:4px;font-size:.95em}
+.wpb{display:flex;flex-wrap:wrap;gap:6px;margin:2px 0 6px}/* 部品ごとにまとめて（v220） */
 .wleg{display:flex;flex-wrap:wrap;gap:4px 10px;margin:0 0 8px;font-size:11px}
 .wleg span{display:flex;align-items:center;gap:3px;color:color-mix(in srgb,var(--c) 75%,var(--ink));font-weight:700}
 .wleg span::before{content:'';width:8px;height:8px;border-radius:2px;background:var(--c)}
@@ -993,7 +994,7 @@ const FMT={
 
 /* ========== データベース（IndexedDB） ========== */
 let db=null;
-const APP_VER='v219';/* sw.js の VERSION と同じにする */
+const APP_VER='v220';/* sw.js の VERSION と同じにする */
 const STORES=['parts','scenes','works','images','meta','fonts','stamps'];
 function openDB(){return new Promise((res,rej)=>{const r=indexedDB.open('manga4koma',3);r.onupgradeneeded=()=>{const d=r.result;for(const s of STORES)if(!d.objectStoreNames.contains(s))d.createObjectStore(s,{keyPath:'id'});};r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error);});}
 function tx(store,mode,fn){return new Promise((res,rej)=>{if(!db)return res(undefined);const t=db.transaction(store,mode);const req=fn(t.objectStore(store));let out;if(req)req.onsuccess=()=>{out=req.result;};t.oncomplete=()=>res(out);t.onerror=()=>rej(t.error);t.onabort=()=>rej(t.error);});}
@@ -1076,19 +1077,24 @@ async function seedPhysM(){
   S.meta.seedPhysM=4;await dbPut('meta',S.meta);
 }
 /* 身体の特徴：女性の大きく重量感のある胸（v216）。仰向け・前かがみ・立ち で、重さの出方（流れる・垂れる・下側の丸み）を変えている。
-   大人の女性として出るように mature female・adult woman を入れている。ネガティブは使わない */
+   大人の女性として出るように mature female・adult woman を入れている。ネガティブは使わない
+   v220：体型のタグ（wide hips・thick thighs・curvy）は外した（体型はユーザーが後から足す） */
 const PHYS_F_PRESETS=[
-  ['女性：大きな胸（仰向け）','(gigantic breasts:1.3), (huge breasts:1.2), (breasts bigger than head:1.1), (heavy breasts:1.2), soft breasts, (large areolae:1.1), (puffy nipples:1.1), wide hips, thick thighs, curvy, (mature female:1.2), adult woman, (saggy breasts:0.5), (breasts spread apart:1.1), breasts resting on chest, gravity',
+  ['女性：大きな胸（仰向け）','(gigantic breasts:1.3), (huge breasts:1.2), (breasts bigger than head:1.1), (heavy breasts:1.2), soft breasts, (large areolae:1.1), (puffy nipples:1.1), (mature female:1.2), adult woman, (saggy breasts:0.5), (breasts spread apart:1.1), breasts resting on chest, gravity',
    '','仰向けで、重さで胸が左右に流れて少しつぶれる'],
-  ['女性：大きな胸（前かがみ）','(gigantic breasts:1.3), (huge breasts:1.2), (breasts bigger than head:1.1), (heavy breasts:1.2), soft breasts, (large areolae:1.1), (puffy nipples:1.1), wide hips, thick thighs, curvy, (mature female:1.2), adult woman, (saggy breasts:0.6), (hanging breasts:1.2), breasts hanging down, gravity',
+  ['女性：大きな胸（前かがみ）','(gigantic breasts:1.3), (huge breasts:1.2), (breasts bigger than head:1.1), (heavy breasts:1.2), soft breasts, (large areolae:1.1), (puffy nipples:1.1), (mature female:1.2), adult woman, (saggy breasts:0.6), (hanging breasts:1.2), breasts hanging down, gravity',
    '','前かがみで、胸が下へ垂れて重さが出る'],
-  ['女性：大きな胸（立ち）','(gigantic breasts:1.3), (huge breasts:1.2), (breasts bigger than head:1.1), (heavy breasts:1.2), soft breasts, (large areolae:1.1), (puffy nipples:1.1), wide hips, thick thighs, curvy, (mature female:1.2), adult woman, (saggy breasts:0.6), breasts pressing together, (underboob:0.8), gravity',
+  ['女性：大きな胸（立ち）','(gigantic breasts:1.3), (huge breasts:1.2), (breasts bigger than head:1.1), (heavy breasts:1.2), soft breasts, (large areolae:1.1), (puffy nipples:1.1), (mature female:1.2), adult woman, (saggy breasts:0.6), breasts pressing together, (underboob:0.8), gravity',
    '','立ち姿で、下側に丸い重みが出る。腕で持ち上げるときは breast lift を足す']];
+/* v216 の版（体型のタグ wide hips・thick thighs・curvy 入り）。部品を直していなければ、v220 の版（胸のタグだけ）に入れかえる */
+const PHYS_F_OLD='(gigantic breasts:1.3), (huge breasts:1.2), (breasts bigger than head:1.1), (heavy breasts:1.2), soft breasts, (large areolae:1.1), (puffy nipples:1.1), wide hips, thick thighs, curvy, (mature female:1.2), adult woman';
 async function seedPhysF(){
-  if(S.meta.seedPhysF)return;
+  if((S.meta.seedPhysF||0)>=2)return;
+  if(S.meta.seedPhysF){for(const p of S.parts)if(p.type==='phys'&&(p.tags||'').startsWith(PHYS_F_OLD+', ')){const n=PHYS_F_PRESETS.find(x=>x[0]===p.name);const nt='(gigantic breasts:1.3), (huge breasts:1.2), (breasts bigger than head:1.1), (heavy breasts:1.2), soft breasts, (large areolae:1.1), (puffy nipples:1.1), (mature female:1.2), adult woman'+(p.tags||'').slice(PHYS_F_OLD.length);if(n&&nt===n[1]){p.tags=nt;p.updated=Date.now();await dbPut('parts',p);}}
+    S.meta.seedPhysF=2;await dbPut('meta',S.meta);return;}
   const have=new Set(S.parts.filter(p=>p.type==='phys').map(p=>p.name));
   for(const[name,tags,neg,memo]of PHYS_F_PRESETS){if(have.has(name))continue;const n={id:uid(),type:'phys',name,tags,neg,memo,created:Date.now(),updated:Date.now()};S.parts.push(n);await dbPut('parts',n);}
-  S.meta.seedPhysF=1;await dbPut('meta',S.meta);
+  S.meta.seedPhysF=2;await dbPut('meta',S.meta);
 }
 /* 背景のよく使う部品（v210）。[名前, タグ, 文章の形のときの文, メモ]
    脱衣所：開いた扉から、中の脱衣所を広く見る。扉の枠は片側の端だけ手前にぼかして入れ、人物は部屋の中に立つ */
@@ -2227,14 +2233,32 @@ function vScene(c){
       <div class="row" style="margin-bottom:0">${[0,1,1.2,1.4,1.6].map(v=>`<button class="btn ghost sm ${Math.abs(wOf(sel)-v)<1e-9?'on':''}" data-wv="${v}">${v?v.toFixed(1):'0（なし）'}</button>`).join('')}<button class="btn danger sm" id="wReset">元に戻す</button></div>
       <span class="hint">1.2〜1.4 くらいが目安です。1.6 以上は、絵がくずれやすくなります。0 にすると、このタグはプロンプトに入りません（部品はそのまま）。このシーンだけの設定です。</span>
     </div>`:'';
-    const G=(cls,st,lab,L)=>`<div class="wg ${cls}" ${st}><div class="wgl">${lab}</div><div class="tgs">${chips(L)}</div>${sel&&L.includes(sel)?ED:''}</div>`;
-    const grp=pers.length?[...pers.map(i=>{const L=p.tagList.filter(t=>t.si===i);return G('wper','',`👤 ${pLab(L[0])}`,L);}),
+    let edDone=false;const edOf=L=>{if(edDone||!sel||!L.includes(sel))return'';edDone=true;return ED;};
+    const G=(cls,st,lab,L)=>`<div class="wg ${cls}" ${st}><div class="wgl">${lab}</div><div class="tgs">${chips(L)}</div>${edOf(L)}</div>`;
+    /* 部品ごとにまとめて（v220）：選んでいる部品ごとにタグを並べ、－・＋・元に戻す で、その部品のタグの重みをまとめて変える */
+    const wmode=S.meta.wMode==='part'?'part':'tag';
+    const MB=`<div class="row wmode" style="margin:0 0 8px">${[['tag','タグごと'],['part','部品ごとにまとめて']].map(([k,l])=>`<button type="button" class="btn sm ${wmode===k?'onb':'ghost'}" data-wm="${k}" aria-pressed="${wmode===k}">${l}</button>`).join('')}</div>`;
+    const PG=[];
+    if(wmode==='part'){const multi=(sc.chars||[]).length>1,byKey=new Map(p.tagList.map(t=>[t.key,t])),got=new Set();
+      const addG=(id,si)=>{if(!id||typeof id!=='string')return;const pt=P_(id);if(!pt)return;const L=[];for(const t of T_(id)){const e=byKey.get(wKey(t,multi?si:null));if(e&&!L.includes(e))L.push(e);}
+        if(L.length){L.forEach(e=>got.add(e));PG.push({lab:`${CATI[L[0].cat]||'＋'} ${si!=null&&multi?`人物${si+1}・`:''}${esc(pt.name||'名前なし')}`,c:CATC[L[0].cat]||'#888',L});}};
+      (sc.chars||[]).forEach((c,i)=>{if(c)for(const k of SL_PART_KEYS)A_(c[k]).forEach(id=>addG(id,i));});
+      for(const k of SC_PART_KEYS)A_(sc[k]).forEach(id=>addG(id,null));(sc.loras||[]).forEach(l=>addG(l.id,null));
+      const oth=p.tagList.filter(t=>!got.has(t));if(oth.length)PG.push({lab:'＋ 部品でないタグ（足すタグ・ポーズの向きなど）',c:'#888',L:oth});}
+    const PGH=(g,gi)=>`<div class="wg wpg" style="--c:${g.c}"><div class="wgl">${g.lab}</div><div class="wpb"><button type="button" class="btn ghost sm" data-wpg="${gi}" data-wpd="-0.05" aria-label="まとめて弱く">－ 弱く</button><button type="button" class="btn ghost sm" data-wpg="${gi}" data-wpd="0.05" aria-label="まとめて強く">＋ 強く</button><button type="button" class="btn ghost sm" data-wpg="${gi}" data-wpd="0">元に戻す</button></div><div class="tgs">${chips(g.L)}</div>${edOf(g.L)}</div>`;
+    const grp=wmode==='part'?PG.map(PGH):pers.length?[...pers.map(i=>{const L=p.tagList.filter(t=>t.si===i);return G('wper','',`👤 ${pLab(L[0])}`,L);}),
         ...rcats.map(c=>G('',`style="--c:${CATC[c]||'#888'}"`,`${CATI[c]||'＋'} ${catLab(c)}`,rest.filter(t=>t.cat===c)))]
       :cats.map(c=>G('',`style="--c:${CATC[c]||'#888'}"`,`${CATI[c]||'＋'} ${catLab(c)}`,p.tagList.filter(t=>t.cat===c)));
     const pHint=pers.length?`<p class="hint" style="margin:0 0 8px">人物ごとに重みを付けられます。同じタグでも、人物1と人物2で別の重みにできます。${p.fmt==='tag'?'ただし「タグの形」では、2人に同じタグがあると1つにまとまるので、後の人物のほうには出ません。人物ごとにはっきり分けたいときは「かっこでまとめる」形がおすすめです。':''}</p>`:'';
-    box.innerHTML=pHint+`<div class="wgrp">${grp.join('')}</div>`+`
+    const mHint=wmode==='part'?'<p class="hint" style="margin:0 0 8px">部品ごとに、その部品のタグの重みをまとめて 0.05 ずつ変えます（タグどうしの強さの差はそのまま）。0 にしたタグは変えません。タグを押すと、1つずつ直せます。</p>':'';
+    box.innerHTML=MB+(wmode==='part'?mHint:pHint)+`<div class="wgrp">${grp.join('')}</div>`+`
     ${sel?'':`${Object.keys(sc.weights).length?'<div class="row" style="margin:10px 0 0"><button class="btn danger sm" id="wAll">重みをすべて元に戻す</button></div>':''}`}`;
     $$('[data-wk]',box).forEach(b=>b.onclick=()=>{wSel=wSel===b.dataset.wk?null:b.dataset.wk;drawW(buildPrompt(sc));});
+    $$('[data-wm]',box).forEach(b=>b.onclick=()=>{S.meta.wMode=b.dataset.wm;dbPut('meta',S.meta).catch(()=>{});drawW(buildPrompt(sc));});
+    $$('[data-wpg]',box).forEach(b=>b.onclick=()=>{const g=PG[+b.dataset.wpg];if(!g)return;const d=+b.dataset.wpd;
+      for(const t of g.L){const w=wOf(t);let v=d?(w<1e-9?0:w+d):(t.own??1);v=Math.round(Math.min(1.8,Math.max(d?0.05:0,v))*100)/100;if(d&&w<1e-9)continue;
+        if(Math.abs(v-(t.own??1))<1e-9&&!(t.fb&&t.fb in sc.weights))delete sc.weights[t.key];else sc.weights[t.key]=v;}
+      save('scenes',sc);upd();});
     const wa=$('#wAll');if(wa)wa.onclick=()=>{if(!confirm('このシーンの重みを、すべて元に戻しますか？'))return;sc.weights={};save('scenes',sc);upd();};
     if(!sel)return;
     const setW=v=>{v=Math.round(Math.min(1.8,Math.max(0,v))*100)/100;if(Math.abs(v-(sel.own??1))<1e-9&&!(sel.fb&&sel.fb in sc.weights))delete sc.weights[sel.key];else sc.weights[sel.key]=v;save('scenes',sc);
