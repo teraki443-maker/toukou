@@ -994,7 +994,7 @@ const FMT={
 
 /* ========== データベース（IndexedDB） ========== */
 let db=null;
-const APP_VER='v224';/* sw.js の VERSION と同じにする */
+const APP_VER='v225';/* sw.js の VERSION と同じにする */
 const STORES=['parts','scenes','works','images','meta','fonts','stamps'];
 function openDB(){return new Promise((res,rej)=>{const r=indexedDB.open('manga4koma',3);r.onupgradeneeded=()=>{const d=r.result;for(const s of STORES)if(!d.objectStoreNames.contains(s))d.createObjectStore(s,{keyPath:'id'});};r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error);});}
 function tx(store,mode,fn){return new Promise((res,rej)=>{if(!db)return res(undefined);const t=db.transaction(store,mode);const req=fn(t.objectStore(store));let out;if(req)req.onsuccess=()=>{out=req.result;};t.oncomplete=()=>res(out);t.onerror=()=>rej(t.error);t.onabort=()=>rej(t.error);});}
@@ -1654,7 +1654,7 @@ function dupScan(sc){
   addIds([...(sc.inter||[]),...A_(sc.bg),...(sc.angle||[]),...A_(sc.camera),sc.light,...(sc.fx||[]),...(sc.np||[]),...(sc.other||[]),...A_(sc.style)],srm,'g','');
   addT(splitTags(sc.add),'足すタグ（人物以外）',srm,'g');addT(PIC.scene,'向き・位置',srm,'g');addT(WHO.g,'絡み（その他）',srm,'g');addT(OPA.scene,'深度ポーズ（自動）',srm,'g');addT(leadTags(sc),'主役（自動）',srm,'g');
   const nsrc=[];const negOf=(id,suf)=>{const p=P_(id);if(p)for(const t of splitTags(p.neg))nsrc.push({t,label:lab(id)+suf});};
-  for(const id of A_(sc.style))negOf(id,'のネガティブ');for(const id of sc.np||[])negOf(id,'のネガティブ');for(const id of sc.negp||[]){const p=P_(id);if(p)for(const t of splitTags(p.tags))nsrc.push({t,label:lab(id)});}for(const t of splitTags(sc.neg))nsrc.push({t,label:'ネガティブに足すタグ'});
+  for(const id of A_(sc.style))negOf(id,'のネガティブ');for(const id of sc.np||[])negOf(id,'のネガティブ');for(const id of sc.inter||[])negOf(id,'のネガティブ');for(const id of sc.negp||[]){const p=P_(id);if(p)for(const t of splitTags(p.tags))nsrc.push({t,label:lab(id)});}for(const t of splitTags(sc.neg))nsrc.push({t,label:'ネガティブに足すタグ'});
   const wt=t=>{const w=parseTag(t).w;return w!=null?`（${w}）`:'';};
   const list=[],keepPos=new Set(),keepNeg=new Set(),simDel=new Set(),posDrop=new Set(),negDrop=new Set();
   const item=(kind,id,o)=>{const c=ch[id]||'';list.push(Object.assign({kind,id,choice:c||DUP_DEF[kind],decided:!!c},o));return c||DUP_DEF[kind];};
@@ -1788,7 +1788,7 @@ function buildPrompt0(sc,D){
     const sTx=A_(sc.style).map(TX_).filter(Boolean),sty=sTx.length?sTx.join(', '):style.join(', ');if(sty)S2.push(sent(sTx.length?sty:'Style: '+sty));
     pos=[S2.join(' '),...loraTxt].filter(Boolean).join(' ');
   }
-  const neg=D.neg([...A_(sc.style).flatMap(id=>splitTags(P_(id)&&P_(id).neg)),...(sc.np||[]).flatMap(id=>splitTags(P_(id)&&P_(id).neg)),...(sc.negp||[]).flatMap(id=>splitTags(P_(id)&&P_(id).tags)),...splitTags(sc.neg),...splitTags(PV&&PV[3])]);
+  const neg=D.neg([...A_(sc.style).flatMap(id=>splitTags(P_(id)&&P_(id).neg)),...(sc.np||[]).flatMap(id=>splitTags(P_(id)&&P_(id).neg)),...(sc.inter||[]).flatMap(id=>splitTags(P_(id)&&P_(id).neg)),...(sc.negp||[]).flatMap(id=>splitTags(P_(id)&&P_(id).tags)),...splitTags(sc.neg),...splitTags(PV&&PV[3])]);
   return{pos,neg:neg.join(', '),loras,tagList,fmt};
 }
 /* プレビュー：重みを付けたタグに色を付ける */
@@ -3805,7 +3805,7 @@ function vPList(c){
   const list=S.parts.filter(p=>p.type===t).sort((a,b)=>(a.name||'').localeCompare(b.name||'','ja'));
   view.innerHTML=`
   ${mergeBanner(t)}${simBanner(t)}<p class="hint" style="margin:0 0 12px">${esc(T.hint)}</p>${t==='depth'?dpListTop():''}
-  ${list.length?list.map(p=>`<div class="pwrap">${(p=>{const n=partUsage(p.id);const inner=`<small>${n?n+'シーン':'未使用'}</small><b>${esc(p.name||'名前なし')}</b>${roleN(p)?' <span class="chip warn">⚠ ぶつかりやすいタグ</span>':''}${p.type==='chara'?` <span class="chip">${esc(p.subject||'girl')}</span>`:''}${p.type==='lora'?` <span class="chip">重み ${esc(p.weight??'')}</span>`:''}${(p.vars||[]).length?` <span class="chip">派生 ${p.vars.length}</span>`:''}${(p.links||[]).length?` <span class="chip">🔗 呼び出す設定 ${p.links.length}</span>`:''}<div class="ptags">${esc(p.tags)||'<span class="muted">タグなし</span>'}${(p.vars||[]).map(v=>`<br><span class="pvar">└ ${esc(v.name||'派生')}：${esc(v.tags)||'タグなし'}</span>`).join('')}${p.type==='np'&&p.neg?`<br><span style="color:var(--warn)">ネガ：${esc(p.neg)}</span>`:''}</div>`;
+  ${list.length?list.map(p=>`<div class="pwrap">${(p=>{const n=partUsage(p.id);const inner=`<small>${n?n+'シーン':'未使用'}</small><b>${esc(p.name||'名前なし')}</b>${roleN(p)?' <span class="chip warn">⚠ ぶつかりやすいタグ</span>':''}${p.type==='chara'?` <span class="chip">${esc(p.subject||'girl')}</span>`:''}${p.type==='lora'?` <span class="chip">重み ${esc(p.weight??'')}</span>`:''}${(p.vars||[]).length?` <span class="chip">派生 ${p.vars.length}</span>`:''}${(p.links||[]).length?` <span class="chip">🔗 呼び出す設定 ${p.links.length}</span>`:''}<div class="ptags">${esc(p.tags)||'<span class="muted">タグなし</span>'}${(p.vars||[]).map(v=>`<br><span class="pvar">└ ${esc(v.name||'派生')}：${esc(v.tags)||'タグなし'}</span>`).join('')}${(p.type==='np'||p.type==='inter')&&p.neg?`<br><span style="color:var(--warn)">ネガ：${esc(p.neg)}</span>`:''}</div>`;
     if(p.type==='openpose')return `<button class="pitem hasimg" data-id="${p.id}"><img class="pim" data-opthumb="${p.id}" alt=""><div>${inner}</div></button>`;
     if(p.type==='depth')return `<div class="pdwrap"><button class="pitem${p.img?' hasimg':''}" data-id="${p.id}">${p.img?`<img class="pim" src="${partImgUrl(p)}" alt="">`:''}<div>${inner}</div></button><button type="button" class="btn ghost sm pdup" data-pdup="${p.id}" aria-label="${esc(p.name||'名前なし')}を複製">⧉ 複製</button></div>`;
     return p.img?`<button class="pitem hasimg" data-id="${p.id}">${p.crop&&IMG_TYPES.includes(p.type)?`<span class="pim" style="${cropBg(p)}"></span>`:`<img class="pim" src="${partImgUrl(p)}" alt="">`}<div>${inner}</div></button>`:`<button class="pitem" data-id="${p.id}">${inner}</button>`;})(p)}${starMini(p,`data-pstar="${p.id}"`)}</div>`).join('')
@@ -3932,7 +3932,8 @@ function openPart(id,type,onSave){
     <label class="f"><span>👤 人物1</span><textarea id="pWho1" rows="2" placeholder="例：kneeling, looking up">${esc((p.who||{}).c1||'')}</textarea></label>
     <label class="f"><span>👤 人物2</span><textarea id="pWho2" rows="2" placeholder="例：standing, hand on head">${esc((p.who||{}).c2||'')}</textarea></label>
     <label class="f"><span>🎬 その他</span><textarea id="pWhoG" rows="2" placeholder="例：from side">${esc((p.who||{}).g||'')}</textarea></label>
-    <span class="hint">人物1・人物2は、シーンの人物の番号（上から1人目・2人目）です。シーンにその人物がいないときは、その他に入ります。その他は、上の「タグ」と同じく人物の外（絡みのタグの所）に入ります。</span></div>`:''}
+    <label class="f"><span>🚫 ネガティブ</span><textarea id="pNegT" rows="2" placeholder="例：disembodied penis">${esc(p.neg||'')}</textarea></label>
+    <span class="hint">人物1・人物2は、シーンの人物の番号（上から1人目・2人目）です。シーンにその人物がいないときは、その他に入ります。その他は、上の「タグ」と同じく人物の外（絡みのタグの所）に入ります。ネガティブは、シーンのネガティブプロンプトに入ります。</span></div>`:''}
   ${p.type!=='lora'&&p.type!=='negp'?`<label class="f"><span>文章で書くとき（Tsubaki 系・英語・なくてもよい）</span><textarea id="pText" rows="2" placeholder="${esc(TEXT_PH[p.type]||'')}">${esc(p.text||'')}</textarea><span class="hint">プロンプトの形が「文章」のときだけ、タグの代わりにこの文を使います。空のままならタグから文を作ります。<button type="button" class="linkb" id="pTextJa">上の日本語を文章として英語にする</button></span></label>`:''}
   ${p.type==='np'?`<details class="nh" ${p.neg?'open':''}><summary>ネガティブにも足す（なくてもよい）</summary><div class="nhb"><label class="f" style="margin:0"><span>ネガティブに足すタグ</span><textarea id="pNegT" rows="2" placeholder="なくても、ポジティブだけで働きます">${esc(p.neg)}</textarea></label></div></details>`:''}
   ${p.type==='style'?`<label class="f"><span>ネガティブプロンプト</span><textarea id="pNegT" rows="3" placeholder="lowres, blurry, jpeg artifacts, text, watermark">${esc(p.neg)}</textarea></label>${negHelp()}`:''}
