@@ -500,6 +500,18 @@ body.editing #toast{bottom:calc(24px + env(safe-area-inset-bottom))}
 .rolebar{display:flex;gap:6px;margin:0 0 12px;flex-wrap:wrap}
 .rolebar button{border:1px solid var(--line2);background:var(--card);border-radius:999px;padding:4px 12px;font-size:13px}
 .rolebar button.on{background:var(--ink);border-color:var(--ink);color:#fff}
+/* シーンのフォルダ（v226） */
+.fdbar{display:flex;gap:6px;margin:-4px 0 12px;overflow-x:auto;padding:1px 1px 3px;scrollbar-width:none}.fdbar::-webkit-scrollbar{display:none}
+.fdbar button{flex:none;border:1px solid var(--line2);background:var(--card);border-radius:8px;padding:5px 10px;font-size:13px;white-space:nowrap;color:var(--ink)}
+.fdbar button small{opacity:.65;margin-left:4px;font-size:11px}
+.fdbar button.on{background:#4c5fd5;border-color:#4c5fd5;color:#fff}
+.fdbar button.fdm{border-style:dashed;color:var(--acc)}.fdbar button.fdm.on{border-style:solid;color:#fff}
+.swrap.pk .scard{outline:3px solid #4c5fd5;outline-offset:-3px}
+.swrap .pkmk{position:absolute;left:9px;top:9px;width:28px;height:28px;border-radius:50%;background:rgba(0,0,0,.42);color:#fff;display:flex;align-items:center;justify-content:center;font-size:16px;pointer-events:none;border:2px solid #fff}
+.swrap.pk .pkmk{background:#4c5fd5}
+.mvbar{position:fixed;z-index:16;bottom:calc(70px + env(safe-area-inset-bottom));left:max(12px,calc(50% - 308px));right:max(12px,calc(50% - 308px));background:var(--card);border:1px solid var(--line2);border-radius:12px;box-shadow:0 4px 14px rgba(40,50,120,.18);padding:10px;display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.mvbar b{font-size:14px}.mvbar select{flex:1 1 140px;min-width:0}
+.fdrow{display:flex;gap:6px;align-items:center;margin:0 0 8px}.fdrow input{flex:1;min-width:0}
 .scard{display:flex;gap:12px;width:100%;text-align:left;background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:10px;margin-bottom:10px}
 .scard .th{flex:0 0 84px;width:84px;height:84px;border-radius:8px;background:var(--soft);overflow:hidden;display:flex;align-items:center;justify-content:center;color:var(--line3);font-size:11px}
 .scard .th img{width:100%;height:100%;object-fit:cover}
@@ -600,7 +612,7 @@ body.editing #toast{bottom:calc(24px + env(safe-area-inset-bottom))}
 .fgrid{grid-template-columns:repeat(auto-fill,calc((100% - 12px)*.7/3))}.fgrid button.on small{color:var(--acc);font-weight:700}.fgrid button.new .gi{font-size:26px;color:var(--acc)}
 .pgrid .gi{aspect-ratio:1;width:100%;background:var(--soft) center/cover no-repeat;display:flex;align-items:center;justify-content:center;color:var(--sub);font-size:11px;padding:4px}
 .bgmore{width:100%;min-height:48px;margin-top:8px}
-.bgrest{animation:bgIn .25s ease-out}
+.bgrest{animation:bgIn .25s ease-out;margin-top:8px}
 @keyframes bgIn{from{opacity:0;transform:translateY(-6px)}to{opacity:1;transform:none}}
 .pgrid .gi{overflow:hidden;word-break:break-all;text-align:center;line-height:1.3}
 .pgrid small{font-size:11px;padding:3px 4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--ink)}
@@ -994,7 +1006,7 @@ const FMT={
 
 /* ========== データベース（IndexedDB） ========== */
 let db=null;
-const APP_VER='v225';/* sw.js の VERSION と同じにする */
+const APP_VER='v226';/* sw.js の VERSION と同じにする */
 const STORES=['parts','scenes','works','images','meta','fonts','stamps'];
 function openDB(){return new Promise((res,rej)=>{const r=indexedDB.open('manga4koma',3);r.onupgradeneeded=()=>{const d=r.result;for(const s of STORES)if(!d.objectStoreNames.contains(s))d.createObjectStore(s,{keyPath:'id'});};r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error);});}
 function tx(store,mode,fn){return new Promise((res,rej)=>{if(!db)return res(undefined);const t=db.transaction(store,mode);const req=fn(t.objectStore(store));let out;if(req)req.onsuccess=()=>{out=req.result;};t.oncomplete=()=>res(out);t.onerror=()=>rej(t.error);t.onabort=()=>rej(t.error);});}
@@ -1990,9 +2002,31 @@ function vWork(c){
   $('#wDel').onclick=async()=>{if(!confirm('この作品を削除しますか？（シーンと画像は残ります）'))return;S.works=S.works.filter(x=>x.id!==w.id);await dbDel('works',w.id);markDeleted(w.id);goBack();};
 }
 
+/* ========== シーンのフォルダ（v226） ==========
+   S.meta.scFolders=[{id,name,created}]（並びは作った順）。scFoldersT：同期で新しい方を残すための日時。
+   シーンは sc.folder=フォルダの id（フォルダなしは付けない）。フォルダを消すと、中のシーンは「フォルダなし」になる（シーンは消えない） */
+function scfList(){return Array.isArray(S.meta.scFolders)?S.meta.scFolders.filter(f=>f&&f.id):[];}
+function scfSave(L){S.meta.scFolders=L;S.meta.scFoldersT=Date.now();return dbPut('meta',S.meta).catch(()=>{});}
+const scfName=id=>{const f=scfList().find(x=>x.id===id);return f?f.name:'';};
+async function scfNew(){const n=(prompt('新しいフォルダの名前')||'').trim();if(!n)return null;if(scfList().some(f=>f.name===n)){toast('同じ名前のフォルダがもうあります');return null;}
+  const f={id:'f'+uid(),name:n,created:Date.now()};await scfSave([...scfList(),f]);toast(`フォルダ「${n}」を作りました`);return f;}
+function openScFolders(onDone){
+  const draw=()=>{const L=scfList();openSheet(`<h2>シーンのフォルダ</h2>
+    <p class="hint" style="margin:-6px 0 12px">フォルダの名前を変える・消すことができます。フォルダを消しても、中のシーンは消えません（「フォルダなし」になります）。</p>
+    ${L.length?L.map(f=>{const n=S.scenes.filter(s=>s.folder===f.id).length;return `<div class="fdrow"><input data-fdn="${esc(f.id)}" value="${esc(f.name)}" aria-label="フォルダの名前"><small class="muted">${n}件</small><button type="button" class="btn danger sm" data-fdd="${esc(f.id)}">消す</button></div>`;}).join(''):'<p class="muted">まだフォルダがありません。</p>'}
+    <div class="row"><button type="button" class="btn" id="fdAdd">＋ 新しいフォルダ</button><button type="button" class="btn ghost" id="fdOk">閉じる</button></div>`);
+    $$('[data-fdn]').forEach(i=>i.onchange=async()=>{const v=i.value.trim();if(!v){i.value=scfName(i.dataset.fdn);return;}await scfSave(scfList().map(f=>f.id===i.dataset.fdn?Object.assign({},f,{name:v}):f));toast('名前を変えました');});
+    $$('[data-fdd]').forEach(b=>b.onclick=async()=>{const id=b.dataset.fdd,n=S.scenes.filter(s=>s.folder===id).length;
+      if(!confirm(`フォルダ「${scfName(id)}」を消しますか？${n?`\n中のシーン ${n} 件は消えずに「フォルダなし」になります。`:''}`))return;
+      for(const s of S.scenes)if(s.folder===id){delete s.folder;await saveNow('scenes',s);}
+      await scfSave(scfList().filter(f=>f.id!==id));if(F.folder===id)F.folder='';draw();});
+    $('#fdAdd').onclick=async()=>{if(await scfNew())draw();};
+    $('#fdOk').onclick=()=>{closeSheet();onDone&&onDone();};};
+  draw();}
+
 /* ========== シーン一覧（選ぶ画面を兼ねる） ========== */
 /* sort：シーン一覧の並び（'star'＝★付きを上に・その中は直した日時の新しい順、'new'＝直した日時の新しい順）。この端末に覚えておく */
-const F={q:'',chara:'',bg:'',role:'',sort:(()=>{try{return localStorage.getItem('scSort')==='new'?'new':'star';}catch(_){return'star';}})()};
+const F={q:'',chara:'',bg:'',role:'',folder:'',sort:(()=>{try{return localStorage.getItem('scSort')==='new'?'new':'star';}catch(_){return'star';}})()};
 const sortLab=()=>F.sort==='new'?'<span class="ar">⇅</span>最近':'<span class="ar">⇅</span><b>★</b>付き';
 function vScenes(c){
   const pk=c.pick;
@@ -2007,34 +2041,53 @@ function vScenes(c){
     <button type="button" class="sortbtn" id="fsort" aria-label="並び替え（今：${F.sort==='new'?'最近順':'★付きが上'}）">${sortLab()}</button>
   </div>
   <div class="rolebar">${['',...ROLE].map(r=>`<button data-r="${r}" class="${F.role===r?'on':''}">${r||'すべて'}</button>`).join('')}</div>
-  <div id="slist"></div>
+  <div class="fdbar" id="fdbar"></div>
+  <div id="slist"></div><div id="mvbar"></div>
   ${pk?'':'<button class="fab" id="newSc">＋ 新しいシーン</button>'}`;
+  /* フォルダ（v226）：上のボタンで絞り込む。「☑ 選んで移す」で、シーンを選んでフォルダへ移す */
+  let MV=null;/* 選んで移すときの、選んだシーンの id */
+  if(F.folder&&F.folder!=='_none'&&!scfList().some(f=>f.id===F.folder))F.folder='';
+  const drawFd=()=>{const L=scfList(),n=id=>S.scenes.filter(s=>id==='_none'?!s.folder||!scfName(s.folder):s.folder===id).length;
+    $('#fdbar').innerHTML=pk&&!L.length?'':`<button type="button" data-fd="" class="${F.folder===''?'on':''}">📁 すべて<small>${S.scenes.length}</small></button>${L.map(f=>`<button type="button" data-fd="${esc(f.id)}" class="${F.folder===f.id?'on':''}">📁 ${esc(f.name)}<small>${n(f.id)}</small></button>`).join('')}${L.length?`<button type="button" data-fd="_none" class="${F.folder==='_none'?'on':''}">フォルダなし<small>${n('_none')}</small></button>`:''}${pk?'':`<button type="button" class="fdm" id="fdMng">${L.length?'✎ フォルダ':'＋ フォルダを作る'}</button><button type="button" class="fdm ${MV?'on':''}" id="fdMv">☑ 選んで移す</button>`}`;
+    $$('[data-fd]',view).forEach(b=>b.onclick=()=>{F.folder=b.dataset.fd;drawFd();draw();});
+    const m=$('#fdMng');if(m)m.onclick=async()=>{if(!scfList().length){if(await scfNew()){drawFd();draw();}return;}openScFolders(()=>{drawFd();draw();});};
+    const mv=$('#fdMv');if(mv)mv.onclick=()=>{MV=MV?null:new Set();drawFd();draw();if(MV)toast('移すシーンを押して選んでください');};};
+  const drawMv=()=>{const box=$('#mvbar'),fb=$('#newSc');if(fb)fb.hidden=!!MV;$('#slist').style.paddingBottom=MV?'150px':'';if(!MV){box.innerHTML='';return;}const L=scfList();
+    box.innerHTML=`<div class="mvbar"><b>${MV.size} 件を</b><select id="mvTo" aria-label="移す先"><option value="">（フォルダなし）</option>${L.map(f=>`<option value="${esc(f.id)}"${F.folder===f.id?'':''}>📁 ${esc(f.name)}</option>`).join('')}<option value="__new">＋ 新しいフォルダ…</option></select><button type="button" class="btn sm" id="mvGo" ${MV.size?'':'disabled'}>へ移す</button><button type="button" class="btn ghost sm" id="mvAll">表示中をすべて選ぶ</button><button type="button" class="btn ghost sm" id="mvX">やめる</button></div>`;
+    $('#mvTo').onchange=async e=>{if(e.target.value!=='__new')return;const f=await scfNew();drawFd();drawMv();if(f)$('#mvTo').value=f.id;};
+    $('#mvGo').onclick=async()=>{const to=$('#mvTo').value;if(to==='__new')return;let k=0;for(const id of MV){const s=byId('scenes',id);if(!s)continue;if(to)s.folder=to;else delete s.folder;await saveNow('scenes',s);k++;}
+      toast(`${k} 件を${to?`「${scfName(to)}」`:'「フォルダなし」'}へ移しました`);MV=null;drawFd();draw();};
+    $('#mvAll').onclick=()=>{$$('.scard',view).forEach(b=>MV.add(b.dataset.id));draw();};
+    $('#mvX').onclick=()=>{MV=null;drawFd();draw();};};
   const draw=()=>{
     const list=[...S.scenes].sort((a,b)=>(F.sort==='star'?(b.star?1:0)-(a.star?1:0):0)||(b.updated||0)-(a.updated||0)).filter(sc=>{
+      if(F.folder==='_none'?(sc.folder&&scfName(sc.folder)):F.folder&&sc.folder!==F.folder)return false;
       if(F.chara&&!(sc.chars||[]).some(s=>s.chara===F.chara))return false;
       if(F.bg&&!A_(sc.bg).some(x=>vBase(x)===F.bg))return false;
       if(F.role&&!(sc.roles||[]).includes(F.role)&&!usedIn(sc.id).some(u=>ROLE[u.i]===F.role))return false;
       if(F.q){const q=F.q.toLowerCase();if(!((sc.title||'')+' '+(sc.memo||'')+' '+buildPrompt(sc).pos).toLowerCase().includes(q))return false;}
       return true;});
     $('#slist').innerHTML=list.length?list.map(sc=>{const u=usedIn(sc.id);const im=sc.images&&sc.images[0];
-      return `<div class="swrap"><button class="scard" data-id="${sc.id}"><div class="th">${im?`<img data-img="${im}" alt="">`:'画像なし'}</div>
+      return `<div class="swrap${MV&&MV.has(sc.id)?' pk':''}"><button class="scard" data-id="${sc.id}"><div class="th">${im?`<img data-img="${im}" alt="">`:'画像なし'}</div>
       <div class="sb"><b>${esc(sc.title||'無題のシーン')}</b>
-      <div>${(sc.roles||[]).map(r=>`<span class="chip">${r}向き</span>`).join('')}${u.length?`<span class="chip">${u.length}作品で使用</span>`:''}</div></div></button>${starMini(sc,`data-sstar="${sc.id}"`)}</div>`;}).join('')/* プロンプトは一覧に出さない（v195。探す欄では今までどおりプロンプトの文字でも探せる） */
+      <div>${(sc.roles||[]).map(r=>`<span class="chip">${r}向き</span>`).join('')}${u.length?`<span class="chip">${u.length}作品で使用</span>`:''}</div></div></button>${MV?`<span class="pkmk" aria-hidden="true">${MV.has(sc.id)?'✓':''}</span>`:starMini(sc,`data-sstar="${sc.id}"`)}</div>`;}).join('')/* プロンプトは一覧に出さない（v195。探す欄では今までどおりプロンプトの文字でも探せる） */
       :`<div class="empty"><b>${S.scenes.length?'条件に合うシーンがありません':'まだシーンがありません'}</b>${S.scenes.length?'絞り込みを変えてみてください。':'「＋ 新しいシーン」で、部品を組み合わせて1コマ分を作ります。'}</div>`;
     hydrate($('#slist'));
     $$('[data-sstar]',view).forEach(b=>b.onclick=async e=>{e.stopPropagation();const sc=S.scenes.find(x=>x.id===b.dataset.sstar);if(!sc)return;await starFlip('scenes',sc);starMiniUp(b,sc);});
+    drawMv();
     $$('.scard',view).forEach(b=>b.onclick=async()=>{
+      if(MV){const id=b.dataset.id;if(MV.has(id))MV.delete(id);else MV.add(id);draw();return;}
       if(pk){const w=byId('works',pk.work);if(w){w.panels[pk.i]=b.dataset.id;await saveNow('works',w);}goBack();}
       else go('scene',{id:b.dataset.id});
     });
   };
-  draw();
+  drawFd();draw();
   $('#fq').oninput=e=>{F.q=e.target.value;draw();};
   $('#fc').onchange=e=>{F.chara=e.target.value;draw();};
   $('#fb').onchange=e=>{F.bg=e.target.value;draw();};
   $('#fsort').onclick=e=>{F.sort=F.sort==='star'?'new':'star';try{localStorage.setItem('scSort',F.sort);}catch(_){}const b=e.currentTarget;b.innerHTML=sortLab();b.setAttribute('aria-label',`並び替え（今：${F.sort==='new'?'最近順':'★付きが上'}）`);draw();toast(F.sort==='new'?'直した日時の新しい順にしました':'★付きを上にしました');};
   $$('.rolebar button',view).forEach(b=>b.onclick=()=>{F.role=b.dataset.r;$$('.rolebar button',view).forEach(x=>x.classList.toggle('on',x===b));draw();});
-  const ns=$('#newSc');if(ns)ns.onclick=async()=>{const s=newScene();await saveNow('scenes',s);go('scene',{id:s.id});};
+  const ns=$('#newSc');if(ns)ns.onclick=async()=>{const s=newScene();if(F.folder&&F.folder!=='_none')s.folder=F.folder;await saveNow('scenes',s);go('scene',{id:s.id});};
   const pn=$('#pkNew');if(pn)pn.onclick=async()=>{const s=newScene();s.roles=[ROLE[pk.i]];await saveNow('scenes',s);const w=byId('works',pk.work);if(w){w.panels[pk.i]=s.id;await saveNow('works',w);}stack.pop();history.replaceState({n:stack.length+1},'');stack.push({v:'scene',id:s.id});render();};
 }
 
@@ -2104,12 +2157,17 @@ function chipSel(label,type,arr,attrs){arr=A_(arr);const ps=starFirst(pRecSort(S
   const tile=p=>{const cur=selOf(p),v=cur&&cur!==p.id?P_(cur):null,im=(v&&v.img)?v:p;
       return `<button type="button" class="${cur?'on':''}" ${attrs} data-pid="${p.id}" title="${esc(p.tags||'')}">${cur?'<em class="ck" aria-hidden="true">✓</em>':''}<span class="gi" ${giSt(im)}>${giSt(im)?'':type==='bg'?esc(p.name||'名前なし'):'画像なし'}</span><small>${cur?'✓ ':''}${ccMk(p)}${starMk(p,type)}${esc(v?v.name:(p.name||'名前なし'))}</small></button>`;};
   const newT=`<button type="button" class="new" ${attrs} data-pid="__new"><span class="gi">＋</span><small>登録</small></button>`;
+  /* 背景・カメラ位置（v226）：上から6個（と、選んでいるもの）だけを出し、ほかは「▼ ほかの○○」を押すと開く（このシーンを開いている間は開いたまま） */
+  const LIM=(type==='bg'||type==='angle')?6:0,mOp=!!(cur()&&(cur().more||{})[type]);
+  const vis=LIM&&ps.length>LIM?ps.filter((p,i)=>i<LIM||selOf(p)):ps,rest=ps.filter(p=>!vis.includes(p));
+  const moreB=rest.length?`<button type="button" class="btn ghost bgmore" data-more="${type}" aria-expanded="${mOp}">${mOp?`▲ ほかの${label}をたたむ`:`▼ ほかの${label}（${rest.length}）`}</button>`:'';
   /* 背景（v192）：直近で使った3つと、選んでいるものだけを出す。ほかは「ほかの背景」を押すと開く（このシーンを開いている間は開いたまま） */
   /* 背景・カメラ位置・構図の「直近で使った3つだけを出す」は、v218 でやめた（すべて出す） */
-  if(GRID_ALL.includes(type)||(IMG_TYPES.includes(type)&&ps.some(p=>p.img)))return `<div class="f cat" ${catAttr(type)}><span>${pic(type)}${label}（いくつでも・長押しで直す）</span>${selBar}<div class="pgrid${type==='bg'?'':' fgrid'}${has}">${ps.map(tile).join('')}${newT}</div>${vrow}
+  const tgB=p=>{const cur=selOf(p),v=cur&&cur!==p.id?P_(cur):null;
+    return `<button type="button" class="tg ${cur?'on':''}" ${attrs} data-pid="${p.id}">${cur?'✓ ':''}${ccMk(p)}${starMk(p,type)}${esc(v?v.name:(p.name||'名前なし'))}${(p.vars||[]).length&&!cur?' <small class="vn">＋派生</small>':''}</button>`;};
+  if(GRID_ALL.includes(type)||(IMG_TYPES.includes(type)&&ps.some(p=>p.img)))return `<div class="f cat" ${catAttr(type)}><span>${pic(type)}${label}（いくつでも・長押しで直す）</span>${selBar}<div class="pgrid${type==='bg'?'':' fgrid'}${has}">${vis.map(tile).join('')}${newT}</div>${moreB}${mOp&&rest.length?`<div class="pgrid${type==='bg'?'':' fgrid'} bgrest${has}">${rest.map(tile).join('')}</div>`:''}${vrow}
     ${ps.length&&!ps.some(p=>p.img||giSt(p))?`<span class="hint">${(PT[type]||{}).label||''}の部品を長押しして「見本の画像」に画像を入れると（貼り付けもできます）、ここに画像が出ます。</span>`:''}</div>`;
-  return `<div class="f cat" ${catAttr(type)}><span>${pic(type)}${label}（いくつでも・長押しで直す）</span>${selBar}<div class="tgs${has}">${ps.map(p=>{const cur=selOf(p),v=cur&&cur!==p.id?P_(cur):null;
-    return `<button type="button" class="tg ${cur?'on':''}" ${attrs} data-pid="${p.id}">${cur?'✓ ':''}${ccMk(p)}${starMk(p,type)}${esc(v?v.name:(p.name||'名前なし'))}${(p.vars||[]).length&&!cur?' <small class="vn">＋派生</small>':''}</button>`;}).join('')}<button type="button" class="tg new" ${attrs} data-pid="__new">＋ 登録</button></div>${vrow}</div>`;}
+  return `<div class="f cat" ${catAttr(type)}><span>${pic(type)}${label}（いくつでも・長押しで直す）</span>${selBar}<div class="tgs${has}">${vis.map(tgB).join('')}<button type="button" class="tg new" ${attrs} data-pid="__new">＋ 登録</button></div>${moreB}${mOp&&rest.length?`<div class="tgs bgrest${has}">${rest.map(tgB).join('')}</div>`:''}${vrow}</div>`;}
 let wSel=null;
 /* ===== シーンの画面の欄をたたむ =====
    見出し（プロンプト・人物・絡み・背景など）を押すと、たたむ・ひらく。人物は1人ずつたためる。
@@ -2119,6 +2177,7 @@ let wSel=null;
 function foldSum(el){const a=[];
   $$('select',el).forEach(x=>{if(x.value){const o=x.options[x.selectedIndex],pp=P_(x.value);if(pp)a.push(pp.name||'名前なし');else if(o)a.push(o.textContent.trim());}});
   $$('.tg.on:not(.new)',el).forEach(x=>a.push(x.textContent.replace(/^✓\s*/,'').replace(/^★/,'').trim()));
+  $$('.pgrid button.on[data-pov]:not([data-pov=""]) small',el).forEach(x=>a.push('pov：'+x.textContent.trim()));/* pov（v226） */
   $$('.pgrid button.on[data-pid] small',el).forEach(x=>a.push(x.textContent.replace(/^✓\s*/,'').replace(/^★/,'').trim()));
   $$('input[data-t="add"],input[data-st="add"]',el).forEach(x=>{if(x.value.trim())a.push('＋'+x.value.trim());});
   $$('input[data-lora]:checked',el).forEach(x=>{const n=x.closest('.lrow');const ln=n&&$('.ln',n);if(ln)a.push([...ln.childNodes].filter(n=>n.nodeName!=='SMALL'&&n.nodeName!=='B').map(n=>n.textContent).join('').trim());});
@@ -2152,6 +2211,7 @@ function vScene(c){
   view.innerHTML=`
   ${sc.star?'<p class="hint scstarh">★ このシーンは変わりません。直すと、直したものが「（コピー）」の付いた新しいシーンとして保存されます（名前を変えたときは、その名前で）。</p>':''}
   <label class="f"><span>シーンの名前</span><input id="sTitle" value="${esc(sc.title)}" placeholder="例：ビーチで振り向くミカ"></label>
+  <label class="f"><span>フォルダ</span><select id="sFolder"><option value="">（フォルダなし）</option>${scfList().map(f=>`<option value="${esc(f.id)}"${sc.folder===f.id?' selected':''}>📁 ${esc(f.name)}</option>`).join('')}<option value="__new">＋ 新しいフォルダ…</option></select></label>
   <label class="f"><span>向いている場面（いくつでも）</span><div class="rolepick">${ROLE.map((r,i)=>`<button class="r${i} ${sc.roles.includes(r)?'on':''}" data-role="${r}">${r}</button>`).join('')}</div></label>
 
   <div class="foldall" id="foldAll"><button type="button" class="btn ghost sm" data-fa="close">すべてたたむ</button><button type="button" class="btn ghost sm" data-fa="open">すべてひらく</button></div>
@@ -2197,16 +2257,19 @@ function vScene(c){
     ${sc.inter.length&&sc.chars.length<2?'<p class="hint" style="margin:-6px 0 0">絡みは、人物が2人以上のときに使います。</p>':''}
   </div>
 
-  <div class="sec"><h2 data-ic="🏞️" style="--c:#22a34a">背景・カメラ・画風</h2>
-    ${chipSel('背景','bg',A_(sc.bg),'data-chip="bg"')}
+  <!-- v226：「背景・カメラ・画風」を、カメラ・背景・画風の3つの欄に分けた。画風はあまり使わないので「生成した画像」のすぐ上 -->
+  <div class="sec"><h2 data-ic="🎥" style="--c:#0ea5e9">カメラ <small>カメラ位置・pov・構図</small></h2>
     ${chipSel('カメラ位置','angle',sc.angle,'data-chip="angle"')}
     <div class="row" style="margin:-4px 0 10px"><button type="button" class="btn ghost sm" id="camGuide">🎥 ガイドで決める（図を動かしてカメラ位置のタグを作る）</button></div>
     ${povRow(sc)}
     ${chipSel('構図','camera',A_(sc.camera),'data-chip="camera"')}
+  </div>
+
+  <div class="sec"><h2 data-ic="🏞️" style="--c:#22a34a">背景 <small>背景・光・エフェクト・その他</small></h2>
+    ${chipSel('背景','bg',A_(sc.bg),'data-chip="bg"')}
     ${partSel('光','light',sc.light,'data-scf="light"')}
     ${chipSel('エフェクト・動き','fx',sc.fx,'data-chip="fx"')}
     ${chipSel('その他','other',sc.other,'data-chip="other"')}
-    ${chipSel('画風','style',A_(sc.style),'data-chip="style"')}
     <div class="two">
       <label class="f"><span>足すタグ（人物以外）</span><input data-st="add" value="${esc(sc.add)}" placeholder="sunset"></label>
       <label class="f"><span>外すタグ</span><input data-st="remove" value="${esc(sc.remove)}" placeholder="daytime"></label>
@@ -2227,6 +2290,10 @@ function vScene(c){
       ${on?`<input type="number" step="0.05" inputmode="decimal" data-lw="${p.id}" value="${esc(on.weight??'')}" placeholder="${esc(p.weight??'')}" aria-label="重み">`:''}</div>`;}).join('')
     :'<p class="hint" style="margin:0 0 8px">LoRA はまだ登録されていません。</p>'}
     <button class="btn ghost sm" id="addLora" style="margin-top:8px">＋ LoRA を登録</button>
+  </div>
+
+  <div class="sec"><h2 data-ic="🎨" style="--c:#e8590c">画風</h2>
+    ${chipSel('画風','style',A_(sc.style),'data-chip="style"')}
   </div>
 
   <div class="sec"><h2 data-ic="🖼️" style="--c:#0d9488">生成した画像 <small>1枚目が表紙になります</small></h2>
@@ -2343,6 +2410,7 @@ function vScene(c){
   $('#cpPos').onclick=()=>copyText(buildPrompt(sc).pos);
   $('#cpNeg').onclick=()=>copyText(buildPrompt(sc).neg);
   $('#sTitle').oninput=e=>{sc.title=e.target.value;$('#ttl').textContent=sc.title||'無題のシーン';save('scenes',sc);};
+  $('#sFolder').onchange=async e=>{let v=e.target.value,nw=false;if(v==='__new'){const f=await scfNew();if(!f){e.target.value=sc.folder||'';return;}v=f.id;nw=true;}if(v)sc.folder=v;else delete sc.folder;await saveNow('scenes',sc);if(nw)render(true);else toast(v?`「${scfName(v)}」に入れました`:'フォルダから出しました');};
   $('#sMemo').oninput=e=>{sc.memo=e.target.value;save('scenes',sc);};
   $$('[data-role]',view).forEach(b=>b.onclick=()=>{const r=b.dataset.role;sc.roles=sc.roles.includes(r)?sc.roles.filter(x=>x!==r):[...sc.roles,r];b.classList.toggle('on');save('scenes',sc);});
   /* 部品を選ぶ */
@@ -4321,7 +4389,7 @@ function openSyncHelp(){
 const blobOf=async v=>v==null?null:(v instanceof Blob)?v:(typeof v==='function')?await v():await unb64(v);
 /* 吹き出しのセット（bsets）・3Dの体型（p3dBodies）・3Dの保存したポーズ（p3dPoses）：一覧ごと、直した日時（bsetsT・p3dBodiesT）の新しい方を残す。
    日時が同じ（どちらも直していない）ときは、中身が同じものを1つにまとめて合わせる */
-const LIST_KEYS=[['povs','povsT'],['osts','ostsT'],['gazes','gazesT'],['ocols','ocolsT'],['bsets','bsetsT'],['p3dBodies','p3dBodiesT'],['p3dPoses','p3dPosesT'],['scatSaved','scatSavedT'],['gachas','gachasT'],['stFolders','stFoldersT'],['barSaved','barSavedT']];/* barSaved：黒帯の色の設定（v185） *//* stFolders：セリフ画像のフォルダ（v183） *//* gachas：画像ガチャ（v171） *//* scatSaved：保存したちりばめ（v164） *//* p3dPoses：3Dの「📂 ポーズ」で保存したポーズ（v109 から同期） */
+const LIST_KEYS=[['scFolders','scFoldersT'],['povs','povsT'],['osts','ostsT'],['gazes','gazesT'],['ocols','ocolsT'],['bsets','bsetsT'],['p3dBodies','p3dBodiesT'],['p3dPoses','p3dPosesT'],['scatSaved','scatSavedT'],['gachas','gachasT'],['stFolders','stFoldersT'],['barSaved','barSavedT']];/* barSaved：黒帯の色の設定（v185） *//* stFolders：セリフ画像のフォルダ（v183） *//* gachas：画像ガチャ（v171） *//* scatSaved：保存したちりばめ（v164） *//* p3dPoses：3Dの「📂 ポーズ」で保存したポーズ（v109 から同期） */
 function listSig(x){const c=Object.assign({},x,{id:0,created:0,updated:0,used:0});/* used：保存したちりばめの最後に使った日時（v166） */if(Array.isArray(c.bubbles))c.bubbles=c.bubbles.map(b=>Object.assign({},b,{id:0}));return JSON.stringify(c);}
 function mergeList(dm,key,tkey,replace){
   const L=dm&&dm[key];if(!Array.isArray(L))return false;
