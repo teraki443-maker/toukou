@@ -509,6 +509,9 @@ body.editing #toast{bottom:calc(24px + env(safe-area-inset-bottom))}
 .swrap.pk .scard{outline:3px solid #4c5fd5;outline-offset:-3px}
 .swrap .pkmk{position:absolute;left:9px;top:9px;width:28px;height:28px;border-radius:50%;background:rgba(0,0,0,.42);color:#fff;display:flex;align-items:center;justify-content:center;font-size:16px;pointer-events:none;border:2px solid #fff}
 .swrap.pk .pkmk{background:#4c5fd5}
+/* フォルダのカード（v227）：一番最近入れたシーンの画像を表紙にする */
+.fdcard .th{position:relative}.fdcard .fdtab{position:absolute;left:8px;top:8px;background:rgba(0,0,0,.55);color:#fff;border-radius:6px;padding:2px 7px;font-size:12px;font-weight:700}
+.fdcard{border:2px solid #4c5fd5!important;background:#eef0fd!important}.fdcard .sb b{color:#3b4cc0}
 .mvbar{position:fixed;z-index:16;bottom:calc(70px + env(safe-area-inset-bottom));left:max(12px,calc(50% - 308px));right:max(12px,calc(50% - 308px));background:var(--card);border:1px solid var(--line2);border-radius:12px;box-shadow:0 4px 14px rgba(40,50,120,.18);padding:10px;display:flex;flex-wrap:wrap;gap:8px;align-items:center}
 .mvbar b{font-size:14px}.mvbar select{flex:1 1 140px;min-width:0}
 .fdrow{display:flex;gap:6px;align-items:center;margin:0 0 8px}.fdrow input{flex:1;min-width:0}
@@ -1006,7 +1009,7 @@ const FMT={
 
 /* ========== データベース（IndexedDB） ========== */
 let db=null;
-const APP_VER='v226';/* sw.js の VERSION と同じにする */
+const APP_VER='v227';/* sw.js の VERSION と同じにする */
 const STORES=['parts','scenes','works','images','meta','fonts','stamps'];
 function openDB(){return new Promise((res,rej)=>{const r=indexedDB.open('manga4koma',3);r.onupgradeneeded=()=>{const d=r.result;for(const s of STORES)if(!d.objectStoreNames.contains(s))d.createObjectStore(s,{keyPath:'id'});};r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error);});}
 function tx(store,mode,fn){return new Promise((res,rej)=>{if(!db)return res(undefined);const t=db.transaction(store,mode);const req=fn(t.objectStore(store));let out;if(req)req.onsuccess=()=>{out=req.result;};t.oncomplete=()=>res(out);t.onerror=()=>rej(t.error);t.onabort=()=>rej(t.error);});}
@@ -2008,6 +2011,9 @@ function vWork(c){
 function scfList(){return Array.isArray(S.meta.scFolders)?S.meta.scFolders.filter(f=>f&&f.id):[];}
 function scfSave(L){S.meta.scFolders=L;S.meta.scFoldersT=Date.now();return dbPut('meta',S.meta).catch(()=>{});}
 const scfName=id=>{const f=scfList().find(x=>x.id===id);return f?f.name:'';};
+/* フォルダに入れたシーンを、入れた時刻の新しい順に（sc.folderAt。前からあるものは直した日時） */
+const scfScenes=id=>S.scenes.filter(s=>s.folder===id).sort((a,b)=>(b.folderAt||b.updated||0)-(a.folderAt||a.updated||0));
+const scfSet=(s,id)=>{if(id){if(s.folder!==id)s.folderAt=Date.now();s.folder=id;}else{delete s.folder;delete s.folderAt;}};
 async function scfNew(){const n=(prompt('新しいフォルダの名前')||'').trim();if(!n)return null;if(scfList().some(f=>f.name===n)){toast('同じ名前のフォルダがもうあります');return null;}
   const f={id:'f'+uid(),name:n,created:Date.now()};await scfSave([...scfList(),f]);toast(`フォルダ「${n}」を作りました`);return f;}
 function openScFolders(onDone){
@@ -2055,9 +2061,9 @@ function vScenes(c){
   const drawMv=()=>{const box=$('#mvbar'),fb=$('#newSc');if(fb)fb.hidden=!!MV;$('#slist').style.paddingBottom=MV?'150px':'';if(!MV){box.innerHTML='';return;}const L=scfList();
     box.innerHTML=`<div class="mvbar"><b>${MV.size} 件を</b><select id="mvTo" aria-label="移す先"><option value="">（フォルダなし）</option>${L.map(f=>`<option value="${esc(f.id)}"${F.folder===f.id?'':''}>📁 ${esc(f.name)}</option>`).join('')}<option value="__new">＋ 新しいフォルダ…</option></select><button type="button" class="btn sm" id="mvGo" ${MV.size?'':'disabled'}>へ移す</button><button type="button" class="btn ghost sm" id="mvAll">表示中をすべて選ぶ</button><button type="button" class="btn ghost sm" id="mvX">やめる</button></div>`;
     $('#mvTo').onchange=async e=>{if(e.target.value!=='__new')return;const f=await scfNew();drawFd();drawMv();if(f)$('#mvTo').value=f.id;};
-    $('#mvGo').onclick=async()=>{const to=$('#mvTo').value;if(to==='__new')return;let k=0;for(const id of MV){const s=byId('scenes',id);if(!s)continue;if(to)s.folder=to;else delete s.folder;await saveNow('scenes',s);k++;}
+    $('#mvGo').onclick=async()=>{const to=$('#mvTo').value;if(to==='__new')return;let k=0;for(const id of MV){const s=byId('scenes',id);if(!s)continue;scfSet(s,to);await saveNow('scenes',s);k++;}
       toast(`${k} 件を${to?`「${scfName(to)}」`:'「フォルダなし」'}へ移しました`);MV=null;drawFd();draw();};
-    $('#mvAll').onclick=()=>{$$('.scard',view).forEach(b=>MV.add(b.dataset.id));draw();};
+    $('#mvAll').onclick=()=>{$$('.scard:not([data-fdc])',view).forEach(b=>MV.add(b.dataset.id));draw();};
     $('#mvX').onclick=()=>{MV=null;drawFd();draw();};};
   const draw=()=>{
     const list=[...S.scenes].sort((a,b)=>(F.sort==='star'?(b.star?1:0)-(a.star?1:0):0)||(b.updated||0)-(a.updated||0)).filter(sc=>{
@@ -2067,15 +2073,20 @@ function vScenes(c){
       if(F.role&&!(sc.roles||[]).includes(F.role)&&!usedIn(sc.id).some(u=>ROLE[u.i]===F.role))return false;
       if(F.q){const q=F.q.toLowerCase();if(!((sc.title||'')+' '+(sc.memo||'')+' '+buildPrompt(sc).pos).toLowerCase().includes(q))return false;}
       return true;});
-    $('#slist').innerHTML=list.length?list.map(sc=>{const u=usedIn(sc.id);const im=sc.images&&sc.images[0];
+    /* 「すべて」のときは、一覧の頭にフォルダのカードを並べる（表紙＝一番最近入れたシーンの画像。押すとそのフォルダを開く） */
+    const fdc=F.folder===''&&!MV?scfList().map(f=>{const L=scfScenes(f.id),c=L.find(s=>s.images&&s.images[0]),im=c&&c.images[0];
+      return `<div class="swrap"><button class="scard fdcard" data-fdc="${esc(f.id)}"><div class="th">${im?`<img data-img="${im}" alt="">`:(L.length?'画像なし':'空のフォルダ')}<span class="fdtab">📁 フォルダ</span></div>
+      <div class="sb"><b>${esc(f.name)}</b><div><span class="chip">${L.length}件</span></div></div></button></div>`;}).join(''):'';
+    $('#slist').innerHTML=fdc+(list.length?list.map(sc=>{const u=usedIn(sc.id);const im=sc.images&&sc.images[0];
       return `<div class="swrap${MV&&MV.has(sc.id)?' pk':''}"><button class="scard" data-id="${sc.id}"><div class="th">${im?`<img data-img="${im}" alt="">`:'画像なし'}</div>
       <div class="sb"><b>${esc(sc.title||'無題のシーン')}</b>
       <div>${(sc.roles||[]).map(r=>`<span class="chip">${r}向き</span>`).join('')}${u.length?`<span class="chip">${u.length}作品で使用</span>`:''}</div></div></button>${MV?`<span class="pkmk" aria-hidden="true">${MV.has(sc.id)?'✓':''}</span>`:starMini(sc,`data-sstar="${sc.id}"`)}</div>`;}).join('')/* プロンプトは一覧に出さない（v195。探す欄では今までどおりプロンプトの文字でも探せる） */
-      :`<div class="empty"><b>${S.scenes.length?'条件に合うシーンがありません':'まだシーンがありません'}</b>${S.scenes.length?'絞り込みを変えてみてください。':'「＋ 新しいシーン」で、部品を組み合わせて1コマ分を作ります。'}</div>`;
+      :`<div class="empty"><b>${S.scenes.length?'条件に合うシーンがありません':'まだシーンがありません'}</b>${S.scenes.length?'絞り込みを変えてみてください。':'「＋ 新しいシーン」で、部品を組み合わせて1コマ分を作ります。'}</div>`);
     hydrate($('#slist'));
     $$('[data-sstar]',view).forEach(b=>b.onclick=async e=>{e.stopPropagation();const sc=S.scenes.find(x=>x.id===b.dataset.sstar);if(!sc)return;await starFlip('scenes',sc);starMiniUp(b,sc);});
     drawMv();
-    $$('.scard',view).forEach(b=>b.onclick=async()=>{
+    $$('[data-fdc]',view).forEach(b=>b.onclick=()=>{F.folder=b.dataset.fdc;drawFd();draw();scrollTo(0,0);});
+    $$('.scard:not([data-fdc])',view).forEach(b=>b.onclick=async()=>{
       if(MV){const id=b.dataset.id;if(MV.has(id))MV.delete(id);else MV.add(id);draw();return;}
       if(pk){const w=byId('works',pk.work);if(w){w.panels[pk.i]=b.dataset.id;await saveNow('works',w);}goBack();}
       else go('scene',{id:b.dataset.id});
@@ -2087,7 +2098,7 @@ function vScenes(c){
   $('#fb').onchange=e=>{F.bg=e.target.value;draw();};
   $('#fsort').onclick=e=>{F.sort=F.sort==='star'?'new':'star';try{localStorage.setItem('scSort',F.sort);}catch(_){}const b=e.currentTarget;b.innerHTML=sortLab();b.setAttribute('aria-label',`並び替え（今：${F.sort==='new'?'最近順':'★付きが上'}）`);draw();toast(F.sort==='new'?'直した日時の新しい順にしました':'★付きを上にしました');};
   $$('.rolebar button',view).forEach(b=>b.onclick=()=>{F.role=b.dataset.r;$$('.rolebar button',view).forEach(x=>x.classList.toggle('on',x===b));draw();});
-  const ns=$('#newSc');if(ns)ns.onclick=async()=>{const s=newScene();if(F.folder&&F.folder!=='_none')s.folder=F.folder;await saveNow('scenes',s);go('scene',{id:s.id});};
+  const ns=$('#newSc');if(ns)ns.onclick=async()=>{const s=newScene();if(F.folder&&F.folder!=='_none')scfSet(s,F.folder);await saveNow('scenes',s);go('scene',{id:s.id});};
   const pn=$('#pkNew');if(pn)pn.onclick=async()=>{const s=newScene();s.roles=[ROLE[pk.i]];await saveNow('scenes',s);const w=byId('works',pk.work);if(w){w.panels[pk.i]=s.id;await saveNow('works',w);}stack.pop();history.replaceState({n:stack.length+1},'');stack.push({v:'scene',id:s.id});render();};
 }
 
@@ -2410,7 +2421,7 @@ function vScene(c){
   $('#cpPos').onclick=()=>copyText(buildPrompt(sc).pos);
   $('#cpNeg').onclick=()=>copyText(buildPrompt(sc).neg);
   $('#sTitle').oninput=e=>{sc.title=e.target.value;$('#ttl').textContent=sc.title||'無題のシーン';save('scenes',sc);};
-  $('#sFolder').onchange=async e=>{let v=e.target.value,nw=false;if(v==='__new'){const f=await scfNew();if(!f){e.target.value=sc.folder||'';return;}v=f.id;nw=true;}if(v)sc.folder=v;else delete sc.folder;await saveNow('scenes',sc);if(nw)render(true);else toast(v?`「${scfName(v)}」に入れました`:'フォルダから出しました');};
+  $('#sFolder').onchange=async e=>{let v=e.target.value,nw=false;if(v==='__new'){const f=await scfNew();if(!f){e.target.value=sc.folder||'';return;}v=f.id;nw=true;}scfSet(sc,v);await saveNow('scenes',sc);if(nw)render(true);else toast(v?`「${scfName(v)}」に入れました`:'フォルダから出しました');};
   $('#sMemo').oninput=e=>{sc.memo=e.target.value;save('scenes',sc);};
   $$('[data-role]',view).forEach(b=>b.onclick=()=>{const r=b.dataset.role;sc.roles=sc.roles.includes(r)?sc.roles.filter(x=>x!==r):[...sc.roles,r];b.classList.toggle('on');save('scenes',sc);});
   /* 部品を選ぶ */
