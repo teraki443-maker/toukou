@@ -1009,7 +1009,7 @@ const FMT={
 
 /* ========== データベース（IndexedDB） ========== */
 let db=null;
-const APP_VER='v230';/* sw.js の VERSION と同じにする */
+const APP_VER='v231';/* sw.js の VERSION と同じにする */
 const STORES=['parts','scenes','works','images','meta','fonts','stamps'];
 function openDB(){return new Promise((res,rej)=>{const r=indexedDB.open('manga4koma',3);r.onupgradeneeded=()=>{const d=r.result;for(const s of STORES)if(!d.objectStoreNames.contains(s))d.createObjectStore(s,{keyPath:'id'});};r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error);});}
 function tx(store,mode,fn){return new Promise((res,rej)=>{if(!db)return res(undefined);const t=db.transaction(store,mode);const req=fn(t.objectStore(store));let out;if(req)req.onsuccess=()=>{out=req.result;};t.oncomplete=()=>res(out);t.onerror=()=>rej(t.error);t.onabort=()=>rej(t.error);});}
@@ -1041,7 +1041,7 @@ function mapSceneIds(s,fn,snaps){
 async function loadAll(){
   S.parts=await dbAll('parts');S.scenes=await dbAll('scenes');S.works=await dbAll('works');
   S.meta=Object.assign({id:'settings',loraInPrompt:false,lastBackup:0},await dbGet('meta','settings')||{});
-  await seedAngles();await seedCams();await seedFx();await seedNp();await fixNp();await seedAct();await seedPhysM();await seedPhysF();await seedPhysH();await seedBg();
+  await seedAngles();await seedCams();await seedFx();await seedNp();await fixNp();await seedAct();await seedPhysM();await seedPhysF();await seedPhysH();await seedBg();await seedWx();
   await faceBakeAll();
 }
 /* カメラ位置のよく使う部品を、最初の1回だけ入れておく（消しても、もう一度は入らない） */
@@ -1141,6 +1141,31 @@ async function seedBg(){
   for(const[name,tags,text,memo]of BG_PRESETS){if(have.has(name))continue;const p={id:uid(),type:'bg',name,tags,text,memo,created:Date.now(),updated:Date.now()};S.parts.push(p);await dbPut('parts',p);}
   S.meta.seedBg=1;await dbPut('meta',S.meta);
 }
+/* 天気・時間帯の部品（v231）。種類は背景（type:'bg'）のままで、p.wx（並び順の数字）が付いたものを、シーンの「天気・時間帯」の欄に分けて出す。
+   背景に重ねて選ぶ。シーンでは背景と同じ sc.bg に入り、プロンプトでは場所の背景のうしろに付く。室内の背景のときは、派生の「室内」を選ぶ。
+   [名前, タグ, 文章の形のときの文, ネガティブ, 室内のタグ, 室内の文, メモ]
+   id と日時を決めておくので、ほかの端末でも同じ部品になり、直したものが古い形に戻らない */
+const WX_PRESETS=[
+  ['雪','(snowing:1.2), snow, snowflakes, snow on ground, overcast, winter, cold atmosphere, soft diffused light','Snow is falling under an overcast winter sky, and the ground is covered with snow.','rain, summer, harsh sunlight',
+   'window, (snowing outside window:1.2), frosted glass, winter','Snow is falling outside the window, and the glass is frosted.','雪が降り、地面に積もっている'],
+  ['雨','(rain:1.2), raindrops, wet ground, puddle, reflection, overcast, dark clouds, dim light','It is raining under dark clouds, with puddles and reflections on the wet ground.','blue sky, sunlight, snow',
+   'window, (rain outside window:1.2), water drops on glass, dim light','Rain is falling outside the window, with water drops on the glass.','雨が降り、地面がぬれて水たまりがある'],
+  ['夜','(night:1.3), night sky, dark, moonlight, dim lighting, blue tint, deep shadows','It is night, with a dark sky, soft moonlight and deep bluish shadows.','day, blue sky, sunlight, sunset',
+   'window, (night:1.2), night sky outside window, lamp, warm indoor lighting','It is night outside the window, and a lamp lights the room with a warm glow.','暗い夜空と月明かり'],
+  ['朝','(morning:1.2), sunrise, soft sunlight, light rays, pale sky, light mist, warm light, long shadows','It is early morning, with a pale sky, light mist and soft warm sunlight casting long shadows.','night, dark, sunset, moon',
+   'window, (morning:1.2), sunlight through window, light rays, curtains','Soft morning sunlight streams through the window and curtains.','やわらかい朝の光と、うすいもや'],
+  ['熱気・ゆらぎ','(heat haze:1.3), (shimmering air:1.2), distorted background, summer, intense sunlight, glare, hazy horizon','Heat haze shimmers in the intense summer sunlight, distorting the background.','snow, rain, fog, cold atmosphere',
+   '(heat haze:1.1), summer, strong sunlight through window, dust particles, hazy air','Strong summer sunlight comes through the window, and the hot air looks hazy.','暑さで空気がゆらゆらして見える。道路や砂浜など、遠くまで見える背景で出やすい']];
+async function seedWx(){
+  if(S.meta.seedWx)return;
+  const ids=new Set(S.parts.map(p=>p.id)),del=S.meta.deleted||{},at=Date.UTC(2026,11,15);
+  for(let i=0;i<WX_PRESETS.length;i++){const[name,tags,text,neg,inT,inX,memo]=WX_PRESETS[i],id='wx'+(i+1);if(ids.has(id)||del[id])continue;
+    const p={id,type:'bg',wx:i+1,name,tags,text,neg,memo,vars:[{id:'in',name:'室内',tags:inT,text:inX}],created:at,updated:at};S.parts.push(p);await dbPut('parts',p);}
+  S.meta.seedWx=1;await dbPut('meta',S.meta);
+}
+const isWx=id=>{const p=byId('parts',id);return !!(p&&p.wx);};
+/* シーンの背景を「場所 → 天気・時間帯」の順に並べる */
+const bgIds=sc=>{const a=A_(sc.bg);return[...a.filter(id=>!isWx(id)),...a.filter(isWx)];};
 /* 行動のよく使う部品 */
 const ACT_PRESETS=[['服を持ち上げる','lift up clothes',''],['胸を出す','breast out','']];
 async function seedAct(){
@@ -1618,7 +1643,7 @@ function roleCheck(type,tags){
   out.paren=/\b(girl|boy|man|woman|male|female)\s*\(/i.test(tags||'');
   return out;
 }
-const roleN=p=>{const r=roleCheck(p.type,p.tags);return r.groups.length+(r.count.length?1:0)+(r.paren?1:0);};
+const roleN=p=>{if(p.wx)return 0;/* 天気・時間帯は、光のタグが入っていてよい */const r=roleCheck(p.type,p.tags);return r.groups.length+(r.count.length?1:0)+(r.paren?1:0);};
 /* 反対の意味のタグ。左と右が同じシーン（かっこでまとめる形では同じ人物）にあると知らせる。
    組を足すときは [[左のタグ…],[右のタグ…]] を1行足す */
 const OPP=[
@@ -1628,6 +1653,8 @@ const OPP=[
   [['looking at viewer'],['looking away','looking at another']],
   [['day','daytime','daylight','sunlight'],['night','moonlight']],
   [['indoors'],['outdoors']],
+  [['blue sky'],['night sky','overcast']],
+  [['snowing'],['rain']],
   [['dim lighting','low light','dark room'],['sunlight','daylight']],
   [['close-up','portrait'],['full body','cowboy shot','wide shot','upper body']],
   [['full body'],['cowboy shot','upper body']],
@@ -1729,7 +1756,7 @@ function buildPrompt0(sc,D){
   const OPA=opAutoScene(sc);
   const WHO=whoTags(sc);slots.forEach((s,i)=>s.itr=uniq(WHO.per[i]||[],s.rm));
   const PIC=picTags(sc);slots.forEach((s,i)=>s.pic=uniq(PIC.per[i]||[],[...s.rm,...s.feat,...s.phys,...s.out,...s.pose,...s.act,...s.face,...s.body,...s.other,...s.add]));slots.forEach((s,i)=>s.opa=uniq(OPA.per[i]||[],[...s.rm,...s.feat,...s.phys,...s.out,...s.pose,...s.act,...s.face,...s.body,...s.other,...s.add,...s.pic]));const picS=uniq(PIC.scene,srm);
-  const inter=uniq([...(sc.inter||[]).flatMap(T_),...WHO.g],srm),bg=uniq(A_(sc.bg).flatMap(T_),srm),ang=uniq((sc.angle||[]).flatMap(T_),srm),cam=uniq(A_(sc.camera).flatMap(T_),srm),lit=uniq(T_(sc.light),srm),fx=uniq((sc.fx||[]).flatMap(T_),srm),npP=uniq((sc.np||[]).flatMap(T_),srm),add=uniq(splitTags(sc.add),srm),oth=uniq((sc.other||[]).flatMap(T_),srm),opT=uniq([...OPA.scene],srm),style=uniq(A_(sc.style).flatMap(T_),srm);
+  const inter=uniq([...(sc.inter||[]).flatMap(T_),...WHO.g],srm),bg=uniq(bgIds(sc).flatMap(T_),srm),ang=uniq((sc.angle||[]).flatMap(T_),srm),cam=uniq(A_(sc.camera).flatMap(T_),srm),lit=uniq(T_(sc.light),srm),fx=uniq((sc.fx||[]).flatMap(T_),srm),npP=uniq((sc.np||[]).flatMap(T_),srm),add=uniq(splitTags(sc.add),srm),oth=uniq((sc.other||[]).flatMap(T_),srm),opT=uniq([...OPA.scene],srm),style=uniq(A_(sc.style).flatMap(T_),srm);
   const loras=[],trig=[];
   for(const l of sc.loras||[]){
     const p=P_(l.id);if(!p)continue;
@@ -1803,7 +1830,8 @@ function buildPrompt0(sc,D){
     /* 立ち位置がわかる人物は「On the left is …」の形（立ち位置のタグは文の頭に入れたので、説明からは外す） */
     if(slots.length>1)ordI.forEach((i,j)=>{const s=slots[i],sd=(OPA.side||[])[i];if(sd)s.opa=s.opa.filter(t=>t!==DP_SIDE[sd]);
       S2.push(sent([`${sd?(sd==='center'?'In the center is':`On the ${sd} is`):`The ${ORD[j]||(j+1)+'th'} is`} ${head(s)}`,...details(s)].join(', ')));});
-    const bgx=A_(sc.bg).map(TX_).filter(Boolean).join(' '),bgt=bgx||bg.join(', ');if(bgt)S2.push(sent(bgx?bgt:'Background: '+bgt));
+    /* 天気・時間帯（v231）は、場所の背景とは別の文にする（片方だけに文章があっても、もう片方が消えないように） */
+    for(const g of[bgIds(sc).filter(id=>!isWx(id)),bgIds(sc).filter(isWx)]){const bgx=g.map(TX_).filter(Boolean).join(' '),bgt=bgx||uniq(g.flatMap(T_),srm).filter(t=>bg.includes(t)).join(', ');if(bgt)S2.push(sent(bgx?bgt:'Background: '+bgt));}
     if(add.length)S2.push(sent(add.join(', ')));
     if(oth.length)S2.push(sent(oth.join(', ')));
     if(opT.length)S2.push(sent(opT.join(', ')));
@@ -2174,7 +2202,8 @@ function pRecSort(ps){
 const starFirst=(ps,type)=>type==='face'?ps:[...ps.filter(p=>p.star),...ps.filter(p=>!p.star)];
 const starMk=(p,type)=>p.star&&type!=='face'?'<b class="pst" aria-label="★付き">★</b>':'';
 function pUse(id){if(!id||id==='__new')return;S.meta.pUsed=S.meta.pUsed||{};S.meta.pUsed[vBase(id)]=Date.now();dbPut('meta',S.meta);}
-function chipSel(label,type,arr,attrs){arr=A_(arr);const ps=starFirst(pRecSort(S.parts.filter(p=>p.type===type)),type);
+/* wx=true は「天気・時間帯」の欄（v231）。背景の部品のうち p.wx のあるものだけを、ボタンで並べる */
+function chipSel(label,type,arr,attrs,wx){arr=A_(arr);const ps=wx?S.parts.filter(p=>p.type===type&&p.wx).sort((a,b)=>a.wx-b.wx||(a.name||'').localeCompare(b.name||'','ja')):starFirst(pRecSort(S.parts.filter(p=>p.type===type&&!(type==='bg'&&p.wx))),type);
   /* 派生のある部品を選ぶと、下に「基本・派生」のボタンが出る */
   const selOf=p=>arr.find(x=>vBase(x)===p.id);
   const vrow=ps.filter(p=>(p.vars||[]).length&&selOf(p)).map(p=>{const cur=selOf(p);
@@ -2189,16 +2218,16 @@ function chipSel(label,type,arr,attrs){arr=A_(arr);const ps=starFirst(pRecSort(S
       return `<button type="button" class="${cur?'on':''}" ${attrs} data-pid="${p.id}" title="${esc(p.tags||'')}">${cur?'<em class="ck" aria-hidden="true">✓</em>':''}<span class="gi" ${giSt(im)}>${giSt(im)?'':type==='bg'?esc(p.name||'名前なし'):'画像なし'}</span><small>${cur?'✓ ':''}${ccMk(p)}${starMk(p,type)}${esc(v?v.name:(p.name||'名前なし'))}</small></button>`;};
   const newT=`<button type="button" class="new" ${attrs} data-pid="__new"><span class="gi">＋</span><small>登録</small></button>`;
   /* 背景・カメラ位置（v226）：上から6個（と、選んでいるもの）だけを出し、ほかは「▼ ほかの○○」を押すと開く（このシーンを開いている間は開いたまま） */
-  const LIM=(type==='bg'||type==='angle')?6:0,mOp=!!(cur()&&(cur().more||{})[type]);
+  const LIM=!wx&&(type==='bg'||type==='angle')?6:0,mOp=!!(cur()&&(cur().more||{})[type]);
   const vis=LIM&&ps.length>LIM?ps.filter((p,i)=>i<LIM||selOf(p)):ps,rest=ps.filter(p=>!vis.includes(p));
   const moreB=rest.length?`<button type="button" class="btn ghost bgmore" data-more="${type}" aria-expanded="${mOp}">${mOp?`▲ ほかの${label}をたたむ`:`▼ ほかの${label}（${rest.length}）`}</button>`:'';
   /* 背景（v192）：直近で使った3つと、選んでいるものだけを出す。ほかは「ほかの背景」を押すと開く（このシーンを開いている間は開いたまま） */
   /* 背景・カメラ位置・構図の「直近で使った3つだけを出す」は、v218 でやめた（すべて出す） */
   const tgB=p=>{const cur=selOf(p),v=cur&&cur!==p.id?P_(cur):null;
     return `<button type="button" class="tg ${cur?'on':''}" ${attrs} data-pid="${p.id}">${cur?'✓ ':''}${ccMk(p)}${starMk(p,type)}${esc(v?v.name:(p.name||'名前なし'))}${(p.vars||[]).length&&!cur?' <small class="vn">＋派生</small>':''}</button>`;};
-  if(GRID_ALL.includes(type)||(IMG_TYPES.includes(type)&&ps.some(p=>p.img)))return `<div class="f cat" ${catAttr(type)}><span>${pic(type)}${label}（いくつでも・長押しで直す）</span>${selBar}<div class="pgrid${type==='bg'?'':' fgrid'}${has}">${vis.map(tile).join('')}${newT}</div>${moreB}${mOp&&rest.length?`<div class="pgrid${type==='bg'?'':' fgrid'} bgrest${has}">${rest.map(tile).join('')}</div>`:''}${vrow}
+  if(!wx&&GRID_ALL.includes(type)||!wx&&(IMG_TYPES.includes(type)&&ps.some(p=>p.img)))return `<div class="f cat" ${catAttr(type)}><span>${pic(type)}${label}（いくつでも・長押しで直す）</span>${selBar}<div class="pgrid${type==='bg'?'':' fgrid'}${has}">${vis.map(tile).join('')}${newT}</div>${moreB}${mOp&&rest.length?`<div class="pgrid${type==='bg'?'':' fgrid'} bgrest${has}">${rest.map(tile).join('')}</div>`:''}${vrow}
     ${ps.length&&!ps.some(p=>p.img||giSt(p))?`<span class="hint">${(PT[type]||{}).label||''}の部品を長押しして「見本の画像」に画像を入れると（貼り付けもできます）、ここに画像が出ます。</span>`:''}</div>`;
-  return `<div class="f cat" ${catAttr(type)}><span>${pic(type)}${label}（いくつでも・長押しで直す）</span>${selBar}<div class="tgs${has}">${vis.map(tgB).join('')}<button type="button" class="tg new" ${attrs} data-pid="__new">＋ 登録</button></div>${moreB}${mOp&&rest.length?`<div class="tgs bgrest${has}">${rest.map(tgB).join('')}</div>`:''}${vrow}</div>`;}
+  return `<div class="f cat" ${catAttr(type)}><span>${wx?'<i class="pic" aria-hidden="true">🌦️</i>':pic(type)}${label}（いくつでも・長押しで直す）</span>${selBar}<div class="tgs${has}">${vis.map(tgB).join('')}<button type="button" class="tg new" ${attrs} data-pid="__new">＋ 登録</button></div>${moreB}${mOp&&rest.length?`<div class="tgs bgrest${has}">${rest.map(tgB).join('')}</div>`:''}${vrow}</div>`;}
 let wSel=null;
 /* ===== シーンの画面の欄をたたむ =====
    見出し（プロンプト・人物・絡み・背景など）を押すと、たたむ・ひらく。人物は1人ずつたためる。
@@ -2298,6 +2327,8 @@ function vScene(c){
 
   <div class="sec"><h2 data-ic="🏞️" style="--c:#22a34a">背景 <small>背景・光・エフェクト・その他</small></h2>
     ${chipSel('背景','bg',A_(sc.bg),'data-chip="bg"')}
+    ${chipSel('天気・時間帯','bg',A_(sc.bg),'data-chip="bg" data-wx="1"',true)}
+    <p class="hint" style="margin:-4px 0 10px">上の背景に重ねて使います。部屋の中の背景のときは、選んだあとに出る「室内」を押してください。</p>
     ${partSel('光','light',sc.light,'data-scf="light"')}
     ${chipSel('エフェクト・動き','fx',sc.fx,'data-chip="fx"')}
     ${chipSel('その他','other',sc.other,'data-chip="other"')}
@@ -2473,7 +2504,7 @@ function vScene(c){
     /* 派生を選ぶ */
     if(b.dataset.vb){setArr([...new Set(arr().map(x=>vBase(x)===b.dataset.vb?b.dataset.vid:x))]);save('scenes',sc);render(true);return;}
     const lkMsg=r=>{const m=[];if(r.add)m.push(`絡みの設定を ${r.add} 件呼び出しました`);if(r.slots)m.push(`人物を ${r.slots} 人足しました`);if(r.rep&&r.rep.length)m.push(`${r.rep.join('・')}に置きかえました`);if(m.length)toast(m.join('。'));};
-    if(b.dataset.pid==='__new'){openPart(null,kind,p=>{if(p){setArr([...arr(),p.id]);saveNow('scenes',sc);}render(true);});return;}
+    if(b.dataset.pid==='__new'){openPart(null,kind,p=>{if(p){if(b.dataset.wx){const q=byId('parts',p.id)||p;q.wx=99;saveNow('parts',q);}setArr([...arr(),p.id]);saveNow('scenes',sc);}render(true);});return;}
     const id=b.dataset.pid,a=arr(),cur=a.find(x=>vBase(x)===id);
     /* 絡みを外す：一緒に選んだ部品も外すか聞く */
     if(false&&kind==='inter'&&cur){const L=unlinkList(sc,cur);if(L.length&&confirm(`この絡みで呼び出した設定も外しますか？\n\n${L.map(lkName).join('\n')}\n\n「キャンセル」なら、絡みだけを外します。`))removeLinks(sc,L);}
@@ -3869,7 +3900,7 @@ function openGalItem(x){
 const ORD_TYPES=['face','bg'];
 let pReorder=false;
 function vPGrid(t,T){
-  const list=pRecSort(S.parts.filter(p=>p.type===t));const R=pReorder;
+  const list=pRecSort(S.parts.filter(p=>p.type===t));if(t==='bg')list.sort((a,b)=>(a.wx||0)-(b.wx||0));const R=pReorder;
   view.innerHTML=`
   ${R?'':mergeBanner(t)+simBanner(t)}<p class="hint" style="margin:0 0 12px">${R?'画像を指でつかんで、置きたい所まで動かしてください。終わったら「✓ 完了」を押します。':esc(T.hint)+'（押すと直せます）'}</p>
   ${list.length?`<div class="pgrid${t==='face'?' fgrid':''} plgrid${R?' reord':''}" id="plGrid">${list.map(p=>`<div class="gwrap" data-oid="${p.id}"><button type="button" class="gbtn" data-id="${p.id}" aria-label="${esc(p.name||'名前なし')}" title="${esc(p.tags||'')}"><span class="gi" ${p.img?`style="${cropBg(p)}"`:''}>${p.img?'':(t==='face'?'画像なし':esc(p.name||'名前なし'))}</span><small>${esc(p.name||'名前なし')}${(p.vars||[]).length?`（派生${p.vars.length}）`:''}</small></button>${R?'':starMini(p,`data-pstar="${p.id}"`)}</div>`).join('')}</div>`
@@ -4165,7 +4196,7 @@ function openPart(id,type,onSave){
     return o;};
   /* ぶつかりやすいタグを知らせる。「○○の部品に分ける」は、保存したときに部品を作り、この部品を使っているシーンにも付ける */
   const splits=[];
-  const drawRole=()=>{const box=$('#pRole');if(!box)return;const r=roleCheck(p.type,$('#pTags').value);const h=[];const C=t=>`<code>${esc(t)}</code>`;
+  const drawRole=()=>{const box=$('#pRole');if(!box)return;const r=roleCheck(p.wx?'other':p.type,$('#pTags').value);const h=[];const C=t=>`<code>${esc(t)}</code>`;
     for(const g of r.groups)h.push(`<div class="dup"><div class="dt">${CATI[g.cat]||''} ${PT[g.cat].label}のタグ：${g.tags.map(C).join(' ')}</div><span class="ds">${PT[p.type].label}の部品に入っていると、シーンで選んだ${PT[g.cat].label}の部品とぶつかりやすくなります。</span><div class="row"><button type="button" class="btn sm" data-split="${g.cat}">${PT[g.cat].label}の部品に分ける</button></div></div>`);
     if(r.count.length)h.push(`<div class="dup"><div class="dt">人数のタグ：${r.count.map(C).join(' ')}</div><span class="ds">人数のタグ（1girl など）は、シーンの人物から自動で付きます。部品に書くと二重になります（タグの形では自動で外します）。</span><div class="row"><button type="button" class="btn sm" data-rmcount="1">タグから外す</button></div></div>`);
     if(r.paren)h.push(`<div class="dup"><div class="dt">人物ごとのかっこ（boy(…) など）</div><span class="ds">部品の中にかっこの書き方を入れると、プロンプトの形がくずれます。中のタグは、それぞれの人物の部品か、シーンの人物の「足すタグ」に入れてください。</span></div>`);
