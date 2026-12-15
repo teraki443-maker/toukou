@@ -1011,7 +1011,7 @@ const FMT={
 
 /* ========== データベース（IndexedDB） ========== */
 let db=null;
-const APP_VER='v234';/* sw.js の VERSION と同じにする */
+const APP_VER='v235';/* sw.js の VERSION と同じにする */
 const STORES=['parts','scenes','works','images','meta','fonts','stamps'];
 function openDB(){return new Promise((res,rej)=>{const r=indexedDB.open('manga4koma',3);r.onupgradeneeded=()=>{const d=r.result;for(const s of STORES)if(!d.objectStoreNames.contains(s))d.createObjectStore(s,{keyPath:'id'});};r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error);});}
 function tx(store,mode,fn){return new Promise((res,rej)=>{if(!db)return res(undefined);const t=db.transaction(store,mode);const req=fn(t.objectStore(store));let out;if(req)req.onsuccess=()=>{out=req.result;};t.oncomplete=()=>res(out);t.onerror=()=>rej(t.error);t.onabort=()=>rej(t.error);});}
@@ -2281,7 +2281,7 @@ function vScene(c){
   const loraParts=starFirst(S.parts.filter(p=>p.type==='lora'),'lora');
   const u=usedIn(sc.id);
   view.innerHTML=`
-  ${sc.star?'<p class="hint scstarh">${starTx(sc)} このシーンは変わりません。直すと、直したものが「（コピー）」の付いた新しいシーンとして保存されます（名前を変えたときは、その名前で）。</p>':''}
+  ${sc.star?'<p class="hint scstarh">'+starTx(sc)+' このシーンは変わりません。直すと、直したものが「（コピー）」の付いた新しいシーンとして保存されます（名前を変えたときは、その名前で）。</p>':''}
   <label class="f"><span>シーンの名前</span><input id="sTitle" value="${esc(sc.title)}" placeholder="例：ビーチで振り向くミカ"></label>
   <label class="f"><span>フォルダ</span><select id="sFolder"><option value="">（フォルダなし）</option>${scfList().map(f=>`<option value="${esc(f.id)}"${sc.folder===f.id?' selected':''}>📁 ${esc(f.name)}</option>`).join('')}<option value="__new">＋ 新しいフォルダ…</option></select></label>
   <label class="f"><span>向いている場面（いくつでも）</span><div class="rolepick">${ROLE.map((r,i)=>`<button class="r${i} ${sc.roles.includes(r)?'on':''}" data-role="${r}">${r}</button>`).join('')}</div></label>
@@ -2548,7 +2548,7 @@ function vScene(c){
   $('#addImg').onchange=async e=>{const files=[...e.target.files];if(!files.length)return;toast('画像を取り込んでいます…');for(const f of files){try{const id=await addImage(f);sc.images.push(id);recordSnap(sc,id);}catch(_){toast('取り込めない画像がありました');}}await saveNow('scenes',sc);render(true);toast(files.length+'枚を追加しました');};
   $$('[data-imgi]',view).forEach(b=>b.onclick=()=>openImage(sc,+b.dataset.imgi));
   /* 複製・削除 */
-  $('#sDup').onclick=async()=>{const n=JSON.parse(JSON.stringify(sc));n.id=uid();n.title=(sc.title||'無題のシーン')+'（コピー）';n.images=[];n.created=Date.now();S.scenes.push(n);await saveNow('scenes',n);stack.pop();history.replaceState({n:stack.length+1},'');stack.push({v:'scene',id:n.id});render();toast('複製しました。変えたいところだけ直してください');};
+  $('#sDup').onclick=async()=>{const n=JSON.parse(JSON.stringify(sc));n.id=uid();n.title=(sc.title||'無題のシーン')+'（コピー）';n.star=false;/* ★は写さない（v235。写すと、直すたびにまたコピーができる） */n.images=[];n.created=Date.now();S.scenes.push(n);await saveNow('scenes',n);stack.pop();history.replaceState({n:stack.length+1},'');stack.push({v:'scene',id:n.id});render();toast('複製しました。変えたいところだけ直してください');};
   starEdWire('scenes',sc,null,view,'#sDel');
   if(!scSeen.has(c)){scSeen.add(c);if(sc.star)scLock[sc.id]=JSON.stringify(sc);}
   $('#sDel').onclick=async()=>{if(sc.star){toast(STAR_MSG);return;}const uu=usedIn(sc.id);if(!confirm(uu.length?`このシーンは ${uu.length} か所の作品で使っています。削除すると作品からも外れます。削除しますか？`:'このシーンを削除しますか？'))return;
@@ -3959,7 +3959,7 @@ function vPList(c){
   /* 複製：画像・3Dのポーズ・頭肩胸の位置・タグなどをそのまま写した新しい部品を作り、開く */
   $$('[data-pdup]',view).forEach(b=>b.onclick=async()=>{const src=P_(b.dataset.pdup);if(!src)return;
     const n=Object.assign(JSON.parse(JSON.stringify(Object.assign({},src,{img:null}))),{img:src.img||null});
-    n.id=uid();n.name=(src.name||'深度ポーズ')+'（コピー）';n.created=Date.now();delete n.updated;
+    n.id=uid();n.name=(src.name||'深度ポーズ')+'（コピー）';n.star=false;n.created=Date.now();delete n.updated;
     S.parts.push(n);await saveNow('parts',n);toast('「'+n.name+'」を作りました');render(true);setTimeout(()=>openPart(n.id,null,()=>render(true)),120);});
   $('#newPart').onclick=()=>openPart(null,t,()=>render(true));
   mergeWire(t);simWire(t);if(t==='depth')dpListWire();
@@ -4239,7 +4239,7 @@ function openPart(id,type,onSave){
     for(const x of splits){const n={id:uid(),type:x.cat,name:`${p.name||'部品'}の${PT[x.cat].label}`,tags:x.tags.join(', '),subject:'',weight:'',loraName:'',neg:'',memo:`「${p.name||''}」から分けた部品`,text:'',created:Date.now()};S.parts.push(n);await saveNow('parts',n);
       const r=src?await attach(p.id,n):{add:0,skip:0};msg.push(`${PT[x.cat].label}の部品「${n.name}」を作りました`+(r.add?`（${r.add} 件のシーンに付けました）`:'')+(r.skip?`。${r.skip} 件のシーンは、${PT[x.cat].label}がすでに選ばれているので、そのままです`:''));}
     closeSheet();onSave&&onSave(p);toast(msg.length?msg.join('。'):'保存しました');};
-  const dp=$('#pDup');if(dp)dp.onclick=async()=>{const n=read(Object.assign(JSON.parse(JSON.stringify(Object.assign({},p,{img:null}))),{img:p.img||null}));n.id=uid();n.name+='（コピー）';S.parts.push(n);await saveNow('parts',n);closeSheet();setTimeout(()=>openPart(n.id,null,onSave),30);};
+  const dp=$('#pDup');if(dp)dp.onclick=async()=>{const n=read(Object.assign(JSON.parse(JSON.stringify(Object.assign({},p,{img:null}))),{img:p.img||null}));n.id=uid();n.name+='（コピー）';n.star=false;S.parts.push(n);await saveNow('parts',n);closeSheet();setTimeout(()=>openPart(n.id,null,onSave),30);};
   const dl=$('#pDel');if(dl)dl.onclick=async()=>{if(src&&src.star){toast(STAR_MSG);return;}if(!confirm(used?`この部品は ${used} 件のシーンで使っています。削除すると、そのシーンからも外れます。削除しますか？`:'この部品を削除しますか？'))return;
     /* 絡みを消すときは、使っているシーンで一緒に選んだ部品も外すか聞く */
     if(p.type==='inter'&&src&&(src.links||[]).length){const hit=S.scenes.map(s=>[s,(s.inter||[]).filter(x=>vBase(x)===p.id).flatMap(x=>unlinkList(s,x))]).filter(x=>x[1].length);
