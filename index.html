@@ -648,6 +648,7 @@ body.editing #toast{bottom:calc(24px + env(safe-area-inset-bottom))}
 .swrap{position:relative}#slist .swrap{height:100%}
 .swrap .pstar{top:9px;right:9px;width:30px;height:30px;border-radius:50%;background:rgba(0,0,0,.42);color:#fff;font-size:18px}
 .swrap .pstar.on{color:#ffcc00}
+.plgrid .gwrap .pstar.s2{width:auto;padding:0 8px;border-radius:15px;font-size:15px;letter-spacing:-1px}.pwrap .pstar.s2{font-size:16px;letter-spacing:-1px;white-space:nowrap}
 .swrap .pstar.s2{width:auto;padding:0 8px;border-radius:15px;letter-spacing:-1px}/* ★★（v232） */
 .scstarh{border:1px solid #e0a800;background:#fff8dc;color:#7a5a00;border-radius:10px;padding:8px 10px;margin:0 0 10px}
 .estar.on{border-color:#e0a800;color:#a87800;background:#fff8dc}
@@ -1010,7 +1011,7 @@ const FMT={
 
 /* ========== データベース（IndexedDB） ========== */
 let db=null;
-const APP_VER='v232';/* sw.js の VERSION と同じにする */
+const APP_VER='v233';/* sw.js の VERSION と同じにする */
 const STORES=['parts','scenes','works','images','meta','fonts','stamps'];
 function openDB(){return new Promise((res,rej)=>{const r=indexedDB.open('manga4koma',3);r.onupgradeneeded=()=>{const d=r.result;for(const s of STORES)if(!d.objectStoreNames.contains(s))d.createObjectStore(s,{keyPath:'id'});};r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error);});}
 function tx(store,mode,fn){return new Promise((res,rej)=>{if(!db)return res(undefined);const t=db.transaction(store,mode);const req=fn(t.objectStore(store));let out;if(req)req.onsuccess=()=>{out=req.result;};t.oncomplete=()=>res(out);t.onerror=()=>rej(t.error);t.onabort=()=>rej(t.error);});}
@@ -1274,13 +1275,16 @@ function save(kind,obj){if(kind==='scenes')scStarFork(obj);if(kind==='works'&&cH
 function flush(){const items=[...pending.values()];pending.clear();for(const[k,o]of items)dbPut(k,o).catch(()=>toast('保存できませんでした'));}
 /* ★（v154）：部品（深度ポーズ・OpenPose も）とシーンに付ける。付いているものは削除できない（重なった部品をまとめるときも消さない）。o.star に入り、同期される */
 const STAR_MSG='★が付いているので削除できません。★を外してから削除してください';
-/* ★の数（v232）：シーンは2つまで付けられる。o.star は、なし＝false、★＝true、★★＝2（古い版の端末でも★付きとして扱われる）。部品は今までどおり1つ */
-const starLv=o=>o&&o.star?(+o.star>=2?2:1):0,starMax=o=>S.scenes.includes(o)?2:1;
+/* ★の数（v232・部品は v233）：シーンも部品も2つまで付けられる。o.star は、なし＝false、★＝true、★★＝2（古い版の端末でも★付きとして扱われる）。一覧・シーンの欄では★の多い順に並べる */
+const starLv=o=>o&&o.star?(+o.star>=2?2:1):0,starMax=()=>2;
 const starTx=o=>'★'.repeat(starLv(o))||'☆';
 const starAria=o=>{const n=starLv(o);return !n?'★を付ける（削除できなくなります）':n<starMax(o)?'★を2つにする（今は1つ）':'★を外す';};
 const starMini=(o,attr)=>`<button type="button" class="pstar${o.star?' on':''}${starLv(o)>1?' s2':''}" ${attr} aria-pressed="${o.star?'true':'false'}" aria-label="${starAria(o)}">${starTx(o)}</button>`;
 function starMiniUp(b,o){b.classList.toggle('on',!!o.star);b.classList.toggle('s2',starLv(o)>1);b.textContent=starTx(o);b.setAttribute('aria-pressed',o.star?'true':'false');b.setAttribute('aria-label',starAria(o));}
-async function starFlip(kind,o,copy){const n=starLv(o);o.star=!n?true:n<starMax(o)?n+1:false;if(copy)copy.star=o.star;await saveNow(kind,o);toast(!o.star?'★を外しました':starLv(o)>1?'★★にしました（いちばん上に並びます）':starMax(o)>1?'★を付けました（もう一度押すと★★）':'★を付けました（削除できなくなります）');}
+async function starFlip(kind,o,copy){const n=starLv(o);o.star=!n?true:n<starMax(o)?n+1:false;if(copy)copy.star=o.star;await saveNow(kind,o);toast(!o.star?'★を外しました':starLv(o)>1?'★★にしました':starMax(o)>1?'★を付けました（もう一度押すと★★）':'★を付けました（削除できなくなります）');}
+/* 一覧で★を押したとき：続けて押せるように、押し終わって1.5秒たってから fn で並べ直す */
+let starT=0;
+function starLater(b,fn){clearTimeout(starT);starT=setTimeout(()=>{if(b.isConnected&&!$('#sheet').classList.contains('open'))fn();},1500);}
 /* 編集の画面：★のボタン（data-estar）と、削除のボタンを押せなくする */
 const starEd=o=>`<button type="button" class="btn ghost estar" data-estar></button>`;
 function starEdWire(kind,o,copy,root,delSel){const b=$('[data-estar]',root);if(!b)return;const d=delSel?$(delSel,root):null,h=$('[data-estarh]',root);
@@ -1676,7 +1680,7 @@ function partSig(p){const n=x=>splitTags(x).map(norm).join(',');return JSON.stri
 function dupParts(type){const m=new Map();for(const p of S.parts){if(p.img||(type&&p.type!==type))continue;const k=partSig(p);if(!m.has(k))m.set(k,[]);m.get(k).push(p);}return[...m.values()].filter(g=>g.length>1);}
 async function mergeDupParts(type){
   const map={};
-  for(const g of dupParts(type)){g.sort((a,b)=>partUsage(b.id)-partUsage(a.id)||(a.created||0)-(b.created||0));g.sort((a,b)=>(+!!b.star)-(+!!a.star));for(const x of g.slice(1))if(!x.star)map[x.id]=g[0].id;}
+  for(const g of dupParts(type)){g.sort((a,b)=>partUsage(b.id)-partUsage(a.id)||(a.created||0)-(b.created||0));g.sort((a,b)=>starLv(b)-starLv(a));for(const x of g.slice(1))if(!x.star)map[x.id]=g[0].id;}
   const R=id=>{const b=vBase(id);return map[b]?map[b]+String(id).slice(b.length):id;},RA=a=>[...new Set(A_(a).map(R))];
   const fix=s=>{for(const c of s.chars||[]){for(const f of['chara'])if(c[f])c[f]=R(c[f]);for(const f of['outfit','action','body','phys','act','other','face'])if(c[f]!=null)c[f]=Array.isArray(c[f])?RA(c[f]):R(c[f]);if(c.pic&&c.pic.pose)c.pic.pose=R(c.pic.pose);}
     for(const f of['light','openpose'])if(s[f])s[f]=R(s[f]);if(s.bg!=null)s.bg=Array.isArray(s.bg)?RA(s.bg):R(s.bg);if(s.style!=null)s.style=Array.isArray(s.style)?RA(s.style):R(s.style);for(const f of['inter','angle','fx','np','negp','other'])if(Array.isArray(s[f]))s[f]=RA(s[f]);if(s.camera!=null)s.camera=Array.isArray(s.camera)?RA(s.camera):R(s.camera);
@@ -1877,7 +1881,7 @@ addEventListener('popstate',()=>{
 });
 function setTab(t){flush();const extra=stack.length-1;tab=t;stack=[{v:t}];if(extra>0){ignorePop++;history.go(-extra);}render();}
 $('#back').onclick=goBack;
-$('#syncBtn').onclick=()=>{if(SY.state==='err'||SY.state==='offline'){SY.canon=null;syncSoon(0);}setTab('settings');};
+$('#syncBtn').onclick=()=>{if(SY.state==='err'||SY.state==='offline'){SY.canon=null;SY.held=null;syncSoon(0);}setTab('settings');};
 $$('#tabs button').forEach(b=>b.onclick=()=>setTab(b.dataset.tab));
 function setHead(t){$('#ttl').textContent=t;$('#back').hidden=stack.length<=1;const n=$('#hnav');n.hidden=true;n.innerHTML='';}
 function render(keep){
@@ -2159,7 +2163,7 @@ function vScenes(c){
 }
 
 /* ========== シーンの編集 ========== */
-function opts(type,sel){const ps=starFirst(pRecSort(S.parts.filter(p=>p.type===type)),type);return `<option value="">（なし）</option>${ps.map(p=>`<option value="${p.id}"${p.id===sel?' selected':''}>${p.star&&type!=='face'?'★ ':''}${esc(p.name||'名前なし')}${(p.vars||[]).length?'（派生あり）':''}</option>`+(p.vars||[]).map(v=>`<option value="${p.id}${VSEP}${v.id}"${p.id+VSEP+v.id===sel?' selected':''}>　└ ${esc(v.name||'派生')}</option>`).join('')).join('')}<option value="__new">＋ 新しく登録…</option>`;}
+function opts(type,sel){const ps=starFirst(pRecSort(S.parts.filter(p=>p.type===type)),type);return `<option value="">（なし）</option>${ps.map(p=>`<option value="${p.id}"${p.id===sel?' selected':''}>${p.star&&type!=='face'?starTx(p)+' ':''}${esc(p.name||'名前なし')}${(p.vars||[]).length?'（派生あり）':''}</option>`+(p.vars||[]).map(v=>`<option value="${p.id}${VSEP}${v.id}"${p.id+VSEP+v.id===sel?' selected':''}>　└ ${esc(v.name||'派生')}</option>`).join('')).join('')}<option value="__new">＋ 新しく登録…</option>`;}
 /* 部品の種類ごとの色（シーンの欄と部品の一覧で同じ色を使う） */
 const CATC={add:'#9ca3af',pic:'#0d9488',act:'#f43f5e',chara:'#3b82f6',phys:'#0ea5a4',outfit:'#8b5cf6',action:'#f97316',face:'#ec4899',body:'#ef4444',inter:'#d946ef',bg:'#22a34a',angle:'#6366f1',camera:'#0891b2',light:'#eab308',fx:'#84cc16',np:'#64748b',negp:'#b91c1c',other:'#78716c',openpose:'#0f766e',depth:'#334155',lead:'#f59e0b',style:'#a16207',lora:'#475569'};
 /* 長押し：0.5秒押し続けたら fn を呼ぶ。そのあとの「押した」はなかったことにする */
@@ -2207,11 +2211,11 @@ function pRecSort(ps){
     if(oa&&ob)return a.ord-b.ord;if(oa!==ob)return oa?1:-1;return(b.created||0)-(a.created||0)||(a.name||'').localeCompare(b.name||'','ja');});
   return ps.sort((a,b)=>ccN(a)-ccN(b)||(a.name||'').localeCompare(b.name||'','ja'));}
 /* ★を先に（v196）：シーンで部品を選ぶとき、表情以外は★付きの部品を前に出す（★どうし・★なしどうしは今までの並び） */
-const starFirst=(ps,type)=>type==='face'?ps:[...ps.filter(p=>p.star),...ps.filter(p=>!p.star)];
-const starMk=(p,type)=>p.star&&type!=='face'?'<b class="pst" aria-label="★付き">★</b>':'';
+const starFirst=(ps,type)=>type==='face'?ps:[2,1,0].flatMap(n=>ps.filter(p=>starLv(p)===n));/* v233：★★ → ★ → なし */
+const starMk=(p,type)=>p.star&&type!=='face'?`<b class="pst" aria-label="★付き">${starTx(p)}</b>`:'';
 function pUse(id){if(!id||id==='__new')return;S.meta.pUsed=S.meta.pUsed||{};S.meta.pUsed[vBase(id)]=Date.now();dbPut('meta',S.meta);}
 /* wx=true は「天気・時間帯」の欄（v231）。背景の部品のうち p.wx のあるものだけを、ボタンで並べる */
-function chipSel(label,type,arr,attrs,wx){arr=A_(arr);const ps=wx?S.parts.filter(p=>p.type===type&&p.wx).sort((a,b)=>a.wx-b.wx||(a.name||'').localeCompare(b.name||'','ja')):starFirst(pRecSort(S.parts.filter(p=>p.type===type&&!(type==='bg'&&p.wx))),type);
+function chipSel(label,type,arr,attrs,wx){arr=A_(arr);const ps=wx?S.parts.filter(p=>p.type===type&&p.wx).sort((a,b)=>starLv(b)-starLv(a)||a.wx-b.wx||(a.name||'').localeCompare(b.name||'','ja')):starFirst(pRecSort(S.parts.filter(p=>p.type===type&&!(type==='bg'&&p.wx))),type);
   /* 派生のある部品を選ぶと、下に「基本・派生」のボタンが出る */
   const selOf=p=>arr.find(x=>vBase(x)===p.id);
   const vrow=ps.filter(p=>(p.vars||[]).length&&selOf(p)).map(p=>{const cur=selOf(p);
@@ -2244,9 +2248,9 @@ let wSel=null;
 /* たたんだ欄の中で選んでいるもの（部品の名前・足すタグ）を短く並べる */
 function foldSum(el){const a=[];
   $$('select',el).forEach(x=>{if(x.value){const o=x.options[x.selectedIndex],pp=P_(x.value);if(pp)a.push(pp.name||'名前なし');else if(o)a.push(o.textContent.trim());}});
-  $$('.tg.on:not(.new)',el).forEach(x=>a.push(x.textContent.replace(/^✓\s*/,'').replace(/^★/,'').trim()));
+  $$('.tg.on:not(.new)',el).forEach(x=>a.push(x.textContent.replace(/^✓\s*/,'').replace(/^★+/,'').trim()));
   $$('.pgrid button.on[data-pov]:not([data-pov=""]) small',el).forEach(x=>a.push('pov：'+x.textContent.trim()));/* pov（v226） */
-  $$('.pgrid button.on[data-pid] small',el).forEach(x=>a.push(x.textContent.replace(/^✓\s*/,'').replace(/^★/,'').trim()));
+  $$('.pgrid button.on[data-pid] small',el).forEach(x=>a.push(x.textContent.replace(/^✓\s*/,'').replace(/^★+/,'').trim()));
   $$('input[data-t="add"],input[data-st="add"]',el).forEach(x=>{if(x.value.trim())a.push('＋'+x.value.trim());});
   $$('input[data-lora]:checked',el).forEach(x=>{const n=x.closest('.lrow');const ln=n&&$('.ln',n);if(ln)a.push([...ln.childNodes].filter(n=>n.nodeName!=='SMALL'&&n.nodeName!=='B').map(n=>n.textContent).join('').trim());});
   $$('.im img',el).length&&a.push(`画像 ${$$('.im img',el).length} 枚`);
@@ -3908,7 +3912,7 @@ function openGalItem(x){
 const ORD_TYPES=['face','bg'];
 let pReorder=false;
 function vPGrid(t,T){
-  const list=pRecSort(S.parts.filter(p=>p.type===t));if(t==='bg')list.sort((a,b)=>(a.wx||0)-(b.wx||0));const R=pReorder;
+  const R=pReorder;let list=pRecSort(S.parts.filter(p=>p.type===t));if(t==='bg')list.sort((a,b)=>(a.wx||0)-(b.wx||0));if(!R)list=starFirst(list,t);/* 並び替えの間は、★で並べない */
   view.innerHTML=`
   ${R?'':mergeBanner(t)+simBanner(t)}<p class="hint" style="margin:0 0 12px">${R?'画像を指でつかんで、置きたい所まで動かしてください。終わったら「✓ 完了」を押します。':esc(T.hint)+'（押すと直せます）'}</p>
   ${list.length?`<div class="pgrid${t==='face'?' fgrid':''} plgrid${R?' reord':''}" id="plGrid">${list.map(p=>`<div class="gwrap" data-oid="${p.id}"><button type="button" class="gbtn" data-id="${p.id}" aria-label="${esc(p.name||'名前なし')}" title="${esc(p.tags||'')}"><span class="gi" ${p.img?`style="${cropBg(p)}"`:''}>${p.img?'':(t==='face'?'画像なし':esc(p.name||'名前なし'))}</span><small>${esc(p.name||'名前なし')}${(p.vars||[]).length?`（派生${p.vars.length}）`:''}</small></button>${R?'':starMini(p,`data-pstar="${p.id}"`)}</div>`).join('')}</div>`
@@ -3916,7 +3920,7 @@ function vPGrid(t,T){
   <div class="fabbar">${list.length>1?`<button class="fab ord${R?' on':''}" id="ordBtn">${R?'✓ 完了':'⇅ 並び替え'}</button>`:''}${R?'':`<button class="fab" id="newPart">＋ 新しい${T.label}</button>`}</div>`;
   const ob=$('#ordBtn');if(ob)ob.onclick=()=>{pReorder=!pReorder;if(!pReorder)toast('並びを保存しました');render(true);};
   if(!R){$$('.gbtn',view).forEach(b=>b.onclick=()=>openPart(b.dataset.id,null,()=>render(true)));
-    $$('[data-pstar]',view).forEach(b=>b.onclick=async e=>{e.stopPropagation();const p=P_(b.dataset.pstar);if(!p)return;await starFlip('parts',p);starMiniUp(b,p);});
+    $$('[data-pstar]',view).forEach(b=>b.onclick=async e=>{e.stopPropagation();const p=P_(b.dataset.pstar);if(!p)return;await starFlip('parts',p);starMiniUp(b,p);if(p.type!=='face')starLater(b,()=>render(true));});
     $('#newPart').onclick=()=>openPart(null,t,()=>render(true));mergeWire(t);simWire(t);return;}
   /* 並び替え：つかんだ画像の影を指に付けて動かし、元の画像（うすく表示）を指の下の位置へ入れかえる。画面の上下の端では自動で動く */
   const grid=$('#plGrid');if(!grid)return;
@@ -3940,7 +3944,7 @@ function vPList(c){
   const t=c.t||partTab;partTab=t;const T=PT[t];
   setHead((CATI[t]?CATI[t]+' ':'')+T.label);
   if(ORD_TYPES.includes(t))return vPGrid(t,T);
-  const list=S.parts.filter(p=>p.type===t).sort((a,b)=>(a.name||'').localeCompare(b.name||'','ja'));
+  const list=starFirst(S.parts.filter(p=>p.type===t).sort((a,b)=>(a.name||'').localeCompare(b.name||'','ja')),t);
   view.innerHTML=`
   ${mergeBanner(t)}${simBanner(t)}<p class="hint" style="margin:0 0 12px">${esc(T.hint)}</p>${t==='depth'?dpListTop():''}
   ${list.length?list.map(p=>`<div class="pwrap">${(p=>{const n=partUsage(p.id);const inner=`<small>${n?n+'シーン':'未使用'}</small><b>${esc(p.name||'名前なし')}</b>${roleN(p)?' <span class="chip warn">⚠ ぶつかりやすいタグ</span>':''}${p.type==='chara'?` <span class="chip">${esc(p.subject||'girl')}</span>`:''}${p.type==='lora'?` <span class="chip">重み ${esc(p.weight??'')}</span>`:''}${(p.vars||[]).length?` <span class="chip">派生 ${p.vars.length}</span>`:''}${(p.links||[]).length?` <span class="chip">🔗 呼び出す設定 ${p.links.length}</span>`:''}<div class="ptags">${esc(p.tags)||'<span class="muted">タグなし</span>'}${(p.vars||[]).map(v=>`<br><span class="pvar">└ ${esc(v.name||'派生')}：${esc(v.tags)||'タグなし'}${v.neg?`<span style="color:var(--warn)">／ネガ：${esc(v.neg)}</span>`:''}</span>`).join('')}${p.type!=='negp'&&p.neg?`<br><span style="color:var(--warn)">ネガ：${esc(p.neg)}</span>`:''}</div>`;
@@ -3951,7 +3955,7 @@ function vPList(c){
   <button class="fab" id="newPart">＋ 新しい${T.label}</button>`;
   if(t==='openpose'){$$('img[data-opthumb]',view).forEach(async im=>{const pp=byId('parts',im.dataset.opthumb);if(pp)im.src=await opThumb(pp);});}
   $$('.pitem',view).forEach(b=>b.onclick=()=>openPart(b.dataset.id,null,()=>render(true)));
-  $$('[data-pstar]',view).forEach(b=>b.onclick=async e=>{e.stopPropagation();const p=P_(b.dataset.pstar);if(!p)return;await starFlip('parts',p);starMiniUp(b,p);});
+  $$('[data-pstar]',view).forEach(b=>b.onclick=async e=>{e.stopPropagation();const p=P_(b.dataset.pstar);if(!p)return;await starFlip('parts',p);starMiniUp(b,p);if(p.type!=='face')starLater(b,()=>render(true));});
   /* 複製：画像・3Dのポーズ・頭肩胸の位置・タグなどをそのまま写した新しい部品を作り、開く */
   $$('[data-pdup]',view).forEach(b=>b.onclick=async()=>{const src=P_(b.dataset.pdup);if(!src)return;
     const n=Object.assign(JSON.parse(JSON.stringify(Object.assign({},src,{img:null}))),{img:src.img||null});
@@ -4299,7 +4303,7 @@ function vSettings(){
   $('#exp').onclick=openBackup;
   $('#syncHelp').onclick=openSyncHelp;
   if($('#sySet'))$('#sySet').onclick=openSyncSetup;
-  if($('#syNow'))$('#syNow').onclick=()=>{SY.canon=null;syShow('run');syncNow();};
+  if($('#syNow'))$('#syNow').onclick=()=>{SY.canon=null;SY.held=null;syShow('run');syncNow();};
   if($('#syShare'))$('#syShare').onclick=openSyncShare;
   if($('#syOffB'))$('#syOffB').onclick=syOff;
   $('#impAdd').onchange=e=>{const f=e.target.files[0];if(f)importAll(f,false);e.target.value='';};
@@ -4541,7 +4545,7 @@ async function importAll(file,replace){
   toast('読み込んでいます…');
   try{
     SY.applying=true;let cnt;try{cnt=await mergeIn(data,replace);}finally{SY.applying=false;}
-    syncSoon(1500);
+    SY.canon=null;SY.dirty=true;syncSoon(1500);
     if(replace){toast('読み込みました');render();return;}
     render();
     openSheet(`<h2>読み込みました</h2>
@@ -4559,10 +4563,18 @@ async function importAll(file,replace){
      i-<id>：画像　f-<id>：字体　s-<id>：セリフ画像　g-<id>：3Dの物体（glb）　p-<部品のid>-<直した日時>：部品の見本画像
    ・同期のしかた：data.json を取る → 「合わせる」と同じ決まりでこの端末に入れる → この端末にしかない画像などを送る → data.json を送る。
      ほかの端末が先に data.json を書いていたら（ver が違う）、もう一度やり直す。
-   ・いつ同期するか：開いたとき・編集して4秒たったとき・アプリに戻ったとき・ネットがつながったとき・開いている間は90秒ごと。
+   ・通信を減らすしくみ（v233）
+     - 前に合わせた data.json（SY.text）と ver をこの端末にしまう（meta の id:'syncData'）。開いたときは、変わっていなければ中身を取らない
+     - この端末だけで直したときは、確かめずにすぐ送る（ほかの端末が先に書いていたら conflict になるので、取ってからやり直す）
+     - data.json は縮めて送る（'gz1:'＋gzip の base64。縮めていない前の形も読める）。Apps Script のコードは変えなくてよい
+     - 部品の見本画像は、画像が変わったときだけ送る・取る（SY.names に、部品ごとの名前と中身のしるしを覚える）
+     - 画像などは3つまで同時に送る・取る。部品・シーンは id の順に並べる（端末ごとに順番が違って、送り合いになるのを防ぐ）
+   ・いつ同期するか：開いたとき・編集して2.5秒たったとき・アプリに戻ったとき・離れるとき・ネットがつながったとき・
+     開いている間（使っているときは30秒ごと、3分さわっていなければ90秒ごと、10分なら5分ごと）。
      入力中や、下から出る画面・3Dの画面を開いているときは、ほかの端末の変更を入れるのを待つ（画面が書きかわらないように）。
    ・URL と合言葉は、この端末の IndexedDB（meta の id:'sync'）にしまう。書き出すファイルには入らない。 */
-var SY={on:false,url:'',key:'',state:'off',msg:'',last:0,ver:'',remote:null,rcanon:null,canon:null,cleanAt:0,running:false,again:false,applying:false,t:null,fail:0};
+var SY={on:false,url:'',key:'',state:'off',msg:'',last:0,ver:'',remote:null,rcanon:null,canon:null,cleanAt:0,running:false,again:false,applying:false,t:null,fail:0,
+  text:'',names:{},sent:new Map(),check:true,dirty:true,held:null,noSince:false,lastCheck:0,act:Date.now(),glb:null};
 const SY_PREFIX='toukou-sync:';
 const SY_GAS=`/* 投稿アプリの自動同期（Googleドライブ）
    このコードは「投稿」アプリの「保存・設定」→「自動同期」で作ったものです。
@@ -4638,11 +4650,25 @@ function folder_() {
 function one_(f, name) { var it = f.getFilesByName(name); while (it.hasNext()) { var x = it.next(); if (!x.isTrashed()) return x; } return null; }
 function out_(o) { return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON); }
 `;
-async function syLoadCfg(){const c=await dbGet('meta','sync').catch(()=>null)||{};Object.assign(SY,{on:!!c.on,url:c.url||'',key:c.key||'',last:c.last||0,cleanAt:c.cleanAt||0,newKey:c.newKey||''});SY.state=SY.on?'wait':'off';syShow();}
+async function syLoadCfg(){const c=await dbGet('meta','sync').catch(()=>null)||{};Object.assign(SY,{on:!!c.on,url:c.url||'',key:c.key||'',last:c.last||0,cleanAt:c.cleanAt||0,newKey:c.newKey||''});
+  if(SY.on){const d=await dbGet('meta','syncData').catch(()=>null);
+    if(d&&d.url===SY.url&&d.text){try{SY.remote=JSON.parse(d.text);SY.text=d.text;SY.ver=d.ver||'';SY.names=d.names||{};SY.rcanon=SY.canon=syCanon(SY.remote);}catch(_){SY.remote=null;SY.canon=null;}}}
+  SY.state=SY.on?'wait':'off';syShow();}
 function sySaveCfg(){return tx('meta','readwrite',st=>st.put({id:'sync',on:SY.on,url:SY.url,key:SY.key,last:SY.last,cleanAt:SY.cleanAt,newKey:SY.newKey||''}));}
+/* 前に合わせた data.json をしまう（次に開いたとき、変わっていなければ取らなくてよいように） */
+const syStore=()=>tx('meta','readwrite',st=>st.put({id:'syncData',url:SY.url,ver:SY.ver,text:SY.text,names:SY.names})).catch(()=>{});
+const syUnstore=()=>tx('meta','readwrite',st=>st.delete('syncData')).catch(()=>{});
+function syReset(){Object.assign(SY,{canon:null,rcanon:null,remote:null,text:'',ver:'',names:{},check:true,dirty:true,held:null,noSince:false});SY.sent.clear();}
+/* data.json を縮める・戻す */
+async function syPack(t){if(typeof CompressionStream==='undefined'||typeof DecompressionStream==='undefined')return t;
+  return'gz1:'+await syB64(await new Response(new Blob([t]).stream().pipeThrough(new CompressionStream('gzip'))).blob());}
+async function syUnpack(t){if(!t||!t.startsWith('gz1:'))return t;
+  if(typeof DecompressionStream==='undefined')throw Object.assign(new Error('old'),{code:'old'});
+  return new Response((await syUnB64(t.slice(4))).stream().pipeThrough(new DecompressionStream('gzip'))).text();}
 /* データが変わったら少しあとで同期する（dbPut・dbDel から呼ばれる） */
-function syTouch(s,v){if(typeof SY==='undefined'||!SY.on||SY.applying)return;if(s==='meta'&&v&&v.id==='sync')return;syncSoon(4000);}
-function syncSoon(ms){if(!SY.on)return;clearTimeout(SY.t);SY.t=setTimeout(syncNow,ms==null?300:ms);}
+function syTouch(s,v){if(typeof SY==='undefined'||!SY.on||SY.applying)return;if(s==='meta'&&v&&v.id==='sync')return;SY.dirty=true;syncSoon(2500,true);}
+/* local=true：この端末の変更を送るだけ（ほかの端末の変更は、ここでは確かめない） */
+function syncSoon(ms,local){if(!SY.on)return;if(!local)SY.check=true;clearTimeout(SY.t);SY.t=setTimeout(syncNow,ms==null?300:ms);}
 /* 入力中や、画面の上に別の画面を開いているとき（ほかの端末の変更を入れると、画面が書きかわってしまう） */
 function syUiBusy(){
   if(pending.size)return true;
@@ -4650,9 +4676,13 @@ function syUiBusy(){
   const a=document.activeElement;return !!(a&&a!==document.body&&(a.isContentEditable||/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)));
 }
 async function syApi(op,body){
-  const r=await fetch(SY.url,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify(Object.assign({key:SY.key,op},body||{})),redirect:'follow',cache:'no-store'});
-  if(!r.ok)throw Object.assign(new Error('http'),{code:'http',status:r.status});
-  let j;try{j=await r.json();}catch(_){throw Object.assign(new Error('notjson'),{code:'notjson'});}
+  const txt=JSON.stringify(Object.assign({key:SY.key,op},body||{}));
+  /* 途中で止まったままにならないように3分で打ち切る。アプリを離れるときの小さい送信は、画面が閉じても続ける */
+  const ac=new AbortController(),to=setTimeout(()=>ac.abort(),180000);let r;
+  try{r=await fetch(SY.url,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:txt,redirect:'follow',cache:'no-store',signal:ac.signal,keepalive:document.hidden&&txt.length<60000});
+    if(!r.ok)throw Object.assign(new Error('http'),{code:'http',status:r.status});
+    r=await r.text();}finally{clearTimeout(to);}
+  let j;try{j=JSON.parse(r);}catch(_){throw Object.assign(new Error('notjson'),{code:'notjson'});}
   if(j.error)throw Object.assign(new Error(j.error),{code:j.error,detail:j.msg||''});
   return j;
 }
@@ -4660,58 +4690,84 @@ const syB64=async b=>{const d=await b64(b);return d.slice(d.indexOf(',')+1);};
 const syUnB64=(s,type)=>unb64(`data:${type||'application/octet-stream'};base64,${s}`);
 const syBytes=n=>n<1048576?Math.max(1,Math.round(n/1024))+' KB':(n/1048576).toFixed(1)+' MB';
 /* 比べるための形（画像などは名前だけ） */
-function syCanon(o){if(!o)return'';const f=o.files||{};return JSON.stringify([o.meta,o.parts,o.scenes,o.works,['images','fonts','stamps','glbs'].map(k=>(f[k]||[]).map(x=>x.id).sort())]);}
-const syPartName=p=>`p-${p.id}-${p.updated||0}`;
+const syById=a=>[...(a||[])].sort((x,y)=>x.id<y.id?-1:x.id>y.id?1:0);
+const syKeys=o=>{const r={};for(const k of Object.keys(o||{}).sort())r[k]=o[k];return r;};
+function syCanon(o){if(!o)return'';const f=o.files||{};return JSON.stringify([Object.assign({},o.meta,{deleted:syKeys((o.meta||{}).deleted)}),syById(o.parts),syById(o.scenes),syById(o.works),['images','fonts','stamps','glbs'].map(k=>(f[k]||[]).map(x=>x.id).sort())]);}
+const syHash=async b=>[...new Uint8Array(await crypto.subtle.digest('SHA-1',await b.arrayBuffer()))].map(x=>x.toString(16).padStart(2,'0')).join('');
+/* 部品の見本画像の名前：画像の中身が前と同じなら、部品の名前やタグを直しても前の名前のまま（送り直さない） */
+async function syImgNames(remote){
+  const rp=new Map(((remote||{}).parts||[]).map(p=>[p.id,p])),out=new Map();
+  for(let ch=true;ch;){ch=false;/* 計算している間に直された部品は、もう一度 */
+    for(const p of[...S.parts]){const u=p.updated||0,img=p.img,o=out.get(p.id);if(!img||(o&&o.u===u&&o.img===img))continue;ch=true;
+      const r=rp.get(p.id),m=SY.names[p.id];let n;
+      if(r&&(r.updated||0)===u&&r.img&&r.img.sync){n=r.img.sync;if(!m||m.n!==n||m.u!==u)SY.names[p.id]={n,h:await syHash(img),u};}
+      else if(m&&m.u===u)n=m.n;
+      else{const h=await syHash(img);n=m&&m.h===h?m.n:`p-${p.id}-${u}`;SY.names[p.id]={n,h,u};}
+      out.set(p.id,{n,u,img});}}
+  return out;}
 /* この端末のデータから data.json を作る。ドライブの方が新しいもの（取れなかったものなど）は、ドライブの方を残す */
 async function syBuild(remote){
-  flush();
-  const R=remote||{},rf=R.files||{},tomb=S.meta.deleted||{};
+  const R=remote||{},rf=R.files||{};
+  const L={images:await dbAll('images'),fonts:await dbAll('fonts'),stamps:await dbAll('stamps'),glbs:await g3run(['list'],'readonly',l=>l.getAll()).catch(()=>[])||[]};
+  SY.glb=L.glbs.map(x=>x.id).sort().join();
+  const IN=await syImgNames(remote);
+  /* ここから text を作るまでは待たない（途中で直されて、食い違ったものを送らないように） */
+  flush();SY.dirty=false;
+  const tomb=S.meta.deleted||{};
   const recs={};
   for(const k of['parts','scenes','works']){
     const loc=new Map(S[k].map(o=>[o.id,o]));
-    const out=S[k].map(o=>k==='parts'&&o.img?Object.assign({},o,{img:{sync:syPartName(o),size:o.img.size||0}}):o);
+    const out=S[k].map(o=>k==='parts'&&o.img?Object.assign({},o,{img:{sync:(IN.get(o.id)||{}).n||`p-${o.id}-${o.updated||0}`,size:o.img.size||0}}):o);
     for(const o of R[k]||[]){const l=loc.get(o.id);if(tomb[o.id]&&tomb[o.id]>=(o.updated||0))continue;
       if(!l){out.push(o);continue;}
       if((o.updated||0)>(l.updated||0))out[out.findIndex(x=>x.id===o.id)]=o;}
-    recs[k]=out;
+    recs[k]=syById(out);
   }
   const used=new Set();for(const s of recs.scenes)for(const id of s.images||[])used.add(id);
   const ups=[];
   const files={};
-  const pick=(k,pre,locs,meta,keep)=>{const m=new Map();
+  const pick=(k,pre,locs,meta,keep)=>{const m=new Map(),rh=new Set((rf[k]||[]).map(x=>x.id));
     for(const r of rf[k]||[])if(keep(r.id))m.set(r.id,r);
-    for(const r of locs)if(keep(r.id)){m.set(r.id,meta(r));if(!(rf[k]||[]).some(x=>x.id===r.id))ups.push({name:pre+r.id,k,id:r.id,size:meta(r).size||0});}
+    for(const r of locs)if(keep(r.id)){m.set(r.id,meta(r));if(!rh.has(r.id))ups.push({name:pre+r.id,k,id:r.id,size:meta(r).size||0});}
     files[k]=[...m.values()].sort((a,b)=>a.id<b.id?-1:a.id>b.id?1:0);};
-  pick('images','i-',await dbAll('images'),r=>({id:r.id,name:r.name,type:r.type,size:(r.blob&&r.blob.size)||r.size||0}),id=>used.has(id));
-  pick('fonts','f-',await dbAll('fonts'),r=>({id:r.id,name:r.name,file:r.file,size:(r.blob&&r.blob.size)||r.size||0,created:r.created}),id=>!tomb[id]);
-  pick('stamps','s-',await dbAll('stamps'),r=>({id:r.id,name:r.name,w:r.w,h:r.h,created:r.created,size:(r.blob&&r.blob.size)||r.size||0}),id=>!tomb[id]);
-  pick('glbs','g-',await g3run(['list'],'readonly',l=>l.getAll()).catch(()=>[])||[],r=>({id:r.id,name:r.name,size:r.size||0,created:r.created}),id=>!tomb[id]);
+  pick('images','i-',L.images,r=>({id:r.id,name:r.name,type:r.type,size:(r.blob&&r.blob.size)||r.size||0}),id=>used.has(id));
+  pick('fonts','f-',L.fonts,r=>({id:r.id,name:r.name,file:r.file,size:(r.blob&&r.blob.size)||r.size||0,created:r.created}),id=>!tomb[id]);
+  pick('stamps','s-',L.stamps,r=>({id:r.id,name:r.name,w:r.w,h:r.h,created:r.created,size:(r.blob&&r.blob.size)||r.size||0}),id=>!tomb[id]);
+  pick('glbs','g-',L.glbs,r=>({id:r.id,name:r.name,size:r.size||0,created:r.created}),id=>!tomb[id]);
   /* 部品の見本画像：ドライブの data.json にない名前なら送る */
   const rNames=new Set((R.parts||[]).filter(p=>p.img&&p.img.sync).map(p=>p.img.sync));
-  for(const p of S.parts)if(p.img&&!rNames.has(syPartName(p))&&recs.parts.some(x=>x.id===p.id&&x.updated===p.updated))ups.push({name:syPartName(p),k:'part',id:p.id,size:p.img.size||0});
-  const meta={deleted:Object.assign({},tomb)};for(const[a,b]of LIST_KEYS){if(S.meta[a]!==undefined)meta[a]=S.meta[a];if(S.meta[b]!==undefined)meta[b]=S.meta[b];}
-  return{obj:{app:'toukou-sync',v:1,meta,parts:recs.parts,scenes:recs.scenes,works:recs.works,files},ups};
+  const rU=new Map(recs.parts.map(x=>[x.id,x]));
+  for(const p of S.parts){const x=p.img&&rU.get(p.id),n=x&&x.img&&x.img.sync;if(n&&x.updated===p.updated&&!rNames.has(n))ups.push({name:n,k:'part',id:p.id,blob:p.img,size:p.img.size||0});}
+  const meta={deleted:syKeys(tomb)};for(const[a,b]of LIST_KEYS){if(S.meta[a]!==undefined)meta[a]=S.meta[a];if(S.meta[b]!==undefined)meta[b]=S.meta[b];}
+  const obj={app:'toukou-sync',v:1,meta,parts:recs.parts,scenes:recs.scenes,works:recs.works,files};
+  return{text:JSON.stringify(obj),canon:syCanon(obj),ups};
 }
-/* 送る：まだドライブにないものだけ。1回に約4MBまで */
+/* 仕事を n 個まで同時に進める。1つ失敗したら、残りは始めない */
+async function syPool(jobs,n){let i=0,bad=false;await Promise.all(Array.from({length:Math.min(n,jobs.length)},async()=>{while(i<jobs.length&&!bad){const f=jobs[i++];try{await f();}catch(e){bad=true;throw e;}}}));}
+/* 約4MB（受け取りは2MB）・20個ずつに分ける */
+function syBatches(a,max){max=max||4e6;const out=[];let b=[],z=0;for(const x of a){if(b.length&&(z+(x.size||0)>max||b.length>=20)){out.push(b);b=[];z=0;}b.push(x);z+=x.size||0;}if(b.length)out.push(b);return out;}
+/* 送る：まだドライブにないものだけ。少ないときは「あるか」を聞かずに送る（同じ名前なら入れかわるだけ） */
 async function syUpload(ups){
+  for(const[n,t]of SY.sent)if(Date.now()-t>18e5)SY.sent.delete(n);/* 30分以内に送ったものは、もう送らない */
+  ups=ups.filter(u=>!SY.sent.has(u.name));
   if(!ups.length)return;
   const have=new Set();
-  for(let i=0;i<ups.length;i+=200)(await syApi('has',{names:ups.slice(i,i+200).map(u=>u.name)})).have.forEach(n=>have.add(n));
+  if(ups.length>5||ups.reduce((a,u)=>a+u.size,0)>3e6)for(let i=0;i<ups.length;i+=200)(await syApi('has',{names:ups.slice(i,i+200).map(u=>u.name)})).have.forEach(n=>have.add(n));
   const todo=ups.filter(u=>!have.has(u.name));if(!todo.length)return;
-  const total=todo.reduce((a,u)=>a+u.size,0);let done=0,batch=[],bsz=0;
+  const total=todo.reduce((a,u)=>a+u.size,0);let done=0;
   const get=async u=>{
     if(u.k==='images'){const r=await dbGet('images',u.id);return r&&{b:r.blob,type:r.type||(r.blob&&r.blob.type)};}
     if(u.k==='fonts'){const r=await dbGet('fonts',u.id);return r&&{b:r.blob,type:'application/octet-stream'};}
     if(u.k==='stamps'){const r=await dbGet('stamps',u.id);return r&&{b:r.blob,type:(r.blob&&r.blob.type)||'image/png'};}
     if(u.k==='glbs'){const r=await g3run(['data'],'readonly',d=>d.get(u.id)).catch(()=>null);return r&&r.buf&&{b:new Blob([r.buf]),type:'model/gltf-binary'};}
-    if(u.k==='part'){const p=S.parts.find(x=>x.id===u.id);return p&&p.img&&{b:p.img,type:p.img.type||'image/png'};}
+    if(u.k==='part')return{b:u.blob,type:u.blob.type||'image/png'};
   };
-  const send=async()=>{if(!batch.length)return;await syApi('put',{files:batch});batch=[];bsz=0;syShow('run',`送っています ${Math.min(99,Math.round(done/Math.max(1,total)*100))}%（${syBytes(total)}）`);};
   syShow('run',`送っています 0%（${syBytes(total)}）`);
-  for(const u of todo){const x=await get(u);if(!x||!x.b)continue;
-    if(bsz&&bsz+x.b.size>4e6)await send();
-    batch.push({name:u.name,type:x.type,b64:await syB64(x.b)});bsz+=x.b.size;done+=x.b.size;}
-  await send();
+  await syPool(syBatches(todo).map(L=>async()=>{const files=[];
+    for(const u of L){const x=await get(u);if(x&&x.b)files.push({name:u.name,type:x.type,b64:await syB64(x.b)});}
+    if(files.length)await syApi('put',{files});
+    for(const f of files)SY.sent.set(f.name,Date.now());
+    done+=L.reduce((a,u)=>a+u.size,0);syShow('run',`送っています ${Math.min(99,Math.round(done/Math.max(1,total)*100))}%（${syBytes(total)}）`);}),3);
 }
 /* 取る：ドライブの data.json を、この端末に合わせる */
 async function syPull(remote){
@@ -4735,14 +4791,18 @@ async function syPull(remote){
   stamps.forEach(r=>need.push({name:'s-'+r.id,size:r.size||0}));glbs.forEach(r=>need.push({name:'g-'+r.id,size:r.size||0}));
   const parts=(remote.parts||[]).map(p=>Object.assign({},p));
   for(const p of parts){if(!p.img||!p.img.sync)continue;const l=S.parts.find(x=>x.id===p.id);
+    /* 見本画像が前と同じなら、この端末のものをそのまま使う（取らない） */
+    const m=SY.names[p.id];if(l&&l.img instanceof Blob&&m&&m.n===p.img.sync&&m.u===(l.updated||0)){if((p.updated||0)>m.u)SY.names[p.id]=Object.assign({},m,{u:p.updated||0});p.img=l.img;continue;}
     if(!(tomb[p.id]>=(p.updated||0))&&(!l||(l.updated||0)<(p.updated||0)))need.push({name:p.img.sync,size:p.img.size||0});}
   /* まとめて取る（1回に約4MBまで） */
   const got=new Map(),total=need.reduce((a,n)=>a+n.size,0);let done=0;
   if(need.length)syShow('run',`受け取っています 0%（${syBytes(total)}）`);
-  for(let i=0;i<need.length;){const names=[];let sz=0;
-    while(i<need.length&&(!names.length||sz+need[i].size<=4e6)){names.push(need[i].name);sz+=need[i].size;i++;}
-    try{const r=await syApi('get',{names});for(const n in r.files)got.set(n,r.files[n]);}catch(e){if(e.code==='key')throw e;}
-    done+=sz;syShow('run',`受け取っています ${Math.min(99,Math.round(done/Math.max(1,total)*100))}%（${syBytes(total)}）`);}
+  /* 途中で切れたときは、半分ずつに分けて取り直す（1個でもだめなら、次の同期で） */
+  const fetchL=async L=>{try{const r=await syApi('get',{names:L.map(x=>x.name)});for(const n in r.files)got.set(n,r.files[n]);}
+    catch(e){if(e.code==='key')throw e;if(!navigator.onLine||L.length<2)return;const h=L.length>>1;await fetchL(L.slice(0,h));await fetchL(L.slice(h));}};
+  await syPool(syBatches(need,2e6).map(L=>async()=>{
+    await fetchL(L);
+    done+=L.reduce((a,x)=>a+x.size,0);syShow('run',`受け取っています ${Math.min(99,Math.round(done/Math.max(1,total)*100))}%（${syBytes(total)}）`);}),3);
   const from=(name,type)=>async()=>{const s=got.get(name);if(s==null)throw new Error('miss');return syUnB64(s,type);};
   const data={app:'4koma-kobo',meta:remote.meta||{},parts,scenes:remote.scenes||[],works:remote.works||[],
     images:images.map(r=>{const f=from('i-'+r.id,r.type);let mem=null;const full=()=>mem||(mem=f());return{id:r.id,name:r.name,type:r.type,data:full,thumb:async()=>makeThumb(await full(),480)};}),
@@ -4758,33 +4818,48 @@ async function syncNow(){
   if(!SY.on||!db)return;
   if(SY.running){SY.again=true;return;}
   if(!navigator.onLine){syShow('offline');return;}
-  SY.running=true;let changed=false,deferred=false,missed=false;
+  /* ほかの端末の変更を取ってあって、まだ入力中：通信しないで待つ */
+  if(SY.held&&syUiBusy()){syShow('wait');SY.t=setTimeout(syncNow,3000);return;}
+  SY.running=true;let changed=false,deferred=false,missed=false,done=false,net=false;
   try{
     for(let t=0;t<4;t++){
-      const r=await syApi('getData',SY.canon!=null&&SY.remote?{since:SY.ver}:{});
-      if(!r.same){
-        const remote=r.text?JSON.parse(r.text):null;
-        if(remote&&remote.app!=='toukou-sync')throw Object.assign(new Error('format'),{code:'format'});
-        if(remote&&syCanon(remote)!==SY.canon){
-          if(syUiBusy()){deferred=true;break;}/* 入力中などは、ほかの端末の変更をあとで入れる */
-          syShow('run');
-          const cnt=await syPull(remote);if(cnt.changed)changed=true;
-          if(cnt.miss)missed=true;
+      let neu=false;
+      if(SY.check||SY.held||SY.canon==null||!SY.remote){/* ほかの端末の変更を確かめる（取ってあるもの SY.held があれば、通信しないでそれを入れる） */
+        const useHeld=SY.held&&!SY.check&&!SY.noSince;SY.check=false;
+        const since=SY.noSince?'':SY.held?SY.held.ver:SY.canon!=null&&SY.remote?SY.ver:'';
+        const r=useHeld?{same:true}:await syApi('getData',since?{since}:{});net=true;if(!useHeld)SY.lastCheck=Date.now();SY.noSince=false;
+        let H=null;
+        if(!r.same){const text=await syUnpack(r.text)||'',remote=text?JSON.parse(text):null;
+          if(remote&&remote.app!=='toukou-sync')throw Object.assign(new Error('format'),{code:'format'});
+          H={text,remote,ver:r.ver||''};}
+        else if(SY.held)H=SY.held;
+        if(H){
+          const rc=syCanon(H.remote);
+          if(H.remote&&rc!==SY.canon){
+            if(syUiBusy()){SY.held=H;deferred=true;break;}/* 入力中などは、ほかの端末の変更をあとで入れる */
+            syShow('run');
+            const cnt=await syPull(H.remote);if(cnt.changed)changed=true;
+            if(cnt.miss)missed=true;
+          }
+          SY.held=null;SY.remote=H.remote;SY.text=H.text;SY.ver=H.ver;SY.rcanon=rc;neu=true;
+          if(!H.remote)SY.sent.clear();
         }
-        SY.remote=remote;SY.rcanon=syCanon(remote);
       }
-      SY.ver=r.ver||'';
-      const{obj,ups}=await syBuild(SY.remote);
-      const canon=syCanon(obj);
-      if(canon===SY.rcanon){SY.canon=canon;break;}
-      syShow('run');
+      if(!neu&&!SY.dirty&&!pending.size&&SY.canon===SY.rcanon){/* どちらも変わっていない（3Dの物体だけは合図が来ないので、ここで見る） */
+        const g=(await g3run(['list'],'readonly',l=>l.getAllKeys()).catch(()=>null)||[]).sort().join();
+        if(g===SY.glb){done=true;break;}}
+      const{text,canon,ups}=await syBuild(SY.remote);
+      if(canon===SY.rcanon){SY.canon=canon;done=true;if(neu&&!missed)await syStore();break;}
+      syShow('run');net=true;
       await syUpload(ups);
-      const w=await syApi('putData',{text:JSON.stringify(obj),base:SY.ver});
-      if(w.conflict){SY.canon=null;SY.remote=null;continue;}/* ほかの端末が先に書いた → やり直す */
-      SY.ver=w.ver;SY.remote=obj;SY.rcanon=canon;SY.canon=canon;break;
+      const w=await syApi('putData',{text:await syPack(text),base:SY.ver});
+      if(w.conflict){SY.check=true;SY.noSince=true;SY.dirty=true;continue;}/* ほかの端末が先に書いた → 取ってからやり直す */
+      SY.ver=w.ver;SY.text=text;SY.remote=JSON.parse(text);SY.rcanon=canon;SY.canon=canon;done=true;if(!missed)await syStore();break;
     }
-    if(missed)SY.canon=null;/* 取れなかったものは、次の同期でもう一度取る */
-    if(deferred){syShow('wait');syncSoon(5000);}
+    if(missed){SY.canon=null;await syUnstore();}/* 取れなかったものは、次の同期でもう一度取る */
+    if(deferred){syShow('wait');syncSoon(3000,true);}
+    else if(!done){syShow('wait');syncSoon(5000);}/* 何度もぶつかったとき */
+    else if(!net)syShow('ok');/* 通信しなかった */
     else{
       SY.last=Date.now();SY.fail=0;SY.first=false;
       if(Date.now()-SY.cleanAt>864e5&&SY.remote){/* 1日に1回、使わなくなったファイルをドライブのごみ箱へ */
@@ -4796,14 +4871,14 @@ async function syncNow(){
       await sySaveCfg();syShow('ok');
     }
   }catch(e){
-    SY.fail++;
-    const m={key:'合言葉が違います。つなぐコードを入れ直してください',notjson:'Apps Script の URL か「アクセスできるユーザー」の設定が違います',http:'Apps Script につながりませんでした',format:'ドライブのデータの形が違います',server:'Apps Script でエラーが出ました'}[e.code]||(navigator.onLine?'つながりませんでした':'');
+    SY.fail++;SY.check=true;SY.dirty=true;SY.lastCheck=Date.now();
+    const m={key:'合言葉が違います。つなぐコードを入れ直してください',notjson:'Apps Script の URL か「アクセスできるユーザー」の設定が違います',http:'Apps Script につながりませんでした',format:'ドライブのデータの形が違います',old:'このブラウザは古いため同期できません。ブラウザを新しくしてください',server:'Apps Script でエラーが出ました'}[e.code]||(navigator.onLine?'つながりませんでした':'');
     if(!navigator.onLine)syShow('offline');else syShow('err',m+(e.detail?`（${e.detail}）`:''));
     if(e.code!=='key'&&e.code!=='notjson')syncSoon(Math.min(300000,15000*SY.fail));
   }finally{
     SY.running=false;
     if(changed){if(!syUiBusy())render(true);toast('ほかの端末の変更を入れました');}
-    if(SY.again){SY.again=false;syncSoon(500);}
+    if(SY.again){SY.again=false;syncSoon(500,true);}
   }
 }
 /* 同期のようす：ヘッダーの雲のボタンと、保存・設定の欄 */
@@ -4823,8 +4898,11 @@ function syText(long){
     default:return '自動同期はオフです';
   }
 }
-setInterval(()=>{if(SY.on&&!document.hidden)syncSoon(0);},90000);
-document.addEventListener('visibilitychange',()=>{if(!SY.on)return;if(document.hidden){if(pending.size){flush();syncSoon(0);}}else syncSoon(300);});
+/* 開いている間の確認：使っているときはこまめに、さわっていないときは間をあける */
+for(const ev of['pointerdown','keydown'])addEventListener(ev,()=>{SY.act=Date.now();},{capture:true,passive:true});
+setInterval(()=>{if(!SY.on||document.hidden||SY.running)return;const idle=Date.now()-SY.act;
+  if(Date.now()-SY.lastCheck>=(SY.fail?3e5:idle<18e4?3e4:idle<6e5?9e4:3e5))syncSoon(0);},5000);
+document.addEventListener('visibilitychange',()=>{if(!SY.on)return;if(document.hidden){if(pending.size)flush();if(SY.dirty)syncSoon(0,true);}else{SY.act=Date.now();syncSoon(300);}});
 addEventListener('online',()=>syncSoon(300));
 addEventListener('offline',()=>{if(SY.on)syShow('offline');});
 /* つなぐコード：Apps Script の URL と合言葉を1つの文字にしたもの（ほかの端末に渡す） */
@@ -4837,9 +4915,9 @@ async function syConnect(url,key){
   const keep={url:SY.url,key:SY.key};SY.url=url;SY.key=key;
   try{await syApi('ping');}catch(e){SY.url=keep.url;SY.key=keep.key;
     toast(e.code==='key'?'合言葉が違います':e.code==='notjson'?'つながりましたが、設定が違います。「アクセスできるユーザー」を「全員」にしてください':'つながりませんでした。URL を確かめてください');return false;}
-  SY.on=true;SY.first=true;SY.canon=null;SY.remote=null;SY.ver='';SY.newKey='';await sySaveCfg();syShow('run','はじめての同期をしています…');syncSoon(0);return true;
+  SY.on=true;SY.first=true;syReset();SY.newKey='';await syUnstore();await sySaveCfg();syShow('run','はじめての同期をしています…');syncSoon(0);return true;
 }
-async function syOff(){if(!confirm('自動同期をやめますか？\n（この端末とドライブのデータは、どちらも消えません）'))return;SY.on=false;SY.url='';SY.key='';SY.canon=null;SY.remote=null;clearTimeout(SY.t);await sySaveCfg();syShow('off');render(true);}
+async function syOff(){if(!confirm('自動同期をやめますか？\n（この端末とドライブのデータは、どちらも消えません）'))return;SY.on=false;SY.url='';SY.key='';syReset();await syUnstore();clearTimeout(SY.t);await sySaveCfg();syShow('off');render(true);}
 const syCopy=async(t,ok)=>{try{await navigator.clipboard.writeText(t);toast(ok||'コピーしました');}catch(_){toast('コピーできませんでした。長押しで選んでコピーしてください');}};
 /* 設定のしかた（1台目：Apps Script を作る／2台目から：つなぐコードを入れる） */
 function openSyncSetup(){
