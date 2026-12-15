@@ -1011,7 +1011,7 @@ const FMT={
 
 /* ========== データベース（IndexedDB） ========== */
 let db=null;
-const APP_VER='v233';/* sw.js の VERSION と同じにする */
+const APP_VER='v234';/* sw.js の VERSION と同じにする */
 const STORES=['parts','scenes','works','images','meta','fonts','stamps'];
 function openDB(){return new Promise((res,rej)=>{const r=indexedDB.open('manga4koma',3);r.onupgradeneeded=()=>{const d=r.result;for(const s of STORES)if(!d.objectStoreNames.contains(s))d.createObjectStore(s,{keyPath:'id'});};r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error);});}
 function tx(store,mode,fn){return new Promise((res,rej)=>{if(!db)return res(undefined);const t=db.transaction(store,mode);const req=fn(t.objectStore(store));let out;if(req)req.onsuccess=()=>{out=req.result;};t.oncomplete=()=>res(out);t.onerror=()=>rej(t.error);t.onabort=()=>rej(t.error);});}
@@ -1698,10 +1698,10 @@ function stemOf(k){return k.split(' ').map(w=>w.length<4||/ss$/.test(w)?w:/ies$/
    同じ部品を2か所で選んでいても、1回だけ入れる */
 function negList(sc){
   const out=[],seen=new Set(),multi=(sc.chars||[]).length>1,D=(sc.dpose&&sc.dpose.L)||[];
-  const lab=p=>`${(PT[p.type]||{}).label||''}「${p.name||'名前なし'}」`;
+  const lab=p=>`${(PT[p.type==='dplk'?'depth':p.type]||{}).label||''}「${p.name||'名前なし'}」`;
   const add=(ids,pre)=>{for(const id of A_(ids)){if(!id||seen.has(id))continue;seen.add(id);const p=P_(id);if(p&&p.type!=='negp')for(const t of splitTags(p.neg))out.push({t,label:(pre||'')+lab(p)+'のネガティブ'});}};
   add(sc.style);add(sc.np);add(sc.inter);
-  (sc.chars||[]).forEach((c,i)=>{const pre=multi?`人物${i+1}の`:'';for(const f of['chara','phys','outfit','action','act','face','body','other'])add(c[f],pre);add(D[i]&&D[i].id,pre);});
+  (sc.chars||[]).forEach((c,i)=>{const pre=multi?`人物${i+1}の`:'';for(const f of['chara','phys','outfit','action','act','face','body','other'])add(c[f],pre);add(D[i]&&(dpP(D[i])||{}).id,pre);});
   for(const f of['bg','angle','camera','light','fx','other'])add(sc[f]);
   add((sc.loras||[]).map(l=>l.id));
   for(const id of sc.negp||[]){const p=P_(id);if(p)for(const t of splitTags(p.tags))out.push({t,label:lab(p)});}
@@ -3834,7 +3834,7 @@ async function galItems(){
   const L=[];
   for(const r of await dbAll('images'))L.push({k:'scene',id:r.id,name:r.name||'',size:((r.blob&&r.blob.size)||0)+((r.thumb&&r.thumb.size)||0),scenes:use.get(r.id)||[]});
   L.sort((a,b)=>a.id<b.id?1:a.id>b.id?-1:0);/* id は作った日時から作るので、新しい順 */
-  for(const p of[...S.parts].sort((a,b)=>(b.updated||0)-(a.updated||0)))if(p.img)L.push({k:'part',id:p.id,name:p.name||'名前なし',size:p.img.size||0,part:p});
+  for(const p of[...S.parts].sort((a,b)=>(b.updated||0)-(a.updated||0)))if(p.img&&p.type!=='dplk')L.push({k:'part',id:p.id,name:p.name||'名前なし',size:p.img.size||0,part:p});
   for(const st of STAMPS)L.push({k:'stamp',id:st.id,name:st.name||'',size:(st.blob&&st.blob.size)||0,stamp:st});
   return L;
 }
@@ -4254,7 +4254,7 @@ function vSettings(){
   setHead('保存・設定');
   view.innerHTML=`
   <div class="sec"><h2>データの量</h2>
-    <div class="stat"><div><b>${S.works.length}</b><small>作品</small></div><div><b>${S.scenes.length}</b><small>シーン</small></div><div><b>${S.parts.length}</b><small>部品</small></div><div><b id="imgN">…</b><small>画像</small></div></div>
+    <div class="stat"><div><b>${S.works.length}</b><small>作品</small></div><div><b>${S.scenes.length}</b><small>シーン</small></div><div><b>${S.parts.filter(p=>p.type!=='dplk').length}</b><small>部品</small></div><div><b id="imgN">…</b><small>画像</small></div></div>
     <p class="hint" id="usage"></p>
   </div>
   <div class="sec" id="sySec"><h2>自動同期（Googleドライブ）</h2>
@@ -4869,6 +4869,7 @@ async function syncNow(){
         await syApi('clean',{keep}).then(()=>{SY.cleanAt=Date.now();}).catch(()=>{});
       }
       await sySaveCfg();syShow('ok');
+      if(!SY.lkDone&&!missed){SY.lkDone=true;setTimeout(lkTidy,200);}
     }
   }catch(e){
     SY.fail++;SY.check=true;SY.dirty=true;SY.lastCheck=Date.now();
@@ -6503,14 +6504,14 @@ function openPoseEditor(sc,slotI,partId,onDone){
   try{db=await openDB();await loadAll();if(S.meta.pin){delete S.meta.pin;delete S.meta.lockAfter;dbPut('meta',S.meta);}/* v14 のパスワードは使わなくなった */await loadStamps().catch(()=>{});await loadFonts().catch(()=>{});}
   catch(e){db=null;view.innerHTML='<div class="banner">このブラウザではデータを保存できません（プライベートモードなど）。閉じると内容が消えます。</div>';}
   render();
-  if(db){await syLoadCfg().catch(()=>{});await syFromHash().catch(()=>{});syncSoon(800);}/* 自動同期 */
+  if(db){await syLoadCfg().catch(()=>{});await syFromHash().catch(()=>{});syncSoon(800);if(!SY.on)lkTidy();}/* 自動同期（つないでいるときの控え作りは、はじめの同期のあと） */
   if(db&&navigator.storage&&navigator.storage.persist)navigator.storage.persisted().then(v=>{if(!v)navigator.storage.persist().catch(()=>{});}).catch(()=>{});
 })();
 /* ========== 深度ポーズ（v83） ==========
    部品の種類 depth：深度（Depth）のポーズ画像 p.img（PNG の Blob、長い辺1024まで）と p.dp={cat,ang,bg}。
    ・画像はコピーして「📋 貼り付け」で入れる（PC は Ctrl＋V）。
    ・bg より暗い所は背景として透明にする（黒い背景がほかの人物を隠さない）。
-   シーン：sc.dpose={L:[{id,x,y,s,z,flip,hand,foot}],trans}。L[i] がシーンの人物 i。
+   シーン：sc.dpose={L:[{id,fz,x,y,s,z,flip,hand,foot}],trans,lock}。fz はロックしたときの控え（v234）。L[i] がシーンの人物 i。
    ・x・y は人物の真ん中・足もとの位置（0〜1）。null なら自動（1人なら元の画像の位置、2人以上なら横に並べる）。s は大きさ。
    ・z は 'f' 手前・'m' 同じ位置・'b' 奥。奥ほど暗く・小さく描く（深度は白いほど手前）。
    ・重ねるときは明るい方（手前）が勝つ（lighten）。
@@ -6531,6 +6532,36 @@ const dpHit=(p,fc,fa)=>(!fc||((p.dp||{}).cat||'')===fc)&&(!fa||dpAngKey(p)===fa)
 const dpCatTag=p=>{const c=DP_CATS.find(x=>x[0]===((p&&p.dp)||{}).cat);return c?c[2]:'';};
 const dpCatName=p=>{const c=DP_CATS.find(x=>x[0]===((p&&p.dp)||{}).cat);return c&&c[0]?c[1]:'';};
 const dpAngName=p=>{const a=DP_ANGS.find(x=>x[0]===((p&&p.dp)||{}).ang);return a&&a[0]?a[1]:'';};
+/* ===== ロックした深度ポーズの控え（v234） =====
+   ロックすると、使っている深度ポーズの部品（画像・タグ・向きなど）を写した控え（type:'dplk'）を作り、e.fz に控えの id を入れる。
+   シーンは e.fz があれば控えを使う（dpP）ので、元の部品（e.id）を直しても消しても変わらない。
+   ・控えは部品の一覧・画像集には出さない。部品と同じ所（S.parts）にしまうので、書き出し・自動同期にもそのまま入る
+   ・控えの id は中身から決める（lk-元のid-しるし）。同じポーズを何シーンでロックしても1つで済み、どの端末で作っても同じになる
+   ・ロックを解除しても控えのまま（位置・大きさだけ変えられる）。別のポーズを選ぶか「元の最新に替える」を押すと、控えをやめる
+   ・どのシーンも使わなくなって7日たった控えは消す */
+const dpP=e=>e?((e.fz&&P_(e.fz))||P_(e.id)):undefined;
+const lkSigOf=p=>JSON.stringify([p.name||'',p.tags||'',p.neg||'',p.text||'',Object.assign({},p.dp,{h:undefined}),p.img?p.img.size:0]);
+async function lkPart(src){
+  const sig=lkSigOf(src),img=src.img||null,c=JSON.parse(JSON.stringify({name:src.name||'',tags:src.tags||'',neg:src.neg||'',text:src.text||'',dp:Object.assign({},src.dp,{h:undefined})})),u=src.updated||1;
+  const id='lk-'+src.id+'-'+(await syHash(new Blob(img?[sig,img]:[sig]))).slice(0,16);
+  if(byId('parts',id))return id;
+  const at=Math.max(u,((S.meta.deleted||{})[id]||0)+1),n=Object.assign({id,type:'dplk',src:src.id},c,{img,created:at,updated:at});
+  S.parts.push(n);await dbPut('parts',n);return id;}
+const lkNeed=sc=>!!(sc.dpose&&sc.dpose.lock&&Array.isArray(sc.dpose.L)&&sc.dpose.L.some(e=>e&&e.id&&!e.fz&&P_(e.id)));
+/* シーンの深度ポーズを控えに替える。替えたら true */
+async function lkFreeze(sc){let ch=false;for(const e of(sc.dpose&&sc.dpose.L)||[]){if(!e||!e.id||e.fz)continue;const id=e.id,p=P_(id);if(!p)continue;const fz=await lkPart(p);if(e.id===id&&!e.fz){e.fz=fz;ch=true;}}return ch;}
+/* 前からロックしてあったシーンにも控えを作る。直した日時は 1/1000秒だけ進める（一覧の並びを変えずに、ほかの端末にも伝わるように） */
+let lkRun=null;
+function lkAll(){return lkRun||(lkRun=(async()=>{await null;/* これがないと、することがないとき lkRun が残って次から動かない */try{for(const sc of[...S.scenes]){if(!lkNeed(sc))continue;
+  const L=scLock[sc.id],same=L&&scSet(JSON.parse(L))===scSet(sc);
+  if(!await lkFreeze(sc))continue;if(same)scLock[sc.id]=JSON.stringify(sc);/* ★のシーンをコピーにしない */
+  sc.updated=(sc.updated||0)+1;await dbPut('scenes',sc);}}catch(_){}finally{lkRun=null;}})());}
+/* 使わなくなった控えを消す（この端末で、使われていないと気づいてから7日） */
+async function lkGc(){try{const use=new Set();for(const s of S.scenes)for(const e of(s.dpose&&s.dpose.L)||[])if(e&&e.fz)use.add(e.fz);
+  const old=JSON.parse(localStorage.getItem('lkOld')||'{}'),nw={};for(const p of[...S.parts]){if(p.type!=='dplk'||use.has(p.id))continue;const t=old[p.id]||Date.now();
+    if(Date.now()-t>6048e5){S.parts=S.parts.filter(x=>x!==p);await dbDel('parts',p.id);markDeleted(p.id);}else nw[p.id]=t;}
+  localStorage.setItem('lkOld',JSON.stringify(nw));}catch(_){}}
+const lkTidy=()=>lkAll().then(lkGc);
 function dpGet(sc){if(!sc.dpose||!Array.isArray(sc.dpose.L))sc.dpose={L:[],trans:false};return sc.dpose;}
 function dpLoad(blob){return new Promise((res,rej)=>{const u=URL.createObjectURL(blob);const im=new Image();im.onload=()=>{URL.revokeObjectURL(u);res(im);};im.onerror=()=>{URL.revokeObjectURL(u);rej(new Error('画像を読めません'));};im.src=u;});}
 /* 取り込んだ画像を、長い辺1200までの PNG にする。背景の暗さも調べる */
@@ -6671,21 +6702,21 @@ function dpManHTML(p){const L=dpManOf(p),n=L.length,vw=(p.dp||{}).view||[];
 function dpTags(sc){const D=sc&&sc.dpose;const n=((sc&&sc.chars)||[]).length;if(!D||!Array.isArray(D.L))return{per:[],scene:[],order:null,side:[]};
   const per=[],scene=[],used=[],mk=[];/* mk[i]：人物 i の、自分で決めた向き・位置・前後（{f,s,z,flip}） */
   const faceT=(vw,m,flip)=>m&&m.f==='n'?'':m&&m.f?DP_FACE[dpSwapLR(m.f,flip)]||'':dpFace(vw,flip);
-  for(let i=0;i<n;i++){const e=D.L[i],p=e&&P_(e.id),t=[];
+  for(let i=0;i<n;i++){const e=D.L[i],p=e&&dpP(e),t=[];
     if(p){t.push(...splitTags(dpCatTag(p)),...splitTags(p.tags));const a=DP_ANGS.find(x=>x[0]===((p.dp||{}).ang));if(a&&a[2])scene.push(a[2]);
       const M=dpManOf(p);mk[i]=Object.assign({flip:!!e.flip},M[0]);
       const vw=(p.dp||{}).view,fc=faceT(vw&&vw[0],M[0],e.flip);if(fc)t.push(fc);
       if(e.hand)t.push(DP_HAND[e.hand]);if(e.foot)t.push(DP_FOOT[e.foot]);used.push(i);}
     per.push(t);}
   /* 2人のポーズを人物 i に選んだとき、人物 i+1 には人物2のタグと向き */
-  const two=i=>{const e=D.L[i],p=e&&P_(e.id),e2=D.L[i+1];return i+1<n&&p&&dpN(p)>1&&!(e2&&P_(e2.id));};
-  for(let i=0;i<n-1;i++){if(!two(i))continue;const e=D.L[i],p=P_(e.id),vw=(p.dp||{}).view;
+  const two=i=>{const e=D.L[i],p=e&&dpP(e),e2=D.L[i+1];return i+1<n&&p&&dpN(p)>1&&!(e2&&dpP(e2));};
+  for(let i=0;i<n-1;i++){if(!two(i))continue;const e=D.L[i],p=dpP(e),vw=(p.dp||{}).view;
     if((p.dp||{}).tags2)per[i+1].push(...splitTags(p.dp.tags2));const M=dpManOf(p);mk[i+1]=Object.assign({flip:!!e.flip},M[1]||{});const fc=faceT(vw&&vw[1],M[1],e.flip);if(fc)per[i+1].push(fc);}
   /* 立ち位置（v127）：重ねた絵の中の、人物ごとの横の位置（0〜1）。置き方は dpGeo と同じ考え方（x を決めていなければ、横に等しく並べる）。
      2人のポーズは、3Dで記録した2人の位置（p.dp.view[k].x）の差を、大きさに合わせて広げる。
      2人以上の位置がわかり、左端と右端が離れていれば、左から on left・（間は in center）・on right を入れる。order は左からの人物の番号 */
-  const xs=new Array(n).fill(null),its=used.filter(i=>P_(D.L[i].id).img),m=its.length;
-  its.forEach((i,k)=>{const e=D.L[i],p=P_(e.id),sz=e.s!=null?e.s:(m>1?.8:1),ax=e.x!=null?e.x:(m>1?(k+1)/(m+1):.5),vw=(p.dp||{}).view,fx=v=>e.flip?1-v:v;
+  const xs=new Array(n).fill(null),its=used.filter(i=>dpP(D.L[i]).img),m=its.length;
+  its.forEach((i,k)=>{const e=D.L[i],p=dpP(e),sz=e.s!=null?e.s:(m>1?.8:1),ax=e.x!=null?e.x:(m>1?(k+1)/(m+1):.5),vw=(p.dp||{}).view,fx=v=>e.flip?1-v:v;
     if(two(i)&&vw&&vw[0]&&vw[1]){const c=(fx(vw[0].x)+fx(vw[1].x))/2;xs[i]=ax+(fx(vw[0].x)-c)*sz;xs[i+1]=ax+(fx(vw[1].x)-c)*sz;}
     else if(m>1||e.x!=null)xs[i]=ax;});
   const kn=xs.map((x,i)=>x==null?null:{x,i}).filter(Boolean).sort((a,b)=>a.x-b.x);let order=null;const side=[];
@@ -6736,7 +6767,7 @@ function dpBlur(g,W,H,n){const r=Math.round((DP_BLUR[n]||0)*W/800);if(r<1)return
   for(let i=0;i<N;i++){const A=al[i],c=A>1e-4?Math.min(255,Math.round(v[i]/A)):0;a[i*4]=a[i*4+1]=a[i*4+2]=c;a[i*4+3]=Math.round(A*255);}
   g.putImageData(im,0,0);}
 async function dpDraw(sc,cv,opt){opt=opt||{};const W=cv.width,H=cv.height,g=cv.getContext('2d'),D=dpGet(sc);
-  const items=(D.L||[]).map((e,i)=>({e,i,p:e&&P_(e.id)})).filter(x=>x.p&&x.p.img&&x.i<(sc.chars||[]).length);
+  const items=(D.L||[]).map((e,i)=>({e,i,p:e&&dpP(e)})).filter(x=>x.p&&x.p.img&&x.i<(sc.chars||[]).length);
   const n=items.length;const lays=await Promise.all(items.map(x=>dpLayer(x.p,(DP_Z[x.e.z]||DP_Z.m).v)));
   g.save();g.globalCompositeOperation='source-over';g.clearRect(0,0,W,H);if(!opt.trans){g.fillStyle='#000';g.fillRect(0,0,W,H);}
   const geo={};items.forEach((x,k)=>{geo[x.i]=dpGeo(x.e,lays[k],W,H,k,n,x.p);});
@@ -6870,27 +6901,31 @@ function setLead(sc,i){const c=sc.chars||[],on=!c[i].lead;c.forEach((s,k)=>{if(s
   toast(on?`★ 人物${i+1}を主役にしました（主役のタグを入れ${c.length>1?`、人物${i+1}のタグを少し強く（${leadLv(sc).w}）し`:''}ます）`:'主役を外しました（主役のタグも外れます）');}
 /* 深度ポーズのロック（v177）：PNG・部品として保存したら、またはシーンを開き直したとき（位置を動かしてあれば）ロック。解除ボタンを押すまで位置・大きさ・回転・反転は変えられない */
 const dpSeen=new WeakSet();/* シーンの画面を開いた回ごと（stack の1件ごと）に1回だけ、ロックし直す */
+/* 控えを使っているときの表示。ロックを解除していて、元の部品が変わっていれば、最新に替えるボタンを出す */
+function lkRow(e,i,lk){const f=e.fz&&P_(e.fz);if(!f)return'';const p=P_(e.id);
+  return ` <span class="chip" title="元の部品を直しても消しても変わりません">🔒 固定</span>${!p?'<span class="chip">元の部品は削除済み</span>':lkSigOf(p)!==lkSigOf(f)?(lk?'<span class="chip">元の部品は変更あり</span>':`<button type="button" class="linkb" data-lknew="${i}">元の最新に替える</button>`):''}`;}
 function dpSecHTML(sc){const D=dpGet(sc),chars=sc.chars||[],n=chars.length;
-  const top=stack[stack.length-1];if(top&&!dpSeen.has(top)){dpSeen.add(top);if(!D.lock&&(D.L||[]).some(e=>e&&(e.x!=null||e.s!=null||+e.r||e.flip))){D.lock=true;save('scenes',sc);}}
+  const top=stack[stack.length-1];if(top&&!dpSeen.has(top)){dpSeen.add(top);if(!D.lock&&(D.L||[]).some(e=>e&&(e.x!=null||e.s!=null||+e.r||e.flip))){D.lock=true;save('scenes',sc);}
+    if(lkNeed(sc))lkAll().then(()=>{if(cur()===top&&!syUiBusy())render(true);});}
   const lk=!!D.lock;
-  const posed=chars.map((_,i)=>D.L[i]&&P_(D.L[i].id)?i:-1).filter(i=>i>=0);
+  const posed=chars.map((_,i)=>D.L[i]&&dpP(D.L[i])?i:-1).filter(i=>i>=0);
   if(!posed.includes(dpSelI))dpSelI=posed.length?posed[0]:0;
   const seg=(i,k,labels,cur)=>`<div class="dpseg" data-i="${i}" data-k="${k}"><span>${k==='hand'?'手が地面':k==='foot'?'足が地面':'前後'}</span>${labels.map(([v,l])=>`<button type="button" data-v="${v}" class="${String(cur)===String(v)?'on':''}">${l}</button>`).join('')}</div>`;
   const A=dpTags(sc),txt=[...A.per.map((t,i)=>t.length?`人物${i+1}：<code>${esc(t.join(', '))}</code>`:''),A.scene.length?`全体：<code>${esc(A.scene.join(', '))}</code>`:''].filter(Boolean).join('<br>');
   const ps=S.parts.filter(p=>p.type==='depth').length;
   /* 人物 i が、人物 i-1 の2人のポーズの2人目か（人物 i に自分の深度ポーズがないとき） */
-  const sub=i=>{if(i<1)return null;const e=D.L[i-1],p=e&&P_(e.id),e2=D.L[i];return p&&dpN(p)>1&&!(e2&&P_(e2.id))?{e,p}:null;};
-  const kpNo=posed.filter(i=>!dpKp(P_(D.L[i].id)));const sp=P_((D.L[dpSelI]||{}).id),spm=sp&&Array.isArray((sp.dp||{}).kpm)&&sp.dp.kpm.length;
+  const sub=i=>{if(i<1)return null;const e=D.L[i-1],p=e&&dpP(e),e2=D.L[i];return p&&dpN(p)>1&&!(e2&&dpP(e2))?{e,p}:null;};
+  const kpNo=posed.filter(i=>!dpKp(dpP(D.L[i])));const sp=dpP(D.L[dpSelI]),spm=sp&&Array.isArray((sp.dp||{}).kpm)&&sp.dp.kpm.length;
   return `<div class="sec" id="dpSec"><h2 data-ic="🌗" style="--c:#334155">深度ポーズ <small>ポーズ・手足の接地・前後</small></h2>
-    ${n?chars.map((sl,i)=>{const e=D.L[i]||{},p=P_(e.id),cn=P_(sl.chara);
+    ${n?chars.map((sl,i)=>{const e=D.L[i]||{},p=dpP(e),cn=P_(sl.chara);
       return `<div class="dprow pc ps${i%6}" style="--pc:${pcol(i)}"><button type="button" class="dpth" data-dppick="${i}" aria-label="人物${i+1}の深度ポーズを選ぶ">${p&&p.img?`<img src="${partImgUrl(p)}" alt="">`:'<b>＋</b><small>ポーズ</small>'}</button>
         <div class="dpinfo"><div class="dpnm"><b class="pcb"><i>${i+1}</i>人物${i+1}</b>${sl.lead?'<span class="leadt">★ 主役</span>':''}${cn?`<small>${esc(cn.name||'')}</small>`:''}</div>
-        ${p?`<div class="dppn">${esc(p.name||'名前なし')}${dpCatName(p)?` <span class="chip">${esc(dpCatName(p))}</span>`:''}${dpAngName(p)&&(p.dp||{}).ang?` <span class="chip">${esc(dpAngName(p))}</span>`:''} <button type="button" class="linkb" data-dpx="${i}">外す</button></div>
+        ${p?`<div class="dppn">${esc(p.name||'名前なし')}${dpCatName(p)?` <span class="chip">${esc(dpCatName(p))}</span>`:''}${dpAngName(p)&&(p.dp||{}).ang?` <span class="chip">${esc(dpAngName(p))}</span>`:''} <button type="button" class="linkb" data-dpx="${i}">外す</button>${lkRow(e,i,lk)}</div>
           ${seg(i,'hand',[[0,'なし'],[1,'片手'],[2,'両手']],e.hand||0)}${seg(i,'foot',[[0,'なし'],[1,'片足'],[2,'両足']],e.foot||0)}
           ${posed.length>1?seg(i,'z',[['f','手前'],['m','同じ位置'],['b','奥']],e.z||'m'):''}`:sub(i)?`<p class="hint" style="margin:4px 0 0">人物${i}の2人のポーズの2人目です（ほかのポーズにするときは左の「＋」）。</p>`
           :`<p class="hint" style="margin:4px 0 0">左の「＋」で深度ポーズを選びます。</p>`}</div></div>`;}).join('')
       :'<p class="hint">先に「人物」を足してください。</p>'}
-    ${posed.length?`<button type="button" class="dplock ${lk?'on':''}" id="dpLock" aria-pressed="${lk}">${lk?'🔒 ロック中 <small>押すと解除して、位置・大きさを変えられます</small>':'🔓 編集できます <small>押すとロック（PNG を保存してもロック）</small>'}</button>
+    ${posed.length?`<button type="button" class="dplock ${lk?'on':''}" id="dpLock" aria-pressed="${lk}">${lk?'🔒 ロック中 <small>押すと解除して、位置・大きさを変えられます。元の部品を直しても消しても、このポーズのままです</small>':'🔓 編集できます <small>押すとロックして、このポーズで固定（PNG を保存してもロック）</small>'}</button>
       <div class="dpstage ${lk?'lk':''}"><canvas id="dpCv" width="${DP_W}" height="${DP_H}" aria-label="深度ポーズを重ねた画像"></canvas></div>
       ${posed.length>1?`<div class="dpwho">${posed.map(i=>`<button type="button" data-dpsel="${i}" class="pc ${i===dpSelI?'on':''}" style="--pc:${pcol(i)}">人物${i+1}</button>`).join('')}</div>`:''}
       <fieldset class="dped" id="dpEd" ${lk?'disabled':''}>
@@ -6926,8 +6961,9 @@ function dpSecWire(sc){const box=$('#dpSec');if(!box)return;const D=dpGet(sc);
   let G=null,raf=0,pl=null;const draw=()=>{raf=0;dpDraw(sc,cv,{sel:$$('[data-dpsel]',box).length&&!pl?dpSelI:null,kp:!!D.kpShow||!!pl,kpTmp:pl?{i:pl.i,figs:pl.figs}:null}).then(r=>{G=r;const g=G.geo[dpSelI];const sv=$('#dpSV',box),si=$('#dpS',box);if(g&&si&&document.activeElement!==si){si.value=g.s.toFixed(2);}if(g&&sv)sv.textContent=Math.round(g.s*100)+'%';const ri=$('#dpR',box),rv=$('#dpRV',box),r0=+((D.L[dpSelI]||{}).r||0);if(ri&&document.activeElement!==ri)ri.value=r0;if(rv)rv.textContent=r0+'°';});};
   const redraw=()=>{if(!raf)raf=requestAnimationFrame(draw);};redraw();
   /* ロック（v177） */
-  const lkB=$('#dpLock',box);if(lkB)lkB.onclick=()=>{D.lock=!D.lock;save('scenes',sc);render(true);toast(D.lock?'🔒 ロックしました':'🔓 ロックを解除しました。位置・大きさを変えられます');};
-  const lockNow=()=>{if(!D.lock){D.lock=true;save('scenes',sc);render(true);}};
+  const lkB=$('#dpLock',box);if(lkB)lkB.onclick=async()=>{D.lock=!D.lock;if(D.lock)await lkFreeze(sc).catch(()=>{});save('scenes',sc);render(true);toast(D.lock?'🔒 ロックしました。元の部品が変わっても、このポーズのままです':'🔓 ロックを解除しました。位置・大きさを変えられます');};
+  const lockNow=()=>{if(!D.lock){D.lock=true;lkFreeze(sc).catch(()=>{}).then(()=>{save('scenes',sc);render(true);});}};
+  $$('[data-lknew]',box).forEach(b=>b.onclick=()=>{const e=D.L[+b.dataset.lknew];if(!e)return;e.fz='';save('scenes',sc);render(true);toast('元の部品の最新のポーズに替えました');});
   let lkT=0;const lkMsg=()=>{const t=Date.now();if(t-lkT>1500){lkT=t;toast('🔒 ロック中です。上の「ロック中」を押すと解除できます');}};
   const undoBtn=()=>{const n=(dpUndo[sc.id]||[]).length,b=$('#dpUndo',box);if(b){b.disabled=!n;$('#dpUndoN',box).textContent=n;}};
   const pushU=snap=>{dpPushUndo(sc,snap);undoBtn();};
@@ -6951,10 +6987,10 @@ function dpSecWire(sc){const box=$('#dpSec');if(!box)return;const D=dpGet(sc);
       :`${nm}を置きました。<div class="row"><button type="button" class="btn sm" data-kpl="done">終わる（保存）</button><button type="button" class="btn ghost sm" data-kpl="next">次の人物も置く</button><button type="button" class="btn ghost sm" data-kpl="redo">やり直す</button></div>`;
     $$('[data-kpl]',b).forEach(x=>x.onclick=async()=>{const a=x.dataset.kpl;
       if(a==='cancel'){pl=null;}else if(a==='redo'){pl.figs=[{}];pl.step=0;}else if(a==='next'){pl.figs.push({});pl.step=0;}
-      else if(a==='done'){const p=P_((D.L[pl.i]||{}).id),L=pl.figs.filter(f=>f.head&&f.sh&&f.chest);pl=null;if(p&&L.length){p.dp=p.dp||{};p.dp.kpm=L;await saveNow('parts',p);toast('頭・肩・胸の位置を保存しました（この深度ポーズを使うほかのシーンでも使えます）');render(true);return;}}
+      else if(a==='done'){const p=dpP(D.L[pl.i]),L=pl.figs.filter(f=>f.head&&f.sh&&f.chest);pl=null;if(p&&L.length){p.dp=p.dp||{};p.dp.kpm=L;await saveNow('parts',p);toast(p.type==='dplk'?'頭・肩・胸の位置を保存しました':'頭・肩・胸の位置を保存しました（この深度ポーズを使うほかのシーンでも使えます）');render(true);return;}}
       plBar();redraw();});};
   const kpB=$('#dpKpPlace',box);if(kpB)kpB.onclick=()=>{if(!G||!G.geo[dpSelI])return;pl={i:dpSelI,figs:[{}],step:0};plBar();redraw();};
-  const kpC=$('#dpKpClr',box);if(kpC)kpC.onclick=async()=>{const p=P_((D.L[dpSelI]||{}).id);if(!p||!confirm('指で置いた頭・肩・胸の位置を消しますか？'))return;delete p.dp.kpm;await saveNow('parts',p);render(true);};
+  const kpC=$('#dpKpClr',box);if(kpC)kpC.onclick=async()=>{const p=dpP(D.L[dpSelI]);if(!p||!confirm('指で置いた頭・肩・胸の位置を消しますか？'))return;delete p.dp.kpm;await saveNow('parts',p);render(true);};
   $$('#dpBlur button',box).forEach(b=>b.onclick=()=>{D.blur=+b.dataset.v;$$('#dpBlur button',box).forEach(x=>x.classList.toggle('on',x===b));save('scenes',sc);redraw();});
   const fname=()=>`depth_${String(sc.title||'scene').replace(/[\\/:*?"<>|\s]+/g,'_')}_${ymdhm()}.png`;
   $('#dpPng',box).onclick=async()=>{const b=await dpRenderBlob(sc,!!D.trans);if(b){downloadBlob(b,fname());const was=D.lock;lockNow();toast('深度ポーズの画像を保存しました'+(was?'':'（位置・大きさをロックしました）'));}};
@@ -6988,7 +7024,8 @@ function dpPick(sc,i){const D=dpGet(sc),cur=(D.L[i]||{}).id;
     $$('[data-dpc]',sb).forEach(x=>x.classList.toggle('on',x.dataset.dpc===fc));$$('[data-dpa]',sb).forEach(x=>x.classList.toggle('on',x.dataset.dpa===fa));};
   $$('[data-dpc]',sb).forEach(b=>b.onclick=()=>{fc=b.dataset.dpc;filt();});
   $$('[data-dpa]',sb).forEach(b=>b.onclick=()=>{fa=b.dataset.dpa;filt();});
-  const setId=id=>{const e=D.L[i]||{x:null,y:null,s:null,z:'m',flip:false,hand:0,foot:0};e.id=id;D.L[i]=e;dpSelI=i;saveNow('scenes',sc);};
+  const setId=id=>{const e=D.L[i]||{x:null,y:null,s:null,z:'m',flip:false,hand:0,foot:0};e.id=id;e.fz='';D.L[i]=e;dpSelI=i;saveNow('scenes',sc);
+    if(D.lock)lkFreeze(sc).then(ch=>{if(ch)saveNow('scenes',sc);if(ch&&!syUiBusy())render(true);}).catch(()=>{});};
   $$('[data-dpp]',sb).forEach(b=>b.onclick=()=>{setId(b.dataset.dpp);closeSheet();render(true);});
   $('#dpPkCancel',sb).onclick=()=>closeSheet();
   $('#dpPkIn',sb).onchange=e=>{const f=e.target.files[0];e.target.value='';if(!f)return;closeSheet();setTimeout(()=>openDepthPart(null,p=>{if(p){setId(p.id);}render(true);},f,{noNext:true}),60);};
@@ -7044,6 +7081,7 @@ async function dpOpen3D(src){let m;try{m=await import('./pose3d.js');}catch(e){t
 /* ===== 深度ポーズの部品を直す =====
    opt.noNext：「保存して次を貼り付け」を出さない（シーンの人物に選ぶときなど） */
 function openDepthPart(id,onSave,blob0,opt){opt=opt||{};
+  lkAll();/* 直す前に、ロック中のシーンの控えを作っておく */
   const src=id?P_(id):null;
   const p=src?Object.assign({},src,{dp:Object.assign({cat:'',ang:'',bg:null},src.dp||{})}):{id:uid(),type:'depth',name:'',tags:'',subject:'',weight:'',loraName:'',neg:'',memo:'',text:'',img:null,dp:{cat:opt.cat||'',ang:'',bg:null},created:Date.now()};
   const used=src?partUsage(src.id):0;let im=null;
@@ -7151,7 +7189,9 @@ function openDepthPart(id,onSave,blob0,opt){opt=opt||{};
   $('#dpSave',sb).onclick=()=>doSave(false);
   const nx=$('#dpNext',sb);if(nx)nx.onclick=()=>doSave(true);
   if(src)starEdWire('parts',src,p,sb,'#dpDel');
-  const dl=$('#dpDel',sb);if(dl)dl.onclick=async()=>{if(src&&src.star){toast(STAR_MSG);return;}if(!confirm(used?`この深度ポーズは ${used} 件のシーンで使っています。削除すると、そのシーンからも外れます。削除しますか？`:'この深度ポーズを削除しますか？'))return;
+  const dl=$('#dpDel',sb);if(dl)dl.onclick=async()=>{if(src&&src.star){toast(STAR_MSG);return;}await lkAll();
+    const kn=S.scenes.filter(s=>((s.dpose&&s.dpose.L)||[]).some(e=>e&&e.id===p.id)&&!s.dpose.L.some(e=>e&&e.id===p.id&&!(e.fz&&P_(e.fz)))).length,off=Math.max(0,used-kn);
+    if(!confirm((off?`この深度ポーズは ${off} 件のシーンで使っています。削除すると、そのシーンからも外れます。`:'')+(kn?`ロックして固定した ${kn} 件のシーンは、そのまま残ります。`:'')+(off||kn?'削除しますか？':'この深度ポーズを削除しますか？')))return;
     for(const s of S.scenes)if(mapSceneIds(s,x=>x===p.id?'':x,false))await saveNow('scenes',s);
     S.parts=S.parts.filter(x=>x.id!==p.id);await dbDel('parts',p.id);markDeleted(p.id);closeSheet();onSave&&onSave(null);};
 }
