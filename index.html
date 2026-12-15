@@ -648,6 +648,7 @@ body.editing #toast{bottom:calc(24px + env(safe-area-inset-bottom))}
 .swrap{position:relative}#slist .swrap{height:100%}
 .swrap .pstar{top:9px;right:9px;width:30px;height:30px;border-radius:50%;background:rgba(0,0,0,.42);color:#fff;font-size:18px}
 .swrap .pstar.on{color:#ffcc00}
+.swrap .pstar.s2{width:auto;padding:0 8px;border-radius:15px;letter-spacing:-1px}/* ★★（v232） */
 .scstarh{border:1px solid #e0a800;background:#fff8dc;color:#7a5a00;border-radius:10px;padding:8px 10px;margin:0 0 10px}
 .estar.on{border-color:#e0a800;color:#a87800;background:#fff8dc}
 .btn:disabled{opacity:.4;cursor:not-allowed}
@@ -1009,7 +1010,7 @@ const FMT={
 
 /* ========== データベース（IndexedDB） ========== */
 let db=null;
-const APP_VER='v231';/* sw.js の VERSION と同じにする */
+const APP_VER='v232';/* sw.js の VERSION と同じにする */
 const STORES=['parts','scenes','works','images','meta','fonts','stamps'];
 function openDB(){return new Promise((res,rej)=>{const r=indexedDB.open('manga4koma',3);r.onupgradeneeded=()=>{const d=r.result;for(const s of STORES)if(!d.objectStoreNames.contains(s))d.createObjectStore(s,{keyPath:'id'});};r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error);});}
 function tx(store,mode,fn){return new Promise((res,rej)=>{if(!db)return res(undefined);const t=db.transaction(store,mode);const req=fn(t.objectStore(store));let out;if(req)req.onsuccess=()=>{out=req.result;};t.oncomplete=()=>res(out);t.onerror=()=>rej(t.error);t.onabort=()=>rej(t.error);});}
@@ -1273,13 +1274,17 @@ function save(kind,obj){if(kind==='scenes')scStarFork(obj);if(kind==='works'&&cH
 function flush(){const items=[...pending.values()];pending.clear();for(const[k,o]of items)dbPut(k,o).catch(()=>toast('保存できませんでした'));}
 /* ★（v154）：部品（深度ポーズ・OpenPose も）とシーンに付ける。付いているものは削除できない（重なった部品をまとめるときも消さない）。o.star に入り、同期される */
 const STAR_MSG='★が付いているので削除できません。★を外してから削除してください';
-const starMini=(o,attr)=>`<button type="button" class="pstar${o.star?' on':''}" ${attr} aria-pressed="${o.star?'true':'false'}" aria-label="${o.star?'★を外す':'★を付ける（削除できなくなります）'}">${o.star?'★':'☆'}</button>`;
-function starMiniUp(b,o){b.classList.toggle('on',!!o.star);b.textContent=o.star?'★':'☆';b.setAttribute('aria-pressed',o.star?'true':'false');b.setAttribute('aria-label',o.star?'★を外す':'★を付ける（削除できなくなります）');}
-async function starFlip(kind,o,copy){o.star=!o.star;if(copy)copy.star=o.star;await saveNow(kind,o);toast(o.star?'★を付けました（削除できなくなります）':'★を外しました');}
+/* ★の数（v232）：シーンは2つまで付けられる。o.star は、なし＝false、★＝true、★★＝2（古い版の端末でも★付きとして扱われる）。部品は今までどおり1つ */
+const starLv=o=>o&&o.star?(+o.star>=2?2:1):0,starMax=o=>S.scenes.includes(o)?2:1;
+const starTx=o=>'★'.repeat(starLv(o))||'☆';
+const starAria=o=>{const n=starLv(o);return !n?'★を付ける（削除できなくなります）':n<starMax(o)?'★を2つにする（今は1つ）':'★を外す';};
+const starMini=(o,attr)=>`<button type="button" class="pstar${o.star?' on':''}${starLv(o)>1?' s2':''}" ${attr} aria-pressed="${o.star?'true':'false'}" aria-label="${starAria(o)}">${starTx(o)}</button>`;
+function starMiniUp(b,o){b.classList.toggle('on',!!o.star);b.classList.toggle('s2',starLv(o)>1);b.textContent=starTx(o);b.setAttribute('aria-pressed',o.star?'true':'false');b.setAttribute('aria-label',starAria(o));}
+async function starFlip(kind,o,copy){const n=starLv(o);o.star=!n?true:n<starMax(o)?n+1:false;if(copy)copy.star=o.star;await saveNow(kind,o);toast(!o.star?'★を外しました':starLv(o)>1?'★★にしました（いちばん上に並びます）':starMax(o)>1?'★を付けました（もう一度押すと★★）':'★を付けました（削除できなくなります）');}
 /* 編集の画面：★のボタン（data-estar）と、削除のボタンを押せなくする */
 const starEd=o=>`<button type="button" class="btn ghost estar" data-estar></button>`;
 function starEdWire(kind,o,copy,root,delSel){const b=$('[data-estar]',root);if(!b)return;const d=delSel?$(delSel,root):null,h=$('[data-estarh]',root);
-  const up=()=>{b.classList.toggle('on',!!o.star);b.textContent=o.star?'★ 削除できない（★を外す）':'☆ ★を付けて削除できなくする';if(d){d.disabled=!!o.star;d.title=o.star?STAR_MSG:'';}if(h)h.hidden=!o.star;};
+  const up=()=>{b.classList.toggle('on',!!o.star);b.textContent=!o.star?'☆ ★を付けて削除できなくする':starLv(o)<starMax(o)?'★ 削除できない（押すと★★）':starTx(o)+' 削除できない（★を外す）';if(d){d.disabled=!!o.star;d.title=o.star?STAR_MSG:'';}if(h)h.hidden=!o.star;};
   up();b.onclick=async()=>{await starFlip(kind,o,copy);up();};}
 function saveNow(kind,obj){if(kind==='scenes')scStarFork(obj);obj.updated=Date.now();pending.delete(obj.id);return dbPut(kind,obj).catch(()=>toast('保存できませんでした'));}
 addEventListener('pagehide',flush);
@@ -2074,10 +2079,10 @@ function openScFolders(onDone){
   draw();}
 
 /* ========== シーン一覧（選ぶ画面を兼ねる） ========== */
-/* sort：シーン一覧の並び（'star'＝★付きを上に・その中は直した日時の新しい順、'new'＝直した日時の新しい順）。この端末に覚えておく */
+/* sort：シーン一覧の並び（'star'＝★の多い順（★★→★→なし）・その中は直した日時の新しい順、'new'＝直した日時の新しい順）。この端末に覚えておく */
 /* folder：'_tidy'＝整理（最初の表示。フォルダのカード＋フォルダに入れていないシーン）、''＝すべて（フォルダの中も含む全シーン）、'_none'＝フォルダなし、ほかはフォルダの id（v229） */
 const F={q:'',chara:'',bg:'',role:'',folder:'_tidy',sort:(()=>{try{return localStorage.getItem('scSort')==='new'?'new':'star';}catch(_){return'star';}})()};
-const sortLab=()=>F.sort==='new'?'<span class="ar">⇅</span>最近':'<span class="ar">⇅</span><b>★</b>付き';
+const sortLab=()=>F.sort==='new'?'<span class="ar">⇅</span>最近':'<span class="ar">⇅</span><b>★</b>順';
 function vScenes(c){
   const pk=c.pick;
   setHead(pk?`「${ROLE[pk.i]}」に入れるシーンを選ぶ`:'シーン');
@@ -2088,7 +2093,7 @@ function vScenes(c){
     <input id="fq" type="search" placeholder="名前・タグ・メモで探す" value="${esc(F.q)}">
     <select id="fc"><option value="">人物：すべて</option>${charas.map(p=>`<option value="${p.id}"${F.chara===p.id?' selected':''}>${esc(p.name)}</option>`).join('')}</select>
     <select id="fb"><option value="">背景：すべて</option>${bgs.map(p=>`<option value="${p.id}"${F.bg===p.id?' selected':''}>${esc(p.name)}</option>`).join('')}</select>
-    <button type="button" class="sortbtn" id="fsort" aria-label="並び替え（今：${F.sort==='new'?'最近順':'★付きが上'}）">${sortLab()}</button>
+    <button type="button" class="sortbtn" id="fsort" aria-label="並び替え（今：${F.sort==='new'?'最近順':'★の多い順'}）">${sortLab()}</button>
   </div>
   <div class="rolebar">${['',...ROLE].map(r=>`<button data-r="${r}" class="${F.role===r?'on':''}">${r||'すべて'}</button>`).join('')}</div>
   <div class="fdbar" id="fdbar"></div>
@@ -2110,14 +2115,15 @@ function vScenes(c){
       toast(`${k} 件を${to?`「${scfName(to)}」`:'「フォルダなし」'}へ移しました`);MV=null;drawFd();draw();};
     $('#mvAll').onclick=()=>{$$('.scard:not([data-fdc])',view).forEach(b=>MV.add(b.dataset.id));draw();};
     $('#mvX').onclick=()=>{MV=null;drawFd();draw();};};
-  const draw=()=>{
+  let stT=0;
+  const draw=()=>{clearTimeout(stT);
     const hit=sc=>{/* 人物・背景・起承転結・探す文字に合うか（フォルダは見ない） */
       if(F.chara&&!(sc.chars||[]).some(s=>s.chara===F.chara))return false;
       if(F.bg&&!A_(sc.bg).some(x=>vBase(x)===F.bg))return false;
       if(F.role&&!(sc.roles||[]).includes(F.role)&&!usedIn(sc.id).some(u=>ROLE[u.i]===F.role))return false;
       if(F.q){const q=F.q.toLowerCase();if(!((sc.title||'')+' '+(sc.memo||'')+' '+buildPrompt(sc).pos).toLowerCase().includes(q))return false;}
       return true;},narrowed=!!(F.chara||F.bg||F.role||F.q);
-    const list=[...S.scenes].sort((a,b)=>(F.sort==='star'?(b.star?1:0)-(a.star?1:0):0)||(b.updated||0)-(a.updated||0)).filter(sc=>{
+    const list=[...S.scenes].sort((a,b)=>(F.sort==='star'?starLv(b)-starLv(a):0)||(b.updated||0)-(a.updated||0)).filter(sc=>{
       if(F.folder==='_none'||F.folder==='_tidy'?(sc.folder&&scfName(sc.folder)):F.folder&&sc.folder!==F.folder)return false;
       return hit(sc);});
     /* 「整理」のときは、一覧の頭にフォルダのカードを並べる（表紙＝一番最近入れたシーンの画像。押すとそのフォルダを開く）。
@@ -2131,7 +2137,9 @@ function vScenes(c){
       <div>${(sc.roles||[]).map(r=>`<span class="chip">${r}向き</span>`).join('')}${u.length?`<span class="chip">${u.length}作品で使用</span>`:''}</div></div></button>${MV?`<span class="pkmk" aria-hidden="true">${MV.has(sc.id)?'✓':''}</span>`:starMini(sc,`data-sstar="${sc.id}"`)}</div>`;}).join('')/* プロンプトは一覧に出さない（v195。探す欄では今までどおりプロンプトの文字でも探せる） */
       :fdc?'':`<div class="empty"><b>${S.scenes.length?'条件に合うシーンがありません':'まだシーンがありません'}</b>${S.scenes.length?'絞り込みを変えてみてください。':'「＋ 新しいシーン」で、部品を組み合わせて1コマ分を作ります。'}</div>`);
     hydrate($('#slist'));
-    $$('[data-sstar]',view).forEach(b=>b.onclick=async e=>{e.stopPropagation();const sc=S.scenes.find(x=>x.id===b.dataset.sstar);if(!sc)return;await starFlip('scenes',sc);starMiniUp(b,sc);});
+    $$('[data-sstar]',view).forEach(b=>b.onclick=async e=>{e.stopPropagation();const sc=S.scenes.find(x=>x.id===b.dataset.sstar);if(!sc)return;await starFlip('scenes',sc);starMiniUp(b,sc);
+      /* 続けて押せるように、押し終わって1.5秒たってから並べ直す */
+      clearTimeout(stT);stT=setTimeout(()=>{if(F.sort==='star'&&!MV&&b.isConnected)draw();},1500);});
     drawMv();
     $$('[data-fdc]',view).forEach(b=>b.onclick=()=>{F.folder=b.dataset.fdc;drawFd();draw();scrollTo(0,0);});
     $$('.scard:not([data-fdc])',view).forEach(b=>b.onclick=async()=>{
@@ -2144,7 +2152,7 @@ function vScenes(c){
   $('#fq').oninput=e=>{F.q=e.target.value;draw();};
   $('#fc').onchange=e=>{F.chara=e.target.value;draw();};
   $('#fb').onchange=e=>{F.bg=e.target.value;draw();};
-  $('#fsort').onclick=e=>{F.sort=F.sort==='star'?'new':'star';try{localStorage.setItem('scSort',F.sort);}catch(_){}const b=e.currentTarget;b.innerHTML=sortLab();b.setAttribute('aria-label',`並び替え（今：${F.sort==='new'?'最近順':'★付きが上'}）`);draw();toast(F.sort==='new'?'直した日時の新しい順にしました':'★付きを上にしました');};
+  $('#fsort').onclick=e=>{F.sort=F.sort==='star'?'new':'star';try{localStorage.setItem('scSort',F.sort);}catch(_){}const b=e.currentTarget;b.innerHTML=sortLab();b.setAttribute('aria-label',`並び替え（今：${F.sort==='new'?'最近順':'★の多い順'}）`);draw();toast(F.sort==='new'?'直した日時の新しい順にしました':'★の多い順にしました');};
   $$('.rolebar button',view).forEach(b=>b.onclick=()=>{F.role=b.dataset.r;$$('.rolebar button',view).forEach(x=>x.classList.toggle('on',x===b));draw();});
   const ns=$('#newSc');if(ns)ns.onclick=async()=>{const s=newScene();if(realFd())scfSet(s,F.folder);await saveNow('scenes',s);go('scene',{id:s.id});};
   const pn=$('#pkNew');if(pn)pn.onclick=async()=>{const s=newScene();s.roles=[ROLE[pk.i]];await saveNow('scenes',s);const w=byId('works',pk.work);if(w){w.panels[pk.i]=s.id;await saveNow('works',w);}stack.pop();history.replaceState({n:stack.length+1},'');stack.push({v:'scene',id:s.id});render();};
@@ -2269,7 +2277,7 @@ function vScene(c){
   const loraParts=starFirst(S.parts.filter(p=>p.type==='lora'),'lora');
   const u=usedIn(sc.id);
   view.innerHTML=`
-  ${sc.star?'<p class="hint scstarh">★ このシーンは変わりません。直すと、直したものが「（コピー）」の付いた新しいシーンとして保存されます（名前を変えたときは、その名前で）。</p>':''}
+  ${sc.star?'<p class="hint scstarh">${starTx(sc)} このシーンは変わりません。直すと、直したものが「（コピー）」の付いた新しいシーンとして保存されます（名前を変えたときは、その名前で）。</p>':''}
   <label class="f"><span>シーンの名前</span><input id="sTitle" value="${esc(sc.title)}" placeholder="例：ビーチで振り向くミカ"></label>
   <label class="f"><span>フォルダ</span><select id="sFolder"><option value="">（フォルダなし）</option>${scfList().map(f=>`<option value="${esc(f.id)}"${sc.folder===f.id?' selected':''}>📁 ${esc(f.name)}</option>`).join('')}<option value="__new">＋ 新しいフォルダ…</option></select></label>
   <label class="f"><span>向いている場面（いくつでも）</span><div class="rolepick">${ROLE.map((r,i)=>`<button class="r${i} ${sc.roles.includes(r)?'on':''}" data-role="${r}">${r}</button>`).join('')}</div></label>
