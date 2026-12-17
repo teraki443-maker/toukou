@@ -611,6 +611,18 @@ body.editing #toast{bottom:calc(24px + env(safe-area-inset-bottom))}
 .f.cat .pgrid.has-on button:not(.on):not(.new) .gi{opacity:.8}
 .f.cat .tgs.has-on .tg:not(.on):not(.new){opacity:.85}
 .f.cat .tg.on{box-shadow:0 0 0 2px color-mix(in srgb,var(--c) 30%,transparent)}
+/* 部品の強さ（v237）：選んでいる部品の横の － ＋0.10 ＋ */
+.spick{display:inline-flex;flex-wrap:wrap;align-items:center;gap:3px;max-width:100%}
+.pw{display:inline-flex;align-items:center;border:1px solid var(--c,var(--acc));border-radius:999px;background:var(--card);overflow:hidden}
+.pw:empty{display:none}
+.pw button,.selbar .pw button{display:inline-flex;align-items:center;justify-content:center;border:0;border-radius:0;background:transparent;color:var(--ink);font-size:16px;font-weight:700;min-width:38px;min-height:36px;padding:0;touch-action:manipulation}
+.pw button:active{background:color-mix(in srgb,var(--c,var(--acc)) 20%,transparent)}
+.pw button:disabled{opacity:.3}
+.pw .pwv,.selbar .pw .pwv{min-width:48px;font-size:12px;color:var(--sub);font-variant-numeric:tabular-nums}
+.pw.up .pwv,.selbar .pw.up .pwv{color:#b45309}
+.pw.dn .pwv,.selbar .pw.dn .pwv{color:#1d4ed8}
+.f .sel~.pw{width:fit-content;align-self:flex-start;margin:6px 0 0}
+@media (prefers-color-scheme:dark){.pw.up .pwv,.selbar .pw.up .pwv{color:#ffc58a}.pw.dn .pwv,.selbar .pw.dn .pwv{color:#a9c4ff}}
 /* 表情のカードは、ふつうの見本の並び（3列）の7割の大きさ（v133） */
 .fgrid{grid-template-columns:repeat(auto-fill,calc((100% - 12px)*.7/3))}.fgrid button.on small{color:var(--acc);font-weight:700}.fgrid button.new .gi{font-size:26px;color:var(--acc)}
 .pgrid .gi{aspect-ratio:1;width:100%;background:var(--soft) center/cover no-repeat;display:flex;align-items:center;justify-content:center;color:var(--sub);font-size:11px;padding:4px}
@@ -1011,7 +1023,7 @@ const FMT={
 
 /* ========== データベース（IndexedDB） ========== */
 let db=null;
-const APP_VER='v236';/* sw.js の VERSION と同じにする */
+const APP_VER='v237';/* sw.js の VERSION と同じにする */
 const STORES=['parts','scenes','works','images','meta','fonts','stamps'];
 function openDB(){return new Promise((res,rej)=>{const r=indexedDB.open('manga4koma',3);r.onupgradeneeded=()=>{const d=r.result;for(const s of STORES)if(!d.objectStoreNames.contains(s))d.createObjectStore(s,{keyPath:'id'});};r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error);});}
 function tx(store,mode,fn){return new Promise((res,rej)=>{if(!db)return res(undefined);const t=db.transaction(store,mode);const req=fn(t.objectStore(store));let out;if(req)req.onsuccess=()=>{out=req.result;};t.oncomplete=()=>res(out);t.onerror=()=>rej(t.error);t.onabort=()=>rej(t.error);});}
@@ -2179,11 +2191,20 @@ const CATI={pic:'🕴',chara:'👤',phys:'🧍',outfit:'👕',action:'🤸',act:
 const catLab=c=>c==='add'?'足すタグ':c==='pic'?'向き・位置':c==='lead'?'主役（自動）':(PT[c]||{label:c}).label;
 const pic=t=>CATI[t]?`<i class="pic" aria-hidden="true">${CATI[t]}</i>`:'';
 const catAttr=t=>`data-cat="${t}" style="--c:${CATC[t]||'#888'}"`;
+/* 部品の強さ（v237）：選んだ部品のすぐ横で、その部品のタグの重みをまとめて変える。値は「重みの調整」と同じ sc.weights に入る。
+   ここでは入れ物だけを置き、中身はシーンの画面の drawPW が入れる（重みを付けられない部品は空のまま＝出ない） */
+const pwBox=(id,type,attrs)=>`<span class="pw" data-pw="${esc(id)}" data-pt="${type}" data-ps="${(/data-slot="(\d+)"/.exec(attrs||'')||[])[1]??''}"></span>`;
+/* 部品のタグの鍵（wKey）。服装は色・状態を付けたあとのタグ、絡みは人物ごとのタグ（p.who）も入れる */
+function pwKeys(sc,id,type,si){const n=(sc.chars||[]).length,k=(t,i)=>wKey(t,n>1?i:null);
+  const L=(type==='outfit'&&si!=null?outTags(sc.chars[si],id):T_(id)).map(t=>k(t,si));
+  const w=type==='inter'&&(P_(vBase(id))||{}).who;
+  if(w){[w.c1,w.c2].forEach((t,i)=>L.push(...splitTags(t||'').map(x=>k(x,i<n?i:null))));L.push(...splitTags(w.g||'').map(x=>k(x,null)));}
+  return new Set(L);}
 function partSel(label,type,val,attrs){const p=byId('parts',val);
   /* 表情・画風は、見本画像があれば画像を並べて選べるようにする */
   const ps=IMG_TYPES.includes(type)?starFirst(pRecSort(S.parts.filter(x=>x.type===type)),type):[];
   const grid=ps.some(x=>x.img)?`<div class="pgrid">${ps.map(x=>`<button type="button" class="${x.id===val?'on':''}" data-gpick="${x.id}"><span class="gi" ${x.img?`style="${cropBg(x)}"`:''}>${x.img?'':'画像なし'}</span><small>${starMk(x,type)}${esc(x.name||'名前なし')}</small></button>`).join('')}</div>`:'';
-  return `<div class="f cat" ${catAttr(type)}><span>${pic(type)}${label}</span><div class="sel"><select ${attrs} data-type="${type}" aria-label="${label}">${opts(type,val)}</select>${p?`<button class="ico" data-editpart="${p.id}" title="この部品を直す" aria-label="この部品を直す">✎</button>`:''}</div>${p&&p.tags?`<div class="ptags">${esc(p.tags)}</div>`:''}${grid}</div>`;}
+  return `<div class="f cat" ${catAttr(type)}><span>${pic(type)}${label}</span><div class="sel"><select ${attrs} data-type="${type}" aria-label="${label}">${opts(type,val)}</select>${p?`<button class="ico" data-editpart="${p.id}" title="この部品を直す" aria-label="この部品を直す">✎</button>`:''}</div>${p?pwBox(p.id,type,attrs):''}${p&&p.tags?`<div class="ptags">${esc(p.tags)}</div>`:''}${grid}</div>`;}
 /* いくつでも選べる部品（体の状態・絡み） */
 /* ===== 直近で使った順（v181） =====
    シーンの欄（表情・服装・背景など）の部品を、直近で使った順に並べる。
@@ -2222,7 +2243,7 @@ function chipSel(label,type,arr,attrs,wx){arr=A_(arr);const ps=wx?S.parts.filter
     return `<div class="vpick"><small>${esc(p.name||'名前なし')}の派生：</small>${[['','基本'],...p.vars.map(v=>[v.id,v.name||'派生'])].map(([vid,n])=>{const id=vid?p.id+VSEP+vid:p.id;return `<button type="button" class="vp ${cur===id?'on':''}" ${attrs} data-vb="${p.id}" data-vid="${id}">${esc(n)}</button>`;}).join('')}</div>`;}).join('');
   /* 表情（v132）：見本の画像を並べて、押すたびに選ぶ・外す（いくつでも）。画像は部品の画面で「画像を選ぶ」「貼り付け」から入れる */
   /* 選んでいる部品（v142）：欄の名前のすぐ下に並べる。✕ を押すと外せる（押すと選ぶ・外すの切りかえと同じ動き） */
-  const onL=ps.filter(p=>selOf(p)),selBar=`<div class="selbar">${onL.length?`<b>選んでいる ${onL.length}</b>${onL.map(p=>{const cur=selOf(p),v=cur!==p.id?P_(cur):null;return `<button type="button" ${attrs} data-pid="${p.id}" title="外す">${ccMk(p)}${esc(v?v.name:(p.name||'名前なし'))}<i aria-hidden="true">✕</i></button>`;}).join('')}`:'<small>選んでいる部品はありません</small>'}</div>`;
+  const onL=ps.filter(p=>selOf(p)),selBar=`<div class="selbar">${onL.length?`<b>選んでいる ${onL.length}</b>${onL.map(p=>{const cur=selOf(p),v=cur!==p.id?P_(cur):null;return `<span class="spick"><button type="button" ${attrs} data-pid="${p.id}" title="外す">${ccMk(p)}${esc(v?v.name:(p.name||'名前なし'))}<i aria-hidden="true">✕</i></button>${pwBox(cur,type,attrs)}</span>`;}).join('')}`:'<small>選んでいる部品はありません</small>'}</div>`;
   const has=onL.length?' has-on':'';
   const giSt=q=>q.img?`style="${cropBg(q)}"`:(type==='angle'&&cgAutoUrl(q)?`style="background-image:url(${cgAutoUrl(q)})"`:'');
   /* 背景（v190〜）：3列のパネル（画像のないものは名前を出す）。v191 からいくつでも選べる */
@@ -2441,7 +2462,7 @@ function vScene(c){
     const wa=$('#wAll');if(wa)wa.onclick=()=>{if(!confirm('このシーンの重みを、すべて元に戻しますか？'))return;sc.weights={};save('scenes',sc);upd();};
     if(!sel)return;
     const setW=v=>{v=Math.round(Math.min(1.8,Math.max(0,v))*100)/100;if(Math.abs(v-(sel.own??1))<1e-9&&!(sel.fb&&sel.fb in sc.weights))delete sc.weights[sel.key];else sc.weights[sel.key]=v;save('scenes',sc);
-      $('#wRange').value=v;$('#wPrev').textContent=weigh(sel.base,sc,sel.si)||'（入れない）';const p2=buildPrompt(sc);$('#pPos').innerHTML=hlPrompt(p2.pos);
+      $('#wRange').value=v;$('#wPrev').textContent=weigh(sel.base,sc,sel.si)||'（入れない）';const p2=buildPrompt(sc);$('#pPos').innerHTML=hlPrompt(p2.pos);drawPW(p2);
       const chip=$(`[data-wk="${CSS.escape(sel.key)}"]`,box);if(chip){chip.className=`tg wt ${wc(v)} sel`;chip.innerHTML=`<i class="wi" aria-hidden="true">${CATI[sel.cat]||'＋'}</i>`+esc(sel.base)+(Math.abs(v-1)>1e-9?` <b>${v}</b>`:'');}};
     $('#wPrev').textContent=weigh(sel.base,sc,sel.si)||'（入れない）';
     $('#wRange').oninput=e=>setW(+e.target.value);
@@ -2451,6 +2472,25 @@ function vScene(c){
     $('#wReset').onclick=()=>setW(sel.own??1);
     $('#wClose').onclick=()=>{wSel=null;drawW(buildPrompt(sc));};
   };
+  /* 部品の強さ（v237）。真ん中の数字は、ふだんの重みからどれだけ変えたか（押すと元に戻す） */
+  const drawPW=p=>{
+    const ld=(sc.chars||[]).findIndex(s=>s&&s.lead);
+    const df=t=>t.own??(t.si!=null&&t.si===ld&&t.cat!=='pic'&&t.cat!=='depth'?(leadLv(sc).w??1):1);
+    const now=t=>wVal(sc.weights,t.key,t.fb,df(t));
+    $$('.pw[data-pw]',view).forEach(el=>{
+      const si=el.dataset.ps===''?null:+el.dataset.ps,ks=p.fmt==='prose'?new Set():pwKeys(sc,el.dataset.pw,el.dataset.pt,si),L=p.tagList.filter(t=>ks.has(t.key));
+      if(!L.length){el.innerHTML='';return;}
+      const on=L.filter(t=>now(t)>1e-9),dv=on.length?Math.round(on.reduce((a,t)=>a+now(t)-df(t),0)/on.length*100)/100:0;
+      const tx=!on.length?'なし':!dv?'ふつう':(dv>0?'＋':'－')+Math.abs(dv).toFixed(2);
+      if(!el.firstChild)el.innerHTML='<button type="button" data-pd="-0.05" aria-label="この部品を弱く">－</button><button type="button" class="pwv" data-pd="0" title="押すと元に戻す"></button><button type="button" data-pd="0.05" aria-label="この部品を強く">＋</button>';
+      const[a,m,b]=el.children;m.textContent=tx;m.setAttribute('aria-label',`強さ ${tx}（押すと元に戻す）`);
+      a.disabled=!on.some(t=>now(t)>.05+1e-9);b.disabled=!on.some(t=>now(t)<1.8-1e-9);
+      el.classList.toggle('up',dv>0);el.classList.toggle('dn',dv<0||!on.length);
+      for(const x of el.children)x.onclick=e=>{e.stopPropagation();const d=+x.dataset.pd;
+        for(const t of L){const w=now(t);if(d&&w<1e-9)continue;
+          const v=d?Math.round(Math.min(1.8,Math.max(.05,w+d))*100)/100:df(t);
+          if(Math.abs(v-df(t))<1e-9&&!(t.fb&&t.fb in sc.weights))delete sc.weights[t.key];else sc.weights[t.key]=v;}
+        save('scenes',sc);upd();};});};
   /* 重複しているタグの欄。ボタンを押すと sc.dups に入れて、プロンプトを作り直す */
   const drawDup=p=>{
     const box=$('#dupBox'),L=p.dups||[];
@@ -2473,7 +2513,7 @@ function vScene(c){
     $$('[data-dup]',box).forEach(b=>b.onclick=()=>{sc.dups=sc.dups||{};sc.dups[b.dataset.dup]=b.dataset.dv;save('scenes',sc);upd();});
   };
   const upd=()=>{const p=buildPrompt(sc);if(p.pos)$('#pPos').innerHTML=hlPrompt(p.pos);else $('#pPos').textContent='（部品を選ぶと、ここにプロンプトができます）';$('#pNeg').textContent=p.neg;$('#negWrap').hidden=!p.neg;$$('[data-cp="neg"]',view).forEach(b=>b.classList.toggle('hasneg',!!p.neg));drawW(p);
-    drawDup(p);
+    drawDup(p);drawPW(p);
     $('#pLora').innerHTML=p.loras.length?'PixAI で選ぶ LoRA：'+p.loras.map(l=>`<span>${esc(l.name)}（${esc(l.weight===''?'—':l.weight)}）</span>`).join(''):'';};
   upd();
   dpSecWire(sc);
