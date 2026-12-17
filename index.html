@@ -541,6 +541,17 @@ body.editing #toast{bottom:calc(24px + env(safe-area-inset-bottom))}
 .two{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .two label.f{margin-bottom:0}
 .rolepick{display:flex;gap:6px}
+/* シーンのメモ（v242）：向いている場面の右。ふだんは1行、▽で開く */
+.rolerow{display:flex;flex-wrap:wrap;gap:4px 12px;align-items:flex-start}
+.rolerow>.f{margin:0}
+.rolerow .smemo{flex:1 1 100px;min-width:0}
+.smemo .mbox{position:relative}
+.smemo textarea{min-height:0;height:36px;resize:none;overflow:hidden;padding:0 36px 0 10px;font-size:14px;line-height:34px}
+.smemo:not(.open) textarea{white-space:pre;overflow-wrap:normal}
+.rolerow .smemo.open{flex-basis:100%}
+.smemo.open textarea{overflow:auto;padding:7px 36px 7px 10px;line-height:20px}
+.smemo .mtg{position:absolute;right:2px;top:2px;width:34px;height:32px;border:0;background:var(--card);color:var(--sub);font-size:13px;border-radius:8px}
+.smemo .mtg:active{background:var(--soft)}
 .rolepick button{border:1px solid var(--line2);background:var(--card);border-radius:8px;width:44px;height:36px;font-weight:700;color:var(--sub)}
 .rolepick button.on{color:#fff;border-color:transparent}
 .rolepick button.on.r0{background:var(--r0)}.rolepick button.on.r1{background:var(--r1)}.rolepick button.on.r2{background:var(--r2)}.rolepick button.on.r3{background:var(--r3)}
@@ -1033,7 +1044,7 @@ const FMT={
 
 /* ========== データベース（IndexedDB） ========== */
 let db=null;
-const APP_VER='v241';/* sw.js の VERSION と同じにする */
+const APP_VER='v242';/* sw.js の VERSION と同じにする */
 const STORES=['parts','scenes','works','images','meta','fonts','stamps'];
 function openDB(){return new Promise((res,rej)=>{const r=indexedDB.open('manga4koma',3);r.onupgradeneeded=()=>{const d=r.result;for(const s of STORES)if(!d.objectStoreNames.contains(s))d.createObjectStore(s,{keyPath:'id'});};r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error);});}
 function tx(store,mode,fn){return new Promise((res,rej)=>{if(!db)return res(undefined);const t=db.transaction(store,mode);const req=fn(t.objectStore(store));let out;if(req)req.onsuccess=()=>{out=req.result;};t.oncomplete=()=>res(out);t.onerror=()=>rej(t.error);t.onabort=()=>rej(t.error);});}
@@ -2355,7 +2366,8 @@ function vScene(c){
   ${sc.star?'<p class="hint scstarh">'+starTx(sc)+' このシーンは変わりません。直すと、直したものが「（コピー）」の付いた新しいシーンとして保存されます（名前を変えたときは、その名前で）。</p>':''}
   <label class="f"><span>シーンの名前</span><input id="sTitle" value="${esc(sc.title)}" placeholder="例：ビーチで振り向くミカ"></label>
   <label class="f"><span>フォルダ</span><select id="sFolder"><option value="">（フォルダなし）</option>${scfList().map(f=>`<option value="${esc(f.id)}"${sc.folder===f.id?' selected':''}>📁 ${esc(f.name)}</option>`).join('')}<option value="__new">＋ 新しいフォルダ…</option></select></label>
-  <label class="f"><span>向いている場面（いくつでも）</span><div class="rolepick">${ROLE.map((r,i)=>`<button class="r${i} ${sc.roles.includes(r)?'on':''}" data-role="${r}">${r}</button>`).join('')}</div></label>
+  <div class="f rolerow"><label class="f"><span>向いている場面（いくつでも）</span><div class="rolepick">${ROLE.map((r,i)=>`<button class="r${i} ${sc.roles.includes(r)?'on':''}" data-role="${r}">${r}</button>`).join('')}</div></label>
+    <div class="f smemo" id="sMemoBox"><span>メモ</span><div class="mbox"><textarea id="sMemo" rows="1" placeholder="シード値・モデル名・気づいたことなど" aria-label="シーンのメモ">${esc(sc.memo||'')}</textarea><button type="button" class="mtg" id="sMemoTg" aria-expanded="false" aria-label="メモを開く">▽</button></div></div></div>
 
   <div class="foldall" id="foldAll"><button type="button" class="btn ghost sm" data-fa="close">すべてたたむ</button><button type="button" class="btn ghost sm" data-fa="open">すべてひらく</button></div>
   <div class="sec prompt" data-nosum="1"><h2 data-ic="📝" style="--c:#4c5fd5">プロンプト <span class="pcp"><button type="button" class="btn sm" data-cp="pos">ポジをコピー</button><button type="button" class="btn sm ghost" data-cp="neg">ネガをコピー</button></span></h2>
@@ -2448,7 +2460,6 @@ function vScene(c){
     <div class="row" style="margin:8px 0 0">${pasteBtn('addImg')}</div>${pasteBox('addImg')}
   </div>
 
-  <label class="f"><span>メモ（シード値・モデル名・気づいたことなど）</span><textarea id="sMemo" rows="3">${esc(sc.memo||'')}</textarea></label>
   ${u.length?`<p class="hint">使っている作品：${u.map(x=>`${esc(x.w.title||'無題の4コマ')}（${ROLE[x.i]}）`).join('、')}</p>`:''}
   <div class="row"><button class="btn" id="sDup">複製して少し変える</button><button class="btn danger" id="sDel">削除</button>${starEd(sc)}</div><p class="hint" data-estarh hidden style="margin:4px 0 0">${STAR_MSG}</p>
   <p class="hint">「複製して少し変える」は、部品の選び方とタグをそのまま写した新しいシーンを作ります（画像は写しません）。</p>
@@ -2570,7 +2581,11 @@ function vScene(c){
   $('#cpNeg').onclick=()=>copyText(buildPrompt(sc).neg);
   $('#sTitle').oninput=e=>{sc.title=e.target.value;$('#ttl').textContent=sc.title||'無題のシーン';save('scenes',sc);};
   $('#sFolder').onchange=async e=>{let v=e.target.value,nw=false;if(v==='__new'){const f=await scfNew();if(!f){e.target.value=sc.folder||'';return;}v=f.id;nw=true;}scfSet(sc,v);await saveNow('scenes',sc);if(nw)render(true);else toast(v?`「${scfName(v)}」に入れました`:'フォルダから出しました');};
-  $('#sMemo').oninput=e=>{sc.memo=e.target.value;save('scenes',sc);};
+  /* シーンのメモ（v242）：▽で開くと、中の文に合わせて高さを広げる。閉じると1行 */
+  {const ta=$('#sMemo'),bx=$('#sMemoBox'),tg=$('#sMemoTg');
+    const fit=()=>{if(bx.classList.contains('open')){ta.style.height='auto';ta.style.height=Math.max(80,ta.scrollHeight+2)+'px';}else{ta.style.height='';ta.scrollTop=0;}};
+    tg.onclick=()=>{const o=!bx.classList.contains('open');bx.classList.toggle('open',o);tg.textContent=o?'△':'▽';tg.setAttribute('aria-expanded',o);tg.setAttribute('aria-label',o?'メモを閉じる':'メモを開く');fit();};
+    ta.oninput=e=>{sc.memo=e.target.value;save('scenes',sc);fit();};}
   $$('[data-role]',view).forEach(b=>b.onclick=()=>{const r=b.dataset.role;sc.roles=sc.roles.includes(r)?sc.roles.filter(x=>x!==r):[...sc.roles,r];b.classList.toggle('on');save('scenes',sc);});
   /* 部品を選ぶ */
   $$('[data-gpick]',view).forEach(b=>b.onclick=()=>{const sel=b.closest('.f').querySelector('select[data-type]');sel.value=sel.value&&vBase(sel.value)===b.dataset.gpick?'':b.dataset.gpick;sel.onchange();});
