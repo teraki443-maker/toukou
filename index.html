@@ -439,7 +439,7 @@ input:focus,select:focus,textarea:focus{outline:2px solid var(--acc);outline-off
 .banner.info{background:var(--acc-l);border-color:#d4daf8}
 
 .role{display:inline-flex;align-items:center;justify-content:center;width:24px;height:24px;border-radius:7px;color:#fff;font-size:13px;font-weight:700;flex:0 0 24px}
-.r0{background:var(--r0)}.r1{background:var(--r1)}.r2{background:var(--r2)}.r3{background:var(--r3)}
+.r0{background:var(--r0)}.r1{background:var(--r1)}.r2{background:var(--r2)}.r3{background:var(--r3)}.rx{background:#5c636a}
 .chip{display:inline-block;font-size:11px;padding:1px 7px;border-radius:999px;background:var(--soft);color:var(--sub);margin:0 4px 2px 0}
 
 /* 作品一覧 */
@@ -458,6 +458,16 @@ input:focus,select:focus,textarea:focus{outline:2px solid var(--acc);outline-off
 .prow{display:flex;gap:12px;align-items:flex-start}
 .pthumb{flex:0 0 108px;width:108px;aspect-ratio:1/1;border:1px dashed var(--line3);border-radius:10px;background:var(--soft);padding:0;overflow:hidden;display:flex;align-items:center;justify-content:center;color:var(--sub);font-size:12px}
 .pthumb img{width:100%;height:100%;object-fit:cover}
+.pthumb{position:relative}
+.strip .isz{bottom:6px;left:6px}
+/* 5コマ以上（v243）：作品の一覧の絵は4コマと同じ大きさのまま、コマを小さく並べる */
+.grid4.many .cell{font-size:11px}
+.grid4 .cell.blank{background:var(--card)}
+.kadd{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:0 0 14px}
+.kadd small{color:var(--sub)}
+.pickbar{flex-wrap:wrap}
+.pkimg{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.pkimg .btn{background:var(--card);color:var(--ink);border-color:#fff}
 .pbtns{flex:1;display:grid;grid-template-columns:1fr 1fr;gap:6px;min-width:0}
 .pbtns .btn{width:100%;padding-left:4px;padding-right:4px;overflow:hidden;text-overflow:ellipsis}
 .pbtns .main{grid-column:1/-1;min-height:44px;font-size:14px}
@@ -543,6 +553,14 @@ body.editing #toast{bottom:calc(24px + env(safe-area-inset-bottom))}
 .rolepick{display:flex;gap:6px}
 /* シーンのメモ（v242）：向いている場面の右。ふだんは1行、▽で開く */
 .rolerow{display:flex;flex-wrap:wrap;gap:4px 12px;align-items:flex-start}
+/* 投稿済み（v244） */
+.postck{display:inline-flex;align-items:center;gap:6px;font-size:14px;font-weight:600;margin:-4px 0 12px;padding:6px 12px 6px 10px;border:1px solid var(--line);border-radius:999px;background:var(--card);cursor:pointer;user-select:none}
+.postck input{width:18px;height:18px;margin:0;accent-color:#111}
+.postck small{color:var(--sub);font-weight:400;font-size:12px}
+.postck.on{background:#111;color:#fff;border-color:#111}
+.postck.on small{color:#ccc}
+.panel .postck{margin:10px 0 0;font-size:13px;padding:4px 10px 4px 8px}
+.chip.posted{background:#111;color:#fff}
 .rolerow>.f{margin:0}
 .rolerow .smemo{flex:1 1 100px;min-width:0}
 .smemo .mbox{position:relative}
@@ -1005,6 +1023,16 @@ const $$=(s,r=document)=>[...r.querySelectorAll(s)];
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,8);
 const ROLE=['起','承','転','結'];
+/* 投稿済み（v244）：sc.posted＝チェックを入れた日時（入っていなければ未投稿）。シーンの画面・作品の画面のコマ・シーンの一覧に出す */
+const postMd=t=>{const d=new Date(t);return `${d.getFullYear()}/${d.getMonth()+1}/${d.getDate()}`;};
+const postCk=(sc,attr)=>`<label class="postck${sc.posted?' on':''}"><input type="checkbox" ${attr}${sc.posted?' checked':''}>Xに投稿済み${sc.posted?`<small>${postMd(sc.posted)}</small>`:''}</label>`;
+async function postFlip(sc,on){if(on)sc.posted=Date.now();else delete sc.posted;await saveNow('scenes',sc);toast(on?'投稿済みにしました':'投稿済みを外しました');}
+/* コマの数（v243）：4コマが基本。12コマまで増やせる。5コマ目からは「5」「6」…と数字で出す */
+const K_MAX=12;
+const kN=w=>Math.min(K_MAX,Math.max(4,((w&&w.panels)||[]).length));
+const kL=i=>ROLE[i]||String(i+1);
+const kC=i=>i<4?'r'+i:'rx';
+const kIdx=w=>Array.from({length:kN(w)},(_,i)=>i);
 const view=$('#view');
 let toastT;
 function toast(t){const el=$('#toast');el.textContent=t;el.classList.add('show');clearTimeout(toastT);toastT=setTimeout(()=>el.classList.remove('show'),2000);}
@@ -1044,7 +1072,7 @@ const FMT={
 
 /* ========== データベース（IndexedDB） ========== */
 let db=null;
-const APP_VER='v242';/* sw.js の VERSION と同じにする */
+const APP_VER='v244';/* sw.js の VERSION と同じにする */
 const STORES=['parts','scenes','works','images','meta','fonts','stamps'];
 function openDB(){return new Promise((res,rej)=>{const r=indexedDB.open('manga4koma',3);r.onupgradeneeded=()=>{const d=r.result;for(const s of STORES)if(!d.objectStoreNames.contains(s))d.createObjectStore(s,{keyPath:'id'});};r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error);});}
 function tx(store,mode,fn){return new Promise((res,rej)=>{if(!db)return res(undefined);const t=db.transaction(store,mode);const req=fn(t.objectStore(store));let out;if(req)req.onsuccess=()=>{out=req.result;};t.oncomplete=()=>res(out);t.onerror=()=>rej(t.error);t.onabort=()=>rej(t.error);});}
@@ -1291,7 +1319,7 @@ const pending=new Map();let flushT;
    しくみ：シーンの画面を開いたとき（開いたときの直しが済んだあと）の形を scLock[id] にしまう。保存のときに設定が変わっていたら、
    直している最中のオブジェクト（画面がつかんでいるもの）を新しい id・名前のコピーに変え、元のシーンはしまっておいた形から作り直す。
    画面はそのままコピーを直し続ける。画像・画像の記録・★・日時は「設定」に数えない（作品からの参照は元のシーンのまま） */
-const scLock={};const SC_FREE=['updated','images','imgMeta','star','created'];
+const scLock={};const SC_FREE=['updated','images','imgMeta','star','created','posted'];
 const scSet=o=>{const c=Object.assign({},o);for(const k of SC_FREE)delete c[k];return JSON.stringify(c);};
 function scStarFork(obj){const c=typeof cur==='function'&&cur();if(!c||c.v!=='scene'||c.id!==obj.id)return;
   if(!obj.star){delete scLock[obj.id];return;}
@@ -2019,9 +2047,9 @@ function vWorks(){
   ${needBackup?`<div class="banner">${S.meta.lastBackup?'前のバックアップから2週間以上たっています。':'まだバックアップをしていません。'}「保存・設定」からバックアップを書き出しておくと安心です。</div>`:''}
   ${list.length?`<div class="wlist">${list.map(w=>`
     <button class="wcard" data-id="${w.id}">
-      <div class="grid4" style="aspect-ratio:${expWH()[0]}/${expWH()[1]}">${[0,1,2,3].map(i=>{const im=compImg(w,i);const c=(w.comps||[])[i],wt=c&&wtNeed(c)?` data-wt="${w.id}|${i}"`:'';
+      ${(()=>{const n=kN(w),cl=n<=4?2:n<=9?3:4,rw=Math.ceil(n/cl);return `<div class="grid4${n>4?' many':''}" style="aspect-ratio:${expWH()[0]}/${expWH()[1]};grid-template-columns:repeat(${cl},1fr);grid-template-rows:repeat(${rw},1fr)">${kIdx(w).map(i=>{const im=compImg(w,i);const c=(w.comps||[])[i],wt=c&&wtNeed(c)?` data-wt="${w.id}|${i}"`:'';
         const hit=wt&&wtHit(w,i);/* 前に作った吹き出し入りの絵があれば、すぐそれを出す */
-        return `<div class="cell">${im?(hit?`<img src="${hit}" alt="">`:`<img data-img="${im}" alt=""${wt}>`):ROLE[i]}</div>`;}).join('')}</div>
+        return `<div class="cell">${im?(hit?`<img src="${hit}" alt="">`:`<img data-img="${im}" alt=""${wt}>`):kL(i)}</div>`;}).join('')}${'<div class="cell blank"></div>'.repeat(cl*rw-n)}</div>`;})()}
       <div class="meta"><b>${esc(w.title||'無題の4コマ')}</b><small>${fmtDate(w.updated)}</small></div>
     </button>`).join('')}</div>`
   :`<div class="empty"><b>まだ作品がありません</b>「＋ 新しい4コマ」で作ります。<br>先に「部品」と「シーン」を登録しておくと、選ぶだけで組み立てられます。${S.parts.length?'':`<div class="row" style="justify-content:center;margin-top:16px"><button class="btn ghost" id="sample">サンプルを入れて試す</button></div>`}</div>`}
@@ -2077,11 +2105,11 @@ function vWork(c){
   setHead(w.title||'無題の4コマ');
   view.innerHTML=`
   <label class="f"><span>タイトル</span><input id="wTitle" value="${esc(w.title)}" placeholder="例：海でのハプニング"></label>
-  ${[0,1,2,3].map(i=>{const sc=byId('scenes',w.panels[i]);const im=sc&&sc.images&&sc.images[0];
+  ${kIdx(w).map(i=>{const sc=byId('scenes',w.panels[i]);const im=sc&&sc.images&&sc.images[0];
   return `<div class="sec panel">
-    <div class="ph"><span class="role r${i}">${ROLE[i]}</span><b>${sc?esc(sc.title||'無題のシーン'):'<span class="muted">シーンを選んでいません</span>'}</b>${sc?`<button class="linkx" data-act="clear" data-i="${i}">外す</button>`:''}</div>
+    <div class="ph"><span class="role ${kC(i)}">${kL(i)}</span><b>${sc?esc(sc.title||'無題のシーン'):'<span class="muted">シーンを選んでいません</span>'}</b>${sc?`<button class="linkx" data-act="clear" data-i="${i}">外す</button>`:''}${i>=4?`<button class="linkx" data-act="kdel" data-i="${i}"${sc?' style="margin-left:10px"':''}>コマを消す</button>`:''}</div>
     <div class="prow">
-      <button class="pthumb" data-act="${sc?'open':'pick'}" data-i="${i}">${im?`<img data-img="${im}" alt="">`:(sc?'画像なし':'＋ 選ぶ')}</button>
+      <button class="pthumb" data-act="${sc?'open':'pick'}" data-i="${i}">${im?`<img data-img="${im}" alt="">${iszTag(im)}`:(sc?'画像なし':'＋ 選ぶ')}</button>
       <div class="pbtns">
         ${sc?`<button class="btn sm main" data-act="comic" data-i="${i}">吹き出し・仕上げ${(getComp(w,i).bubbles||[]).length?`（${getComp(w,i).bubbles.length}）`:''}</button>
         <button class="btn sm ghost" data-act="copy" data-i="${i}">コピー</button>
@@ -2090,17 +2118,20 @@ function vWork(c){
         :`<button class="btn sm main" data-act="pick" data-i="${i}">シーンを選ぶ</button><button class="btn sm ghost" data-act="newsc" data-i="${i}" style="grid-column:1/-1">新しく作る</button>`}
       </div>
     </div>
+    ${sc?postCk(sc,`data-posted="${i}"`):''}
     <label class="f" style="margin:10px 0 0"><span>セリフ・メモ（この作品だけ）</span><textarea data-line="${i}" rows="2" placeholder="例：ミカ「えっ、ここどこ！？」">${esc(w.lines[i]||'')}</textarea></label>
   </div>`;}).join('')}
-  <div class="sec"><h2>Xに載せる4枚 <small>吹き出しを入れた仕上がり。横にスクロールできます</small></h2>
-    <div class="strip">${[0,1,2,3].map(i=>`<button data-act="comic" data-i="${i}"><canvas data-pv="${i}"></canvas><span class="role r${i}">${ROLE[i]}</span></button>`).join('')}</div>
-    <button class="btn wide" id="wExp" style="margin-top:12px">4枚を書き出す</button>
+  <div class="kadd">${kN(w)<K_MAX?`<button class="btn ghost sm" id="kAdd">＋ コマを足す</button>`:''}<small>今 ${kN(w)} コマ（${K_MAX}コマまで増やせます。5コマ目からは「コマを消す」で減らせます）</small></div>
+  <div class="sec"><h2>${kN(w)===4?'Xに載せる4枚':`仕上がり（${kN(w)}枚）`} <small>吹き出しを入れた仕上がり。横にスクロールできます</small></h2>
+    <div class="strip">${kIdx(w).map(i=>{const ci=compImg(w,i);return `<button data-act="comic" data-i="${i}"><canvas data-pv="${i}"></canvas><span class="role ${kC(i)}">${kL(i)}</span>${ci?iszTag(ci):''}</button>`;}).join('')}</div>
+    <button class="btn wide" id="wExp" style="margin-top:12px">${kN(w)}枚を書き出す</button>
   </div>
   <label class="f"><span>作品のメモ（オチ・投稿文の案など）</span><textarea id="wMemo" rows="3">${esc(w.memo||'')}</textarea></label>
   <div class="row"><button class="btn ghost" id="wDup">この作品を複製</button><button class="btn danger" id="wDel">削除</button></div>`;
   $('#wTitle').oninput=e=>{w.title=e.target.value;$('#ttl').textContent=w.title||'無題の4コマ';save('works',w);};
   $('#wMemo').oninput=e=>{w.memo=e.target.value;save('works',w);};
   $$('textarea[data-line]',view).forEach(t=>t.oninput=()=>{w.lines[+t.dataset.line]=t.value;save('works',w);});
+  $$('[data-posted]',view).forEach(cb=>cb.onchange=async()=>{const sc=byId('scenes',w.panels[+cb.dataset.posted]);if(!sc)return;await postFlip(sc,cb.checked);render(true);});
   $$('[data-act]',view).forEach(b=>b.onclick=async()=>{
     const i=+b.dataset.i,a=b.dataset.act;
     if(a==='pick')go('scenes',{pick:{work:w.id,i}});
@@ -2108,8 +2139,16 @@ function vWork(c){
     if(a==='comic'){cSel=null;panMode=false;scatMode=false;scatSavMore=false;cZ.key='';go('comic',{id:w.id,i});}
     if(a==='copy')copyText(buildPrompt(byId('scenes',w.panels[i])).pos);
     if(a==='clear'){w.panels[i]='';await saveNow('works',w);render(true);}
-    if(a==='newsc'){const s=newScene();if(i>=0)s.roles=[ROLE[i]];await saveNow('scenes',s);w.panels[i]=s.id;await saveNow('works',w);go('scene',{id:s.id});}
+    if(a==='newsc'){const s=newScene();if(i>=0&&ROLE[i])s.roles=[ROLE[i]];await saveNow('scenes',s);w.panels[i]=s.id;await saveNow('works',w);go('scene',{id:s.id});}
+    if(a==='kdel'){/* コマを消す（v243）：5コマ目から。うしろのコマが1つずつ前へ */
+      const used=w.panels[i]||(w.lines[i]||'').trim()||((w.comps||[])[i]&&((w.comps[i].bubbles||[]).length));
+      if(used&&!confirm(`「${kL(i)}」のコマを消しますか？（入れたシーン・セリフ・吹き出しが、この作品から外れます。シーンと画像は残ります）`))return;
+      w.panels.splice(i,1);w.lines.splice(i,1);if(w.comps&&w.comps.length>i)w.comps.splice(i,1);
+      await saveNow('works',w);render(true);toast('コマを消しました');}
   });
+  {const ka=$('#kAdd');if(ka)ka.onclick=async()=>{const n=kN(w);if(n>=K_MAX)return;
+    while(w.panels.length<n)w.panels.push('');while(w.lines.length<w.panels.length)w.lines.push('');
+    w.panels.push('');w.lines.push('');await saveNow('works',w);render(true);toast(`${kL(n)}コマ目を足しました`);};}
   $('#wExp').onclick=()=>{flush();openExport(w);};
   /* 仕上がりの小さいプレビュー */
   const[EW,EH]=expWH();
@@ -2150,10 +2189,11 @@ const F={q:'',chara:'',bg:'',role:'',folder:'_tidy',sort:(()=>{try{return localS
 const sortLab=()=>F.sort==='new'?'<span class="ar">⇅</span>最近':'<span class="ar">⇅</span><b>★</b>順';
 function vScenes(c){
   const pk=c.pick;
-  setHead(pk?`「${ROLE[pk.i]}」に入れるシーンを選ぶ`:'シーン');
+  setHead(pk?`「${kL(pk.i)}」に入れるシーンを選ぶ`:'シーン');
   const charas=S.parts.filter(p=>p.type==='chara'),bgs=S.parts.filter(p=>p.type==='bg');
   view.innerHTML=`
-  ${pk?`<div class="pickbar"><span>タップしたシーンが「${ROLE[pk.i]}」に入ります</span><button class="btn sm" id="pkNew">新しく作る</button></div>`:''}
+  ${pk?`<div class="pickbar"><span>タップしたシーンが「${kL(pk.i)}」に入ります</span><button class="btn sm" id="pkNew">新しく作る</button>
+    <div class="pkimg"><label class="btn sm">🖼 端末の画像から作る<input type="file" accept="image/*" hidden id="pkImg"></label>${pasteBtn('pkImg')}</div></div>${pasteBox('pkImg')}`:''}
   <div class="filters has-sort">
     <input id="fq" type="search" placeholder="名前・タグ・メモで探す" value="${esc(F.q)}">
     <select id="fc"><option value="">人物：すべて</option>${charas.map(p=>`<option value="${p.id}"${F.chara===p.id?' selected':''}>${esc(p.name)}</option>`).join('')}</select>
@@ -2199,7 +2239,7 @@ function vScenes(c){
     $('#slist').innerHTML=fdc+(list.length?list.map(sc=>{const u=usedIn(sc.id);const im=sc.images&&sc.images[0];
       return `<div class="swrap${MV&&MV.has(sc.id)?' pk':''}"><button class="scard" data-id="${sc.id}"><div class="th">${im?`<img data-img="${im}" alt="">${iszTag(im)}`:'画像なし'}</div>
       <div class="sb"><b>${esc(sc.title||'無題のシーン')}</b>
-      <div>${(sc.roles||[]).map(r=>`<span class="chip">${r}向き</span>`).join('')}${u.length?`<span class="chip">${u.length}作品で使用</span>`:''}</div></div></button>${MV?`<span class="pkmk" aria-hidden="true">${MV.has(sc.id)?'✓':''}</span>`:starMini(sc,`data-sstar="${sc.id}"`)}</div>`;}).join('')/* プロンプトは一覧に出さない（v195。探す欄では今までどおりプロンプトの文字でも探せる） */
+      <div>${sc.posted?'<span class="chip posted">✓ 投稿済み</span>':''}${(sc.roles||[]).map(r=>`<span class="chip">${r}向き</span>`).join('')}${u.length?`<span class="chip">${u.length}作品で使用</span>`:''}</div></div></button>${MV?`<span class="pkmk" aria-hidden="true">${MV.has(sc.id)?'✓':''}</span>`:starMini(sc,`data-sstar="${sc.id}"`)}</div>`;}).join('')/* プロンプトは一覧に出さない（v195。探す欄では今までどおりプロンプトの文字でも探せる） */
       :fdc?'':`<div class="empty"><b>${S.scenes.length?'条件に合うシーンがありません':'まだシーンがありません'}</b>${S.scenes.length?'絞り込みを変えてみてください。':'「＋ 新しいシーン」で、部品を組み合わせて1コマ分を作ります。'}</div>`);
     hydrate($('#slist'));
     $$('[data-sstar]',view).forEach(b=>b.onclick=async e=>{e.stopPropagation();const sc=S.scenes.find(x=>x.id===b.dataset.sstar);if(!sc)return;await starFlip('scenes',sc);starMiniUp(b,sc);
@@ -2220,7 +2260,12 @@ function vScenes(c){
   $('#fsort').onclick=e=>{F.sort=F.sort==='star'?'new':'star';try{localStorage.setItem('scSort',F.sort);}catch(_){}const b=e.currentTarget;b.innerHTML=sortLab();b.setAttribute('aria-label',`並び替え（今：${F.sort==='new'?'最近順':'★の多い順'}）`);draw();toast(F.sort==='new'?'直した日時の新しい順にしました':'★の多い順にしました');};
   $$('.rolebar button',view).forEach(b=>b.onclick=()=>{F.role=b.dataset.r;$$('.rolebar button',view).forEach(x=>x.classList.toggle('on',x===b));draw();});
   const ns=$('#newSc');if(ns)ns.onclick=async()=>{const s=newScene();if(realFd())scfSet(s,F.folder);await saveNow('scenes',s);go('scene',{id:s.id});};
-  const pn=$('#pkNew');if(pn)pn.onclick=async()=>{const s=newScene();s.roles=[ROLE[pk.i]];await saveNow('scenes',s);const w=byId('works',pk.work);if(w){w.panels[pk.i]=s.id;await saveNow('works',w);}stack.pop();history.replaceState({n:stack.length+1},'');stack.push({v:'scene',id:s.id});render();};
+  /* 端末の画像から作る（v243）：選んだ（貼り付けた）画像を入れた新しいシーンを作り、このコマに入れて作品の画面へ戻る */
+  const pki=$('#pkImg');if(pki)pki.onchange=async e=>{const f=e.target.files&&e.target.files[0];if(!f)return;toast('画像を取り込んでいます…');
+    try{const id=await addImage(f);const s=newScene();s.title=(f.name||'').replace(/\.[^.]+$/,'');if(ROLE[pk.i])s.roles=[ROLE[pk.i]];s.images.push(id);await saveNow('scenes',s);
+      const w=byId('works',pk.work);if(w){w.panels[pk.i]=s.id;await saveNow('works',w);}toast('画像からシーンを作って入れました');goBack();}
+    catch(_){toast('取り込めませんでした');}};
+  const pn=$('#pkNew');if(pn)pn.onclick=async()=>{const s=newScene();if(ROLE[pk.i])s.roles=[ROLE[pk.i]];await saveNow('scenes',s);const w=byId('works',pk.work);if(w){w.panels[pk.i]=s.id;await saveNow('works',w);}stack.pop();history.replaceState({n:stack.length+1},'');stack.push({v:'scene',id:s.id});render();};
 }
 
 /* ========== シーンの編集 ========== */
@@ -2365,6 +2410,7 @@ function vScene(c){
   view.innerHTML=`
   ${sc.star?'<p class="hint scstarh">'+starTx(sc)+' このシーンは変わりません。直すと、直したものが「（コピー）」の付いた新しいシーンとして保存されます（名前を変えたときは、その名前で）。</p>':''}
   <label class="f"><span>シーンの名前</span><input id="sTitle" value="${esc(sc.title)}" placeholder="例：ビーチで振り向くミカ"></label>
+  ${postCk(sc,'id="sPosted"')}
   <label class="f"><span>フォルダ</span><select id="sFolder"><option value="">（フォルダなし）</option>${scfList().map(f=>`<option value="${esc(f.id)}"${sc.folder===f.id?' selected':''}>📁 ${esc(f.name)}</option>`).join('')}<option value="__new">＋ 新しいフォルダ…</option></select></label>
   <div class="f rolerow"><label class="f"><span>向いている場面（いくつでも）</span><div class="rolepick">${ROLE.map((r,i)=>`<button class="r${i} ${sc.roles.includes(r)?'on':''}" data-role="${r}">${r}</button>`).join('')}</div></label>
     <div class="f smemo" id="sMemoBox"><span>メモ</span><div class="mbox"><textarea id="sMemo" rows="1" placeholder="シード値・モデル名・気づいたことなど" aria-label="シーンのメモ">${esc(sc.memo||'')}</textarea><button type="button" class="mtg" id="sMemoTg" aria-expanded="false" aria-label="メモを開く">▽</button></div></div></div>
@@ -2460,7 +2506,7 @@ function vScene(c){
     <div class="row" style="margin:8px 0 0">${pasteBtn('addImg')}</div>${pasteBox('addImg')}
   </div>
 
-  ${u.length?`<p class="hint">使っている作品：${u.map(x=>`${esc(x.w.title||'無題の4コマ')}（${ROLE[x.i]}）`).join('、')}</p>`:''}
+  ${u.length?`<p class="hint">使っている作品：${u.map(x=>`${esc(x.w.title||'無題の4コマ')}（${kL(x.i)}）`).join('、')}</p>`:''}
   <div class="row"><button class="btn" id="sDup">複製して少し変える</button><button class="btn danger" id="sDel">削除</button>${starEd(sc)}</div><p class="hint" data-estarh hidden style="margin:4px 0 0">${STAR_MSG}</p>
   <p class="hint">「複製して少し変える」は、部品の選び方とタグをそのまま写した新しいシーンを作ります（画像は写しません）。</p>
   <button class="fab sm" id="fabCopy" aria-label="プロンプトをコピー"><svg viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"/></svg>コピー</button>`;
@@ -2579,6 +2625,7 @@ function vScene(c){
   $$('[data-picon]',view).forEach(cb=>cb.onchange=()=>{const i=+cb.dataset.picon,sl=sc.chars[i];if(cb.checked){if(sl.pic)sl.pic.on=true;else sl.pic=picNew(sc,i);picSel=i;}else if(sl.pic)sl.pic.on=false;picCfg(sc);save('scenes',sc);render(true);});
   $('#cpPos').onclick=()=>copyText(buildPrompt(sc).pos);
   $('#cpNeg').onclick=()=>copyText(buildPrompt(sc).neg);
+  $('#sPosted').onchange=async e=>{await postFlip(sc,e.target.checked);render(true);};
   $('#sTitle').oninput=e=>{sc.title=e.target.value;$('#ttl').textContent=sc.title||'無題のシーン';save('scenes',sc);};
   $('#sFolder').onchange=async e=>{let v=e.target.value,nw=false;if(v==='__new'){const f=await scfNew();if(!f){e.target.value=sc.folder||'';return;}v=f.id;nw=true;}scfSet(sc,v);await saveNow('scenes',sc);if(nw)render(true);else toast(v?`「${scfName(v)}」に入れました`:'フォルダから出しました');};
   /* シーンのメモ（v242）：▽で開くと、中の文に合わせて高さを広げる。閉じると1行 */
@@ -2649,7 +2696,7 @@ function vScene(c){
   $('#addImg').onchange=async e=>{const files=[...e.target.files];if(!files.length)return;toast('画像を取り込んでいます…');for(const f of files){try{const id=await addImage(f);sc.images.push(id);recordSnap(sc,id);}catch(_){toast('取り込めない画像がありました');}}await saveNow('scenes',sc);render(true);toast(files.length+'枚を追加しました');};
   $$('[data-imgi]',view).forEach(b=>b.onclick=()=>openImage(sc,+b.dataset.imgi));
   /* 複製・削除 */
-  $('#sDup').onclick=async()=>{const n=JSON.parse(JSON.stringify(sc));n.id=uid();n.title=(sc.title||'無題のシーン')+'（コピー）';n.star=false;/* ★は写さない（v235。写すと、直すたびにまたコピーができる） */n.images=[];n.created=Date.now();S.scenes.push(n);await saveNow('scenes',n);stack.pop();history.replaceState({n:stack.length+1},'');stack.push({v:'scene',id:n.id});render();toast('複製しました。変えたいところだけ直してください');};
+  $('#sDup').onclick=async()=>{const n=JSON.parse(JSON.stringify(sc));n.id=uid();n.title=(sc.title||'無題のシーン')+'（コピー）';n.star=false;delete n.posted;/* ★は写さない（v235。写すと、直すたびにまたコピーができる） */n.images=[];n.created=Date.now();S.scenes.push(n);await saveNow('scenes',n);stack.pop();history.replaceState({n:stack.length+1},'');stack.push({v:'scene',id:n.id});render();toast('複製しました。変えたいところだけ直してください');};
   starEdWire('scenes',sc,null,view,'#sDel');
   if(!scSeen.has(c)){scSeen.add(c);if(sc.star)scLock[sc.id]=JSON.stringify(sc);}
   $('#sDel').onclick=async()=>{if(sc.star){toast(STAR_MSG);return;}const uu=usedIn(sc.id);if(!confirm(uu.length?`このシーンは ${uu.length} か所の作品で使っています。削除すると作品からも外れます。削除しますか？`:'このシーンを削除しますか？'))return;
@@ -3419,7 +3466,7 @@ function drawPanel(ctx,W,H,w,i,img,opt){
   ctx.fillStyle='#fff';ctx.fillRect(0,0,W,H);
   if(img){const iw=img.naturalWidth,ih=img.naturalHeight;let s=c.fit==='contain'?Math.min(W/iw,H/ih):Math.max(W/iw,H/ih);s*=c.zoom||1;
     const dw=iw*s,dh=ih*s;ctx.drawImage(img,(W-dw)*(c.ox??.5),(H-dh)*(c.oy??.5),dw,dh);}
-  else{ctx.fillStyle='#eef0f3';ctx.fillRect(0,0,W,H);ctx.fillStyle='#9aa1ab';ctx.font=`bold ${H*0.04}px ${FONT}`;ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(ROLE[i]+'：画像なし',W/2,H/2);}
+  else{ctx.fillStyle='#eef0f3';ctx.fillRect(0,0,W,H);ctx.fillStyle='#9aa1ab';ctx.font=`bold ${H*0.04}px ${FONT}`;ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(kL(i)+'：画像なし',W/2,H/2);}
   const geoms=c.bubbles.map(b=>drawBubble(ctx,b,W,H));
   if(opt.sel!=null&&c.bubbles[opt.sel]){
     const b=c.bubbles[opt.sel],g=geoms[opt.sel],u=opt.unit||1;
@@ -3444,7 +3491,7 @@ async function renderFull(w,i){
   const type=S.meta.expType==='png'?'image/png':'image/jpeg';
   return new Promise(res=>cv.toBlob(b=>res(b),type,0.92));
 }
-const fileName=(w,i)=>`${(w.title||'4koma').replace(/[\\/:*?"<>|\s]+/g,'_')}_${i+1}_${ROLE[i]}.${S.meta.expType==='png'?'png':'jpg'}`;
+const fileName=(w,i)=>`${(w.title||'4koma').replace(/[\\/:*?"<>|\s]+/g,'_')}_${i+1}${ROLE[i]?'_'+ROLE[i]:''}.${S.meta.expType==='png'?'png':'jpg'}`;
 function newBubble(text,k){return{id:uid(),type:'round',font:'',/* 新しい吹き出しは「いつもの字体」 */line:S.meta.lastLine||'pen',lw:S.meta.lastLw||1,text:text||'セリフ',vertical:true,fs:0.034,wrap:0,x:k%2?0.3:0.72,y:Math.min(0.8,0.26+(k||0)*0.19),tail:true,tx:k%2?0.4:0.62,ty:Math.min(0.95,0.36+(k||0)*0.19)};}
 /* ========== よく使う吹き出しのセット ==========
    セット＝吹き出し1つ以上の「見た目と位置」（セリフの文字は保存するかを選べる）。S.meta.bsets に入る */
@@ -3560,8 +3607,8 @@ function vComic(c){
   $('#cUndo').onclick=()=>histGo(cHist.undo,cHist.redo);$('#cRedo').onclick=()=>histGo(cHist.redo,cHist.undo);cHistBtns();
   const cv=$('#cv'),wrap=$('#cwrap');
   /* 上の矢印（v184）：押すと、となりのコマ（起↔承↔転↔結）の仕上げへ。戻るの履歴は増やさない */
-  {const nP=Math.max(4,(w.panels||[]).length),hn=$('#hnav');
-    hn.innerHTML=`<button type="button" id="cPrevP" ${i<=0?'disabled':''} aria-label="前のコマ（${ROLE[i-1]||''}）">◁</button><b aria-live="polite">${ROLE[i]||i+1}</b><button type="button" id="cNextP" ${i>=nP-1?'disabled':''} aria-label="次のコマ（${ROLE[i+1]||''}）">▷</button>`;hn.hidden=false;
+  {const nP=kN(w),hn=$('#hnav');
+    hn.innerHTML=`<button type="button" id="cPrevP" ${i<=0?'disabled':''} aria-label="前のコマ（${i>0?kL(i-1):''}）">◁</button><b aria-live="polite">${kL(i)}</b><button type="button" id="cNextP" ${i>=nP-1?'disabled':''} aria-label="次のコマ（${i<nP-1?kL(i+1):''}）">▷</button>`;hn.hidden=false;
     const goP=d=>{const k=i+d;if(k<0||k>=nP)return;flush();cSel=null;panMode=false;scatMode=false;scatSavMore=false;cZ.key='';cur().i=k;cSlide=d<0?'l':'r';render();};
     $('#cPrevP').onclick=()=>goP(-1);$('#cNextP').onclick=()=>goP(1);
     if(cSlide){wrap.classList.add('sl-'+cSlide);cSlide='';}}
@@ -3900,31 +3947,32 @@ function vComic(c){
 }
 function downloadBlob(blob,name){const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove();},8000);}
 async function openExport(w){
-  const[EW,EH]=expWH();
-  openSheet(`<h2>4枚を書き出す <small class="muted" style="font-size:12px;font-weight:400">1コマ1枚（B）</small></h2>
-  <div class="expgrid" id="expG">${ROLE.map((r,i)=>`<div><span class="role r${i}">${r}</span><i>作っています…</i></div>`).join('')}</div>
+  const[EW,EH]=expWH(),KN=kN(w),KI=kIdx(w);
+  openSheet(`<h2>${KN}枚を書き出す <small class="muted" style="font-size:12px;font-weight:400">1コマ1枚（B）</small></h2>
+  <div class="expgrid" id="expG">${KI.map(i=>`<div><span class="role ${kC(i)}">${kL(i)}</span><i>作っています…</i></div>`).join('')}</div>
   <div class="two nar" style="margin:12px 0">
     <label class="f"><span>大きさ</span><select id="exSize">${Object.keys(EXP_SIZES).map(k=>`<option value="${k}"${(EXP_SIZES[S.meta.expSize]?S.meta.expSize:'1600x1824')===k?' selected':''}>${EXP_LABEL[k]}</option>`).join('')}</select></label>
     <label class="f"><span>形式</span><select id="exType"><option value="jpeg"${S.meta.expType!=='png'?' selected':''}>JPEG（おすすめ）</option><option value="png"${S.meta.expType==='png'?' selected':''}>PNG（きれい・重い）</option></select></label>
   </div>
-  <div class="row"><button class="btn" id="exShare" disabled>共有（X などへ渡す）</button><button class="btn ghost" id="exSave" disabled>端末に保存（4枚）</button><button class="btn ghost" id="exClose">閉じる</button></div>
-  <p class="hint">「共有」を押して X のアプリを選ぶと、4枚が投稿の画面に入ります。並ぶ順番は、投稿する前に X の画面で確かめてください（入れ替えもできます）。<br>「端末に保存」は「ダウンロード」のフォルダに入ります。ブラウザに「複数のファイルのダウンロード」を聞かれたら、許可してください。</p>`);
+  <div class="row"><button class="btn" id="exShare" disabled>共有（X などへ渡す）</button><button class="btn ghost" id="exSave" disabled>端末に保存（${KN}枚）</button><button class="btn ghost" id="exClose">閉じる</button></div>
+  ${KN>4?`<p class="hint"><b>${KN}枚あります。</b>X には1回に4枚までしか載せられません。「端末に保存」で${KN}枚を保存して、まとめて使ってください。</p>`:''}
+  <p class="hint">${KN>4?`「共有」を押すと、${KN}枚をまとめてほかのアプリ（ドライブ・LINE など）へ渡せます。`:''}「共有」を押して X のアプリを選ぶと、4枚が投稿の画面に入ります。並ぶ順番は、投稿する前に X の画面で確かめてください（入れ替えもできます）。<br>「端末に保存」は「ダウンロード」のフォルダに入ります。ブラウザに「複数のファイルのダウンロード」を聞かれたら、許可してください。</p>`);
   let files=[];
   const build=async()=>{
     $('#exShare').disabled=$('#exSave').disabled=true;
     files=[];const g=$('#expG');
-    for(let i=0;i<4;i++){const b=await renderFull(w,i);files.push(new File([b],fileName(w,i),{type:b.type}));
-      const cell=g&&g.children[i];if(cell){const u=URL.createObjectURL(b);cell.innerHTML=`<span class="role r${i}">${ROLE[i]}</span><img src="${u}" alt="">`;}}
+    for(let i=0;i<KN;i++){const b=await renderFull(w,i);files.push(new File([b],fileName(w,i),{type:b.type}));
+      const cell=g&&g.children[i];if(cell){const u=URL.createObjectURL(b);cell.innerHTML=`<span class="role ${kC(i)}">${kL(i)}</span><img src="${u}" alt="">`;}}
     if(!$('#exShare'))return;
     $('#exShare').disabled=$('#exSave').disabled=false;
     const mb=files.reduce((s,f)=>s+f.size,0)/1048576;
-    const miss=[0,1,2,3].filter(i=>!compImg(w,i)).map(i=>ROLE[i]);
+    const miss=KI.filter(i=>!compImg(w,i)).map(kL);
     $('#expG').insertAdjacentHTML('afterend',`<p class="hint" id="exInfo">${EW}×${EH}・合わせて約 ${mb.toFixed(1)} MB${miss.length?`<br><b style="color:var(--warn)">画像のないコマがあります：${miss.join('・')}</b>`:''}</p>`);
   };
   $('#exClose').onclick=closeSheet;
   $('#exSize').onchange=e=>{S.meta.expSize=e.target.value;dbPut('meta',S.meta);const x=$('#exInfo');if(x)x.remove();build();};
   $('#exType').onchange=e=>{S.meta.expType=e.target.value;dbPut('meta',S.meta);const x=$('#exInfo');if(x)x.remove();build();};
-  $('#exSave').onclick=async()=>{for(const f of files){downloadBlob(f,f.name);await new Promise(r=>setTimeout(r,400));}toast('4枚を保存しました');};
+  $('#exSave').onclick=async()=>{for(const f of files){downloadBlob(f,f.name);await new Promise(r=>setTimeout(r,400));}toast(`${KN}枚を保存しました`);};
   $('#exShare').onclick=async()=>{
     if(!(navigator.canShare&&navigator.canShare({files}))){toast('このブラウザでは共有できません。「端末に保存」を使ってください');return;}
     try{await navigator.share({files});}catch(e){if(e&&e.name!=='AbortError')toast('共有できませんでした');}
