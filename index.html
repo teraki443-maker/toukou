@@ -1033,7 +1033,7 @@ const FMT={
 
 /* ========== データベース（IndexedDB） ========== */
 let db=null;
-const APP_VER='v240';/* sw.js の VERSION と同じにする */
+const APP_VER='v241';/* sw.js の VERSION と同じにする */
 const STORES=['parts','scenes','works','images','meta','fonts','stamps'];
 function openDB(){return new Promise((res,rej)=>{const r=indexedDB.open('manga4koma',3);r.onupgradeneeded=()=>{const d=r.result;for(const s of STORES)if(!d.objectStoreNames.contains(s))d.createObjectStore(s,{keyPath:'id'});};r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error);});}
 function tx(store,mode,fn){return new Promise((res,rej)=>{if(!db)return res(undefined);const t=db.transaction(store,mode);const req=fn(t.objectStore(store));let out;if(req)req.onsuccess=()=>{out=req.result;};t.oncomplete=()=>res(out);t.onerror=()=>rej(t.error);t.onabort=()=>rej(t.error);});}
@@ -2493,7 +2493,7 @@ function vScene(c){
     const MB=`<div class="row wmode" style="margin:0 0 8px">${[['tag','タグごと'],['part','部品ごとにまとめて']].map(([k,l])=>`<button type="button" class="btn sm ${wmode===k?'onb':'ghost'}" data-wm="${k}" aria-pressed="${wmode===k}">${l}</button>`).join('')}</div>`;
     const PG=[];
     if(wmode==='part'){const multi=(sc.chars||[]).length>1,byKey=new Map(p.tagList.map(t=>[t.key,t])),got=new Set();
-      const addG=(id,si,ty)=>{if(!id||typeof id!=='string')return;const pt=P_(id);if(!pt)return;const L=[];for(const t of T_(id)){const e=byKey.get(wKey(t,multi?si:null));if(e&&!L.includes(e))L.push(e);}
+      const addG=(id,si,ty)=>{if(!id||typeof id!=='string')return;const pt=P_(id);if(!pt)return;const L=[];for(const k of pwKeys(sc,id,ty,si)){const e=byKey.get(k);if(e&&!L.includes(e))L.push(e);}/* v241：服装の色・状態のタグも、この部品に入れる */
         if(L.length){L.forEach(e=>got.add(e));PG.push({id,ty,si,lab:`${CATI[L[0].cat]||'＋'} ${si!=null&&multi?`人物${si+1}・`:''}${esc(pt.name||'名前なし')}`,c:CATC[L[0].cat]||'#888',L});}};
       (sc.chars||[]).forEach((c,i)=>{if(c)for(const k of SL_PART_KEYS)A_(c[k]).forEach(id=>addG(id,i,k));});
       for(const k of SC_PART_KEYS)A_(sc[k]).forEach(id=>addG(id,null,k));(sc.loras||[]).forEach(l=>addG(l.id,null));
