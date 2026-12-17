@@ -611,6 +611,10 @@ body.editing #toast{bottom:calc(24px + env(safe-area-inset-bottom))}
 .f.cat .pgrid.has-on button:not(.on):not(.new) .gi{opacity:.8}
 .f.cat .tgs.has-on .tg:not(.on):not(.new){opacity:.85}
 .f.cat .tg.on{box-shadow:0 0 0 2px color-mix(in srgb,var(--c) 30%,transparent)}
+/* 顔のタグ（v238） */
+.ftbox{border:1px solid #ec4899;border-radius:12px;padding:10px 12px;background:color-mix(in srgb,#ec4899 6%,transparent)}
+.ftmv{margin-top:10px}.ftmv small{display:block;margin-bottom:5px;color:var(--sub)}.ftmv .tgs{gap:6px}.ftmv .tg{max-width:100%;overflow-wrap:anywhere}
+.ftmv.fc .tg{border-color:#ec4899}
 /* 部品の強さ（v237）：選んでいる部品の横の － ＋0.10 ＋ */
 .spick{display:inline-flex;flex-wrap:wrap;align-items:center;gap:3px;max-width:100%}
 .pw{display:inline-flex;align-items:center;border:1px solid var(--c,var(--acc));border-radius:999px;background:var(--card);overflow:hidden}
@@ -1023,7 +1027,7 @@ const FMT={
 
 /* ========== データベース（IndexedDB） ========== */
 let db=null;
-const APP_VER='v237';/* sw.js の VERSION と同じにする */
+const APP_VER='v238';/* sw.js の VERSION と同じにする */
 const STORES=['parts','scenes','works','images','meta','fonts','stamps'];
 function openDB(){return new Promise((res,rej)=>{const r=indexedDB.open('manga4koma',3);r.onupgradeneeded=()=>{const d=r.result;for(const s of STORES)if(!d.objectStoreNames.contains(s))d.createObjectStore(s,{keyPath:'id'});};r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error);});}
 function tx(store,mode,fn){return new Promise((res,rej)=>{if(!db)return res(undefined);const t=db.transaction(store,mode);const req=fn(t.objectStore(store));let out;if(req)req.onsuccess=()=>{out=req.result;};t.oncomplete=()=>res(out);t.onerror=()=>rej(t.error);t.onabort=()=>rej(t.error);});}
@@ -1460,6 +1464,27 @@ const gazeOf=sl=>{const k=(sl&&sl.gaze)||'';return k&&gazeAll().some(x=>x[0]===k
 const gazeTags=sl=>{const k=gazeOf(sl);if(!k)return[];return splitTags(gazeAll().find(x=>x[0]===k)[2]).map(x=>x.trim()).filter(Boolean);};
 function gazeRow(sl,i){const k=gazeOf(sl);
   return `<div class="f cat gaze" ${catAttr('face')}><span>👀 目線 <small class="hint">表情のタグのあとに入ります</small></span><div class="ostsw"><button type="button" class="${k?'':'on'}" data-gz="${i}" data-gv="" aria-pressed="${!k}">なし</button>${gazeAll().map(([gid,ja,tg])=>`<button type="button" class="${k===gid?'on':''}" data-gz="${i}" data-gv="${esc(gid)}" title="${esc(tg)}" aria-pressed="${k===gid}">${esc(ja)}</button>`).join('')}<button type="button" class="ocadd" data-gzadd="1" title="目線を足す・消す" aria-label="目線を足す・消す">＋</button></div></div>`;}
+/* ===== 表情を優先（v238） =====
+   表情の部品を選んだ人物は、人物・身体の特徴の部品の「顔のタグ」の欄に入れたタグを弱め、表情のタグを先に書いて強める。
+   顔のタグは p.tags にもそのまま入っていて、どれが顔かを p.ftags（カンマ区切り）に覚える。画面では2つの欄に分けて見せる（ftSplit）
+   人物ごとに sl.facePri（0＝しない・1＝優先・2＝強く優先）。決めていないときは 1。「重み」で決めたものは、そちらが優先。 */
+const FACE_PRI=[{ja:'しない'},{ja:'優先',dn:.7,up:1.2},{ja:'強く優先',dn:.4,up:1.35}];
+const FT_TYPES=['chara','phys'];/* 「顔のタグ」の欄がある部品 */
+/* 部品のタグを、顔以外（o）と顔（f）に分ける */
+const ftSplit=p=>{const F=new Set(splitTags(p&&p.ftags).map(norm)),o=[],f=[];for(const t of splitTags(p&&p.tags))(F.has(norm(t))?f:o).push(t);return{o,f};};
+const hasFace=sl=>A_(sl&&sl.face).some(id=>P_(id));
+const facePri=sl=>!hasFace(sl)?0:FACE_PRI[sl.facePri]?+sl.facePri:1;
+/* 人物の情報（slotInfo）のタグを書きかえる。もとの重みごと変えるので、重みの欄にもそのまま出る */
+/* lw：主役の人物のときの、主役の強さ（ほかのタグに付く重み）。表情がそれより弱くならないようにする */
+function facePriApply(s,lw){const L0=FACE_PRI[facePri(s.sl)],L=L0.dn&&lw?{dn:L0.dn,up:Math.min(1.5,Math.max(L0.up,lw+.1))}:L0;s.fdn=[];s.fst=!!L.dn;if(!L.dn)return s;
+  const set=(t,w)=>`(${baseOf(t)}:${+w.toFixed(2)})`,own=new Set(A_(s.sl.face).flatMap(T_).map(norm)),FT=new Set([s.sl.chara,...A_(s.sl.phys)].flatMap(id=>ftSplit(P_(id)).f).map(norm));
+  const dn=t=>{if(own.has(norm(t))||!FT.has(norm(t)))return t;const w=parseTag(t).w??1;if(w<=0)return t;const r=set(t,Math.min(1,w)*L.dn);s.fdn.push(r);return r;};
+  s.feat=s.feat.map(dn);s.phys=s.phys.map(dn);
+  s.face=s.face.map(t=>{const w=parseTag(t).w??1;return own.has(norm(t))&&w>=1&&w<L.up?set(t,L.up):t;});
+  return s;}
+function facePriRow(sl,i){if(!hasFace(sl)||(S.meta.fmt||'tag')==='prose')return'';
+  const k=facePri(sl),d=uniq(facePriApply(slotInfo(sl)).fdn);
+  return `<div class="f cat gaze fpri" ${catAttr('face')}><span>🎭 表情を優先 <small class="hint">人物の顔のタグより、表情を強く出します</small></span><div class="ostsw">${FACE_PRI.map((x,j)=>`<button type="button" class="${k===j?'on':''}" data-fp="${i}" data-fv="${j}" aria-pressed="${k===j}">${x.ja}</button>`).join('')}</div>${k?`<p class="hint" style="margin:6px 0 0">${d.length?`弱めているタグ：<code>${esc(d.join(', '))}</code>`:`弱める「顔のタグ」がまだありません（表情のタグだけ強めています）。人物・身体の特徴の部品を直す画面で、顔のタグを分けてください。${P_(sl.chara)?`<button type="button" class="linkb" data-editpart="${vBase(sl.chara)}">人物の部品を直す</button>`:''}`}</p>`:''}</div>`;}
 /* 目線を足す・消す画面 */
 function openGazeAdd(onDone){
   const L=()=>(S.meta.gazes||[]).filter(x=>x&&x.id&&x.tags);
@@ -1688,7 +1713,7 @@ const OPP=[
 /* ===== 同じ内容の部品 =====
    スマホとPCで合わせたときなど、同じ部品が2つできることがある。名前・タグなどが同じものを1つにまとめる。
    シーンで使っているほうを残し、消すほうを選んでいるシーン（画像の記録も）は、残すほうに付けかえる */
-function partSig(p){const n=x=>splitTags(x).map(norm).join(',');return JSON.stringify([p.type,(p.name||'').trim(),n(p.tags),n(p.neg),(p.text||'').trim(),p.type==='chara'?(p.subject||'').trim():'',p.loraName||'',p.type==='lora'?String(p.weight??''):'',p.skel?JSON.stringify(p.skel):'',JSON.stringify(p.vars||[])]);}
+function partSig(p){const n=x=>splitTags(x).map(norm).join(',');return JSON.stringify([p.type,(p.name||'').trim(),n(p.tags),n(p.neg),(p.text||'').trim(),p.type==='chara'?(p.subject||'').trim():'',n(p.ftags),p.loraName||'',p.type==='lora'?String(p.weight??''):'',p.skel?JSON.stringify(p.skel):'',JSON.stringify(p.vars||[])]);}
 function dupParts(type){const m=new Map();for(const p of S.parts){if(p.img||(type&&p.type!==type))continue;const k=partSig(p);if(!m.has(k))m.set(k,[]);m.get(k).push(p);}return[...m.values()].filter(g=>g.length>1);}
 async function mergeDupParts(type){
   const map={};
@@ -1771,7 +1796,7 @@ function buildPrompt(sc){
 }
 function buildPrompt0(sc,D){
   const fmt=S.meta.fmt||'tag';
-  const slots=(sc.chars||[]).map(sl=>slotInfo(sl));
+  const slots=(sc.chars||[]).map(sl=>fmt==='prose'?slotInfo(sl):facePriApply(slotInfo(sl),sl.lead?leadLv(sc).w:0));
   const srm=splitTags(sc.remove);
   /* ピクトグラムで決めた向き・位置のタグ */
   const OPA=opAutoScene(sc);
@@ -1795,7 +1820,7 @@ function buildPrompt0(sc,D){
   /* v224：深度ポーズの立ち位置で並べかえるのをやめ、いつもシーンの人物の順（人物1・人物2…）にする。立ち位置は、それぞれの人物のタグ（on the left など）で伝わる */
   const ordI=slots.map((_,i)=>i);
   const I=(arr,cat,si)=>arr.map(t=>({t,cat,si:multi?si:null,p:si}));
-  const slotItems=(s,i)=>[...I(s.feat,'chara',i),...I(s.phys,'phys',i),...I(s.out,'outfit',i),...I(s.pose,'action',i),...I(s.act,'act',i),...I(s.itr,'inter',i),...I(s.face,'face',i),...I(s.body,'body',i),...I(s.other,'other',i),...I(s.add,'add',i),...I(s.pic,'pic',i),...I(s.opa,'depth',i)];
+  const slotItems=(s,i)=>[...(s.fst?I(s.face,'face',i):[]),...I(s.feat,'chara',i),...I(s.phys,'phys',i),...I(s.out,'outfit',i),...I(s.pose,'action',i),...I(s.act,'act',i),...I(s.itr,'inter',i),...(s.fst?[]:I(s.face,'face',i)),...I(s.body,'body',i),...I(s.other,'other',i),...I(s.add,'add',i),...I(s.pic,'pic',i),...I(s.opa,'depth',i)];
   const restItems=()=>[...I(inter,'inter'),...I(picS,'pic'),...I(bg,'bg'),...I(ang,'angle'),...I(opT,'depth'),...I(add,'add'),...I(oth,'other'),...I(cam,'camera'),...I(uniq(leadTags(sc),srm),'lead'),...I(lit,'light'),...I(fx,'fx'),...I(npP,'np'),...I(style,'style')];
   /* uniq と同じ決まりで、同じタグを1つにする（重複の欄で「残す」にしたものは残す） */
   const OJ=!!S.meta.outJoin&&multi&&fmt!=='prose';/* 服装に呼び方を付ける（v187） */
@@ -2330,7 +2355,7 @@ function vScene(c){
       ${chipSel('服装','outfit',sl.outfit,`data-chip="outfit" data-slot="${i}"`)}${ocolRow(sl,i)}
       ${chipSel('ポーズ','action',sl.action,`data-chip="action" data-slot="${i}"`)}
       ${chipSel('行動','act',sl.act,`data-chip="act" data-slot="${i}"`)}
-      ${chipSel('表情','face',A_(sl.face),`data-chip="face" data-slot="${i}"`)}${gazeRow(sl,i)}
+      ${chipSel('表情','face',A_(sl.face),`data-chip="face" data-slot="${i}"`)}${facePriRow(sl,i)}${gazeRow(sl,i)}
       ${chipSel('体の状態','body',sl.body,`data-chip="body" data-slot="${i}"`)}
       ${chipSel('その他','other',sl.other,`data-chip="other" data-slot="${i}"`)}
       <div class="two">
@@ -2567,6 +2592,7 @@ function vScene(c){
   $$('[data-ocadd]',view).forEach(b=>b.onclick=()=>openOcolAdd(()=>render(true)));
   $$('[data-ostadd]',view).forEach(b=>b.onclick=()=>openOstAdd(()=>render(true)));
   $$('[data-gzadd]',view).forEach(b=>b.onclick=()=>openGazeAdd(()=>render(true)));
+  $$('[data-fp]',view).forEach(b=>b.onclick=()=>{const sl=sc.chars[+b.dataset.fp];if(!sl)return;sl.facePri=+b.dataset.fv;save('scenes',sc);render(true);});
   $$('[data-gz]',view).forEach(b=>b.onclick=()=>{const sl=sc.chars[+b.dataset.gz];if(!sl)return;sl.gaze=b.dataset.gv||'';if(!sl.gaze)delete sl.gaze;save('scenes',sc);render(true);});
   $$('[data-povadd]',view).forEach(b=>b.onclick=()=>openPovAdd(()=>render(true)));
   $$('[data-pov]',view).forEach(b=>b.onclick=()=>{if(b.dataset.pov){sc.pov=b.dataset.pov;pUse('pov:'+b.dataset.pov);}else delete sc.pov;save('scenes',sc);render(true);});
@@ -2599,8 +2625,11 @@ function vScene(c){
 const SNAP_KEYS=['pov','chars','inter','angle','fx','np','negp','other','openpose','opAuto','bg','camera','light','style','loras','add','remove','neg','weights','dups','pic'];
 const snapDef=k=>(k==='chars'||k==='inter'||k==='angle'||k==='fx'||k==='np'||k==='negp'||k==='other'||k==='loras')?[]:(k==='weights'||k==='dups')?{}:k==='pic'?null:'';
 const snapVal=(o,k)=>JSON.parse(JSON.stringify(o[k]??snapDef(k)));
-function recordSnap(sc,id){sc.imgMeta=sc.imgMeta||{};const snap={};for(const k of SNAP_KEYS)snap[k]=snapVal(sc,k);const p=buildPrompt(sc);sc.imgMeta[id]={snap,pos:p.pos,neg:p.neg,loras:p.loras,fmt:p.fmt,at:Date.now()};}
-function snapSame(sc,snap){return SNAP_KEYS.every(k=>JSON.stringify(snapVal(sc,k))===JSON.stringify(snapVal(snap,k)));}
+/* 「表情を優先」（v238）を決めていない人物に d を入れる。前の版で記録した設定は 0（しない）にして、そのときのプロンプトのままにする */
+const fpFill=(o,d)=>{for(const c of o.chars||[])if(hasFace(c)&&c.facePri==null)c.facePri=d;return o;};
+const fpCmp=(o,d)=>JSON.stringify(fpFill({chars:snapVal(o,'chars')},d).chars.map(c=>{const{facePri:f,...r}=c;return[r,hasFace(c)?f:0];}));
+function recordSnap(sc,id){sc.imgMeta=sc.imgMeta||{};const snap={};for(const k of SNAP_KEYS)snap[k]=snapVal(sc,k);fpFill(snap,1);const p=buildPrompt(sc);sc.imgMeta[id]={snap,pos:p.pos,neg:p.neg,loras:p.loras,fmt:p.fmt,at:Date.now()};}
+function snapSame(sc,snap){return SNAP_KEYS.every(k=>k==='chars'?fpCmp(sc,1)===fpCmp(snap,0):JSON.stringify(snapVal(sc,k))===JSON.stringify(snapVal(snap,k)));}
 function snapSummary(snap){
   const nm=id=>{const p=byId('parts',id);return p?esc(p.name||'名前なし'):(id?'<span class="gone">（削除された部品）</span>':'');};
   const rows=[];
@@ -2637,7 +2666,7 @@ function openImage(sc,k){
   const il=$('#iLoad');if(il)il.onclick=async()=>{
     if(!confirm('今のシーンの設定を、この画像を作ったときの設定に切り替えます。よろしいですか？'))return;
     if(!(sc.images||[]).some(x=>{const mm=(sc.imgMeta||{})[x];return mm&&snapSame(sc,mm.snap);})&&!confirm('今の設定は、どの画像にも記録されていません。切り替えると今の設定はなくなります。続けますか？\n（残したいときは「やめる」を押し、シーンを複製してから取り込んでください）'))return;
-    for(const k2 of SNAP_KEYS)sc[k2]=snapVal(m.snap,k2);
+    for(const k2 of SNAP_KEYS)sc[k2]=snapVal(m.snap,k2);fpFill(sc,0);
     await saveNow('scenes',sc);wSel=null;closeSheet();render(true);
     toast('この画像の設定を取り込みました');
   };
@@ -4114,7 +4143,7 @@ function openPart(id,type,onSave){
   {const sp=id?byId('parts',id):null;if((sp&&sp.type==='openpose')||(!id&&type==='openpose'))return openOpTrace({part:sp||null,onDone:pid=>{const p2=pid?byId('parts',pid):null;if(p2||sp)onSave&&onSave(p2||null);}});}/* 派生を押したときも、基本の部品を開く */
   const src=id?byId('parts',id):null;
   const p=src?Object.assign(JSON.parse(JSON.stringify(Object.assign({},src,{img:null}))),{img:src.img||null}):{id:uid(),type,name:'',tags:'',subject:type==='chara'?'girl':'',weight:type==='lora'?0.7:'',loraName:'',neg:'',memo:'',text:''};
-  const T=PT[p.type];const used=src?partUsage(src.id):0;
+  const T=PT[p.type],FTY=FT_TYPES.includes(p.type);const used=src?partUsage(src.id):0;
   openSheet(`<h2>${src?T.label+'を直す':'新しい'+T.label}</h2>
   <label class="f"><span>名前（アプリの中での呼び名）</span><input id="pName" value="${esc(p.name)}" placeholder="${esc(T.namePh)}"></label>
   <div class="f"><span>見本の画像${IMG_TYPES.includes(p.type)?'（シーンで選ぶとき、画像を並べて選べます）':'（なくてもよい）'}</span><div class="pimg${IMG_TYPES.includes(p.type)?' pcrop':''}"><div class="ph" id="pImgPh">画像なし</div>
@@ -4129,7 +4158,10 @@ function openPart(id,type,onSave){
   <label class="f"><span>標準の重み</span><input id="pW" type="number" step="0.05" inputmode="decimal" value="${esc(p.weight)}"></label>`:''}
   <div class="f jain"><span>日本語で入れる（英語に直して、下のタグに足します）</span><div class="sel"><input id="pJa" placeholder="例：黒髪、ポニーテール、笑顔"><button type="button" class="btn sm" id="pJaGo">英語に</button></div>
     <span class="hint" id="pJaMsg">「、」で区切って入れます。よく使う言葉はアプリの辞書で、ほかはインターネットの翻訳（MyMemory）で直します。</span></div>
-  <label class="f"><span>${p.type==='lora'?'トリガーワード（プロンプトに足すタグ）':p.type==='np'?'ポジティブに足すタグ（なくしたいものは no ○○ と書く）':p.type==='negp'?'ネガティブプロンプトに入るタグ（カンマ区切り）':'タグ（カンマ区切り）'}</span><textarea id="pTags" rows="3" placeholder="${esc(T.ph)}">${esc(p.tags)}</textarea><span class="hint">${esc(T.hint)}</span></label>
+  <label class="f"><span>${p.type==='lora'?'トリガーワード（プロンプトに足すタグ）':p.type==='np'?'ポジティブに足すタグ（なくしたいものは no ○○ と書く）':p.type==='negp'?'ネガティブプロンプトに入るタグ（カンマ区切り）':FTY?'タグ（顔以外・カンマ区切り）':'タグ（カンマ区切り）'}</span><textarea id="pTags" rows="3" placeholder="${esc(T.ph)}">${esc(FTY?ftSplit(p).o.join(', '):p.tags)}</textarea><span class="hint">${esc(T.hint)}</span></label>
+  ${FTY?`<div class="f ftbox"><label class="f" style="margin:0"><span>😊 顔のタグ（しわ・二重・目の形・口など）</span><textarea id="pFTags" rows="2" autocapitalize="off" placeholder="例：(wrinkles:1.3), double eyelids, tareme">${esc(ftSplit(p).f.join(', '))}</textarea></label>
+    <span class="hint">シーンで表情を選ぶと、ここのタグだけ自動で弱くなり、表情が優先されます。表情を選んでいないときは、このままの強さで入ります。</span>
+    <div id="pFtMv"></div></div>`:''}
   <div id="pRole"></div>
   ${!['inter','np','style','negp'].includes(p.type)?`<label class="f"><span>🚫 ネガティブ（なくてもよい）</span><textarea id="pNegT" rows="2" autocapitalize="off" placeholder="${esc(NEG_PH[p.type]||'')}">${esc(p.neg||'')}</textarea><span class="hint">シーンでこの部品を選ぶと、ここのタグがシーンのネガティブプロンプトに自動で入ります。部品を外すと、一緒になくなります。</span></label>`:''}
   ${p.type!=='lora'?`<div class="f pvars"><span>派生（この部品の別の形）</span><div id="pVars"></div><button type="button" class="btn ghost sm" id="pVarAdd">＋ 派生を足す</button>
@@ -4228,11 +4260,17 @@ function openPart(id,type,onSave){
   const la=$('#pLinkAdd');if(la)la.onclick=()=>{LINKS.push({w:1,f:'action',id:''});drawLinks();};
   const ls=$('#pLinkScene');if(ls)ls.onchange=()=>{const sc2=byId('scenes',ls.value);ls.value='';if(!sc2)return;const L=linksFromScene(sc2,p.id,true);if(!L.length)return toast('そのシーンには、取り込む設定がありません');
     if(LINKS.length&&!confirm(`今の設定を、シーン「${sc2.title||'無題のシーン'}」の設定に置きかえますか？`))return;LINKS.splice(0,LINKS.length,...L);POOL.length=0;poolSel=new Set();toPool(LINKS);drawLinks();drawPool();toast(`${L.length} 件を取り込みました。保存を押すと登録します`);};
-  const va=$('#pVarAdd');if(va)va.onclick=()=>{VARS.push({id:'v'+uid(),name:'',tags:$('#pTags').value.trim()});drawVars();const ins=$$('#pVars [data-vn]');ins[ins.length-1].focus();};
+  /* 顔のタグ（v238）：2つの欄を合わせたタグ。下のボタンを押すと、もう片方の欄へ移る */
+  const allTags=()=>FTY?uniq([...splitTags($('#pTags').value),...splitTags($('#pFTags').value)]).join(', '):$('#pTags').value.trim();
+  const drawFt=()=>{const box=$('#pFtMv');if(!box)return;const L=[['#pTags','#pFTags','顔以外のタグ（押すと、顔へ移ります）'],['#pFTags','#pTags','顔のタグ（押すと、顔以外へ戻ります）']].map(([a,b,h])=>({a,b,h,t:splitTags($(a).value)}));
+    box.innerHTML=L.filter(x=>x.t.length).map(x=>`<div class="ftmv${x.a==='#pFTags'?' fc':''}"><small>${x.h}</small><div class="tgs">${x.t.map((t,k)=>`<button type="button" class="tg" data-fta="${x.a}" data-ftk="${k}">${esc(t)} ${x.a==='#pTags'?'↓':'↑'}</button>`).join('')}</div></div>`).join('');
+    $$('[data-fta]',box).forEach(b=>b.onclick=()=>{const x=L.find(y=>y.a===b.dataset.fta),t=x.t[+b.dataset.ftk];$(x.a).value=x.t.filter((_,k)=>k!==+b.dataset.ftk).join(', ');$(x.b).value=uniq([...splitTags($(x.b).value),t]).join(', ');drawFt();drawRole();});};
+  if(FTY){$('#pFTags').addEventListener('input',drawFt);$('#pTags').addEventListener('input',drawFt);}
+  const va=$('#pVarAdd');if(va)va.onclick=()=>{VARS.push({id:'v'+uid(),name:'',tags:allTags()});drawVars();const ins=$$('#pVars [data-vn]');ins[ins.length-1].focus();};
   /* 日本語 → 英語 */
   $('#pJaGo').onclick=async()=>{const t=$('#pJa').value.trim();if(!t)return toast('日本語を入れてください');const b=$('#pJaGo'),m=$('#pJaMsg');b.disabled=true;b.textContent='直しています…';
     try{const r=await jaToTags(t);
-      if(r.tags.length){const ta=$('#pTags');const cur=splitTags(ta.value);ta.value=uniq([...cur,...r.tags]).join(', ');}
+      if(r.tags.length){const ta=$('#pTags');const cur=splitTags(ta.value);ta.value=uniq([...cur,...r.tags]).join(', ');drawFt();}
       if(r.fail.length){m.innerHTML=`<b style="color:var(--warn)">「${esc(r.fail.join('、'))}」は直せませんでした。</b><a href="${gtLink(r.fail.join('\n'))}" target="_blank" rel="noopener">Google翻訳で開く</a>（英語をコピーして、タグに貼ってください）`;}
       else{m.textContent=`タグに足しました（辞書 ${r.dict}・翻訳 ${r.net}）。合っているか確かめてください。`;$('#pJa').value='';}
     }finally{b.disabled=false;b.textContent='英語に';}};
@@ -4261,7 +4299,7 @@ function openPart(id,type,onSave){
     $('#pCropZ').oninput=e=>setC({z:+e.target.value});
     $('#pCropReset').onclick=()=>setC({x:.5,y:.5,z:1});}
   $$('[data-pcc]').forEach(b=>b.onclick=()=>{$('#pCC').value=b.dataset.pcc;$$('[data-pcc]').forEach(x=>x.classList.toggle('on',x===b));});/* カテゴリ色（v218） */
-  const read=o=>{if($('#pCC')){const c=$('#pCC').value;if(c)o.cc=c;else delete o.cc;}if($('#pOut0')){if(OUT0.length)o.outfit0=OUT0.slice();else delete o.outfit0;}o.name=$('#pName').value.trim();o.tags=$('#pTags').value.trim();if($('#pSubj'))o.subject=$('#pSubj').value.trim()||'girl';if($('#pLname'))o.loraName=$('#pLname').value.trim();if($('#pW'))o.weight=$('#pW').value;if($('#pNegT'))o.neg=$('#pNegT').value.trim();if($('#pText'))o.text=$('#pText').value.trim();o.memo=$('#pMemo').value;if(!o.name)o.name=(o.tags.slice(0,18)||'名前なし');
+  const read=o=>{if($('#pCC')){const c=$('#pCC').value;if(c)o.cc=c;else delete o.cc;}if($('#pOut0')){if(OUT0.length)o.outfit0=OUT0.slice();else delete o.outfit0;}o.name=$('#pName').value.trim();o.tags=allTags();if(FTY){const ft=splitTags($('#pFTags').value).map(baseOf).join(', ');if(ft)o.ftags=ft;else delete o.ftags;}if($('#pSubj'))o.subject=$('#pSubj').value.trim()||'girl';if($('#pLname'))o.loraName=$('#pLname').value.trim();if($('#pW'))o.weight=$('#pW').value;if($('#pNegT'))o.neg=$('#pNegT').value.trim();if($('#pText'))o.text=$('#pText').value.trim();o.memo=$('#pMemo').value;if(!o.name)o.name=(o.tags.slice(0,18)||'名前なし');
     if($('#pWho1')){const w={c1:$('#pWho1').value.trim(),c2:$('#pWho2').value.trim(),g:$('#pWhoG').value.trim()};for(const k in w)if(!w[k])delete w[k];if(Object.keys(w).length)o.who=w;else delete o.who;}
     if($('#pLinks')){const adds={};for(const x of POOL)if(x.f==='add')(adds[x.w]=adds[x.w]||[]).push(x.t);
       const L=LINKS.filter(l=>LK_TX.includes(l.f)?(l.tx||'').trim():l.id).map(l=>LK_TX.includes(l.f)?{w:l.w,f:l.f,tx:l.tx.trim()}:{w:l.w,f:l.f,id:l.id});for(const w in adds)L.push({w:+w,f:'add',tx:adds[w].join(', ')});if(L.length)o.links=L;else delete o.links;}
@@ -4275,11 +4313,11 @@ function openPart(id,type,onSave){
     if(r.paren)h.push(`<div class="dup"><div class="dt">人物ごとのかっこ（boy(…) など）</div><span class="ds">部品の中にかっこの書き方を入れると、プロンプトの形がくずれます。中のタグは、それぞれの人物の部品か、シーンの人物の「足すタグ」に入れてください。</span></div>`);
     const sp=splits.length?`<p class="hint" style="margin:6px 0 0">保存すると、${splits.map(x=>`${PT[x.cat].label}の部品（${x.tags.map(esc).join(', ')}）`).join('・')}を作ります。</p>`:'';
     box.innerHTML=h.length||sp?`<div class="dupbox" style="margin:0 0 12px"><h3>⚠ ほかの部品とぶつかりやすいタグ</h3>${h.join('')}${sp}</div>`:'';
-    const cut=tags=>{const rm=new Set(tags.map(norm));$('#pTags').value=splitTags($('#pTags').value).filter(t=>!rm.has(norm(t))).join(', ');};
+    const cut=tags=>{const rm=new Set(tags.map(norm));$('#pTags').value=splitTags($('#pTags').value).filter(t=>!rm.has(norm(t))).join(', ');drawFt();};
     $$('[data-split]',box).forEach(b=>b.onclick=()=>{const g=r.groups.find(x=>x.cat===b.dataset.split);cut(g.tags);const o=splits.find(x=>x.cat===g.cat);if(o)o.tags.push(...g.tags);else splits.push({cat:g.cat,tags:[...g.tags]});drawRole();});
     const rc=$('[data-rmcount]',box);if(rc)rc.onclick=()=>{cut(r.count);drawRole();};
   };
-  $('#pTags').addEventListener('input',drawRole);drawRole();
+  $('#pTags').addEventListener('input',drawRole);drawRole();drawFt();
   /* 分けた部品を、元の部品を使っているシーンに付ける */
   const attach=async(oldId,n)=>{let add=0,skip=0;const S1=['light'],SA=['bg','inter','angle','fx','np','negp','camera','style'];
     for(const s of S.scenes){
