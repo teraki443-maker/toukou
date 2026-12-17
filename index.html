@@ -622,7 +622,9 @@ body.editing #toast{bottom:calc(24px + env(safe-area-inset-bottom))}
 .pw button,.selbar .pw button{display:inline-flex;align-items:center;justify-content:center;border:0;border-radius:0;background:transparent;color:var(--ink);font-size:16px;font-weight:700;min-width:38px;min-height:36px;padding:0;touch-action:manipulation}
 .pw button:active{background:color-mix(in srgb,var(--c,var(--acc)) 20%,transparent)}
 .pw button:disabled{opacity:.3}
-.pw .pwv,.selbar .pw .pwv{min-width:48px;font-size:12px;color:var(--sub);font-variant-numeric:tabular-nums}
+.pw .pwr,.selbar .pw .pwr{border-left:1px solid color-mix(in srgb,var(--c,var(--acc)) 40%,transparent);color:var(--sub)}
+.pw .pwr[hidden]{display:none!important}
+.pw .pwv,.selbar .pw .pwv{min-width:48px;text-align:center;font-weight:700;font-size:12px;color:var(--sub);font-variant-numeric:tabular-nums}
 .pw.up .pwv,.selbar .pw.up .pwv{color:#b45309}
 .pw.dn .pwv,.selbar .pw.dn .pwv{color:#1d4ed8}
 .f .sel~.pw{width:fit-content;align-self:flex-start;margin:6px 0 0}
@@ -1027,7 +1029,7 @@ const FMT={
 
 /* ========== データベース（IndexedDB） ========== */
 let db=null;
-const APP_VER='v238';/* sw.js の VERSION と同じにする */
+const APP_VER='v239';/* sw.js の VERSION と同じにする */
 const STORES=['parts','scenes','works','images','meta','fonts','stamps'];
 function openDB(){return new Promise((res,rej)=>{const r=indexedDB.open('manga4koma',3);r.onupgradeneeded=()=>{const d=r.result;for(const s of STORES)if(!d.objectStoreNames.contains(s))d.createObjectStore(s,{keyPath:'id'});};r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error);});}
 function tx(store,mode,fn){return new Promise((res,rej)=>{if(!db)return res(undefined);const t=db.transaction(store,mode);const req=fn(t.objectStore(store));let out;if(req)req.onsuccess=()=>{out=req.result;};t.oncomplete=()=>res(out);t.onerror=()=>rej(t.error);t.onabort=()=>rej(t.error);});}
@@ -1390,7 +1392,9 @@ const wKey=(t,si)=>si!=null?(si+1)+'|'+norm(t):norm(t);
 function wVal(ws,k,fb,own){return(k in ws)?ws[k]:(fb&&fb in ws)?ws[fb]:own;}
 /* 重みが 0 のタグは、プロンプトに入れない（'' を返す） */
 /* boost（v180）：主役の人物のタグで、重みを決めていないものは、主役の強さ（LEAD_LV）の w にする */
-function weigh(t,sc,si,boost){const p=parseTag(t);const ws=(sc&&sc.weights)||{};let w=wVal(ws,wKey(t,si),si!=null?norm(t):null,p.w);if(w==null&&boost)w=leadLv(sc).w;if(w!=null&&Math.abs(w)<1e-9)return'';return(w!=null&&Math.abs(w-1)>1e-9)?`(${p.base}:${+(+w).toFixed(2)})`:p.base;}
+/* 部品の強さ off を足した重み（v239）。0（入れない）のタグは 0 のまま */
+const wAdd=(w,off)=>!off||Math.abs(w)<1e-9?w:Math.round(Math.max(.05,Math.min(Math.max(1.8,w),w+off))*100)/100;
+function weigh(t,sc,si,boost,off){const p=parseTag(t);const ws=(sc&&sc.weights)||{};let w=wVal(ws,wKey(t,si),si!=null?norm(t):null,p.w);if(w==null&&boost)w=leadLv(sc).w;if(off)w=wAdd(w??1,off);if(w!=null&&Math.abs(w)<1e-9)return'';return(w!=null&&Math.abs(w-1)>1e-9)?`(${p.base}:${+(+w).toFixed(2)})`:p.base;}
 /* KEEP：重複の欄で「残す」にしたタグ。プロンプトを組み立てている間だけ入る */
 let KEEP=null;
 function uniq(arr,remove){const rm=new Set((remove||[]).map(norm));const seen=new Set();return arr.filter(t=>{const k=norm(t);if(rm.has(k)||(seen.has(k)&&!(KEEP&&KEEP.has(k))))return false;seen.add(k);return true;});}
@@ -1827,8 +1831,8 @@ function buildPrompt0(sc,D){
   const ojK=x=>OJ&&x.cat==='outfit'&&x.p!=null?String(slots[x.p].subj).toLowerCase()+'|':'';/* 呼び方がちがえば、同じ服装でも2人とも残す */
   const uniqI=arr=>{const seen=new Set();return arr.filter(x=>{const k=ojK(x)+norm(x.t);if(seen.has(k)&&!(KEEP&&KEEP.has(norm(x.t))))return false;seen.add(k);return true;});};
   const pfI=()=>{const f=D.pf();return x=>f(x.t);};
-  const leadI=(sc.chars||[]).findIndex(s=>s&&s.lead);
-  const W=x=>weigh(x.t,sc,x.si,x.si!=null&&x.si===leadI&&x.cat!=='pic'&&x.cat!=='depth');
+  const leadI=(sc.chars||[]).findIndex(s=>s&&s.lead),PWO=pwMap(sc);
+  const W=x=>weigh(x.t,sc,x.si,x.si!=null&&x.si===leadI&&x.cat!=='pic'&&x.cat!=='depth',PWO.get(wKey(x.t,x.si)));
   /* タグを並べて文字にする。OJ のときは、人物ごとの服装を最初の服装の位置に1つにまとめる（v188） */
   const WJ=xs=>{const out=[],at={};for(const x of xs){const w=W(x);if(!w)continue;
       if(OJ&&x.cat==='outfit'&&x.p!=null&&!ojSkip(parseTag(w).base)){if(at[x.p]==null){at[x.p]=out.length;out.push({p:x.p,a:[w]});}else out[at[x.p]].a.push(w);}else out.push(w);}
@@ -1851,7 +1855,7 @@ function buildPrompt0(sc,D){
   }
   /* 重みを付けられるタグの一覧（プロンプトに入ったタグを、入った順に1回ずつ） */
   const tl=new Set();const tagList=used.filter(x=>{const k=wKey(x.t,x.si);if(tl.has(k))return false;tl.add(k);return true;})
-    .map(x=>({base:baseOf(x.t),key:wKey(x.t,x.si),fb:x.si!=null?norm(x.t):null,si:x.si,own:parseTag(x.t).w,cat:x.cat,pname:x.si!=null?((slots[x.si].c&&slots[x.si].c.name)||''):''}));
+    .map(x=>({base:baseOf(x.t),key:wKey(x.t,x.si),fb:x.si!=null?norm(x.t):null,si:x.si,own:parseTag(x.t).w,off:PWO.get(wKey(x.t,x.si))||0,cat:x.cat,pname:x.si!=null?((slots[x.si].c&&slots[x.si].c.name)||''):''}));
   if(fmt==='prose'){
     /* 文章の形では重みを使わない（PixAI の DiT ガイドで、(tag:1.2) は効かないとされているため） */
     const B=a=>a.map(baseOf);
@@ -2216,7 +2220,9 @@ const CATI={pic:'🕴',chara:'👤',phys:'🧍',outfit:'👕',action:'🤸',act:
 const catLab=c=>c==='add'?'足すタグ':c==='pic'?'向き・位置':c==='lead'?'主役（自動）':(PT[c]||{label:c}).label;
 const pic=t=>CATI[t]?`<i class="pic" aria-hidden="true">${CATI[t]}</i>`:'';
 const catAttr=t=>`data-cat="${t}" style="--c:${CATC[t]||'#888'}"`;
-/* 部品の強さ（v237）：選んだ部品のすぐ横で、その部品のタグの重みをまとめて変える。値は「重みの調整」と同じ sc.weights に入る。
+/* 部品の強さ（v237）：選んだ部品のすぐ横で、その部品のタグの重みをまとめて変える。
+   v239：0 から始まり、0.05 ずつ。タグの重み（sc.weights など）とは別に、足す分だけを持つ。人物の部品は sl.pw、ほかは sc.pw に { '種類|部品のid': 足す分 }。
+   外した部品の分は pwPrune で消す（選び直すと 0 から）
    ここでは入れ物だけを置き、中身はシーンの画面の drawPW が入れる（重みを付けられない部品は空のまま＝出ない） */
 const pwBox=(id,type,attrs)=>`<span class="pw" data-pw="${esc(id)}" data-pt="${type}" data-ps="${(/data-slot="(\d+)"/.exec(attrs||'')||[])[1]??''}"></span>`;
 /* 部品のタグの鍵（wKey）。服装は色・状態を付けたあとのタグ、絡みは人物ごとのタグ（p.who）も入れる */
@@ -2225,6 +2231,16 @@ function pwKeys(sc,id,type,si){const n=(sc.chars||[]).length,k=(t,i)=>wKey(t,n>1
   const w=type==='inter'&&(P_(vBase(id))||{}).who;
   if(w){[w.c1,w.c2].forEach((t,i)=>L.push(...splitTags(t||'').map(x=>k(x,i<n?i:null))));L.push(...splitTags(w.g||'').map(x=>k(x,null)));}
   return new Set(L);}
+const pwHold=(sc,si)=>si==null?sc:(sc.chars||[])[si];
+const pwGet=(sc,id,type,si)=>{const o=pwHold(sc,si);return(o&&o.pw&&o.pw[type+'|'+vBase(id)])||0;};
+function pwSet(sc,id,type,si,v){const o=pwHold(sc,si);if(!o)return;const k=type+'|'+vBase(id);v=Math.round(v*100)/100;o.pw=o.pw||{};if(v)o.pw[k]=v;else delete o.pw[k];if(!Object.keys(o.pw).length)delete o.pw;}
+/* 強さを変えてある部品：[持ち主, 鍵, 選んでいる部品のid（派生も。外してあれば undefined）, 種類, 人物の番号] */
+function pwList(sc){const L=[];const one=(o,si)=>{for(const k in(o&&o.pw)||{}){const i=k.indexOf('|'),ty=k.slice(0,i),b=k.slice(i+1);L.push([o,k,A_(o[ty]).find(x=>vBase(x)===b),ty,si]);}};
+  one(sc,null);(sc.chars||[]).forEach(one);return L;}
+function pwPrune(sc){for(const[o,k,id]of pwList(sc))if(!id){delete o.pw[k];if(!Object.keys(o.pw).length)delete o.pw;}}
+function pwClear(sc){for(const o of[sc,...(sc.chars||[])])if(o)delete o.pw;}
+/* タグの鍵 → 足す分（同じタグが2つの部品にあるときは、足し合わせる） */
+function pwMap(sc){const m=new Map();for(const[o,k,id,ty,si]of pwList(sc)){if(!id)continue;for(const t of pwKeys(sc,id,ty,si))m.set(t,(m.get(t)||0)+o.pw[k]);}return m;}
 function partSel(label,type,val,attrs){const p=byId('parts',val);
   /* 表情・画風は、見本画像があれば画像を並べて選べるようにする */
   const ps=IMG_TYPES.includes(type)?starFirst(pRecSort(S.parts.filter(x=>x.type===type)),type):[];
@@ -2437,7 +2453,10 @@ function vScene(c){
     if(p.fmt==='prose'){box.innerHTML='<p class="hint" style="margin:0">文章の形（Tsubaki 系）では重みを入れません。PixAI のガイドで、(tag:1.2) の書き方は効かないとされているためです。強めたいものは、文章の前のほうに書いてください。</p>';return;}
     if(!p.tagList.length){box.innerHTML='<p class="hint" style="margin:0">部品を選ぶと、ここにタグが並びます。</p>';return;}
     if(wSel&&!p.tagList.some(t=>t.key===wSel))wSel=null;
-    const wOf=t=>wVal(sc.weights,t.key,t.fb,t.own??1);
+    /* 画面の重みは、部品の強さ（v239）を足したあとの値。しまうときは、足した分を引く */
+    const wOf=t=>wAdd(wVal(sc.weights,t.key,t.fb,t.own??1),t.off);
+    const wPut=(t,v)=>{v=v<=0?0:t.off?Math.max(.01,Math.round((v-t.off)*100)/100):v;if(Math.abs(v-(t.own??1))<1e-9&&!(t.fb&&t.fb in sc.weights))delete sc.weights[t.key];else sc.weights[t.key]=v;};
+    const wOwn=t=>{if(t.fb&&t.fb in sc.weights)sc.weights[t.key]=t.own??1;else delete sc.weights[t.key];};
     const sel=p.tagList.find(t=>t.key===wSel);
     /* 項目ごとの色の見本（このシーンに出てくる項目だけ） */
     const cats=[...new Set(p.tagList.map(t=>t.cat))];
@@ -2465,10 +2484,10 @@ function vScene(c){
     const MB=`<div class="row wmode" style="margin:0 0 8px">${[['tag','タグごと'],['part','部品ごとにまとめて']].map(([k,l])=>`<button type="button" class="btn sm ${wmode===k?'onb':'ghost'}" data-wm="${k}" aria-pressed="${wmode===k}">${l}</button>`).join('')}</div>`;
     const PG=[];
     if(wmode==='part'){const multi=(sc.chars||[]).length>1,byKey=new Map(p.tagList.map(t=>[t.key,t])),got=new Set();
-      const addG=(id,si)=>{if(!id||typeof id!=='string')return;const pt=P_(id);if(!pt)return;const L=[];for(const t of T_(id)){const e=byKey.get(wKey(t,multi?si:null));if(e&&!L.includes(e))L.push(e);}
-        if(L.length){L.forEach(e=>got.add(e));PG.push({lab:`${CATI[L[0].cat]||'＋'} ${si!=null&&multi?`人物${si+1}・`:''}${esc(pt.name||'名前なし')}`,c:CATC[L[0].cat]||'#888',L});}};
-      (sc.chars||[]).forEach((c,i)=>{if(c)for(const k of SL_PART_KEYS)A_(c[k]).forEach(id=>addG(id,i));});
-      for(const k of SC_PART_KEYS)A_(sc[k]).forEach(id=>addG(id,null));(sc.loras||[]).forEach(l=>addG(l.id,null));
+      const addG=(id,si,ty)=>{if(!id||typeof id!=='string')return;const pt=P_(id);if(!pt)return;const L=[];for(const t of T_(id)){const e=byKey.get(wKey(t,multi?si:null));if(e&&!L.includes(e))L.push(e);}
+        if(L.length){L.forEach(e=>got.add(e));PG.push({id,ty,si,lab:`${CATI[L[0].cat]||'＋'} ${si!=null&&multi?`人物${si+1}・`:''}${esc(pt.name||'名前なし')}`,c:CATC[L[0].cat]||'#888',L});}};
+      (sc.chars||[]).forEach((c,i)=>{if(c)for(const k of SL_PART_KEYS)A_(c[k]).forEach(id=>addG(id,i,k));});
+      for(const k of SC_PART_KEYS)A_(sc[k]).forEach(id=>addG(id,null,k));(sc.loras||[]).forEach(l=>addG(l.id,null));
       const oth=p.tagList.filter(t=>!got.has(t));if(oth.length)PG.push({lab:'＋ 部品でないタグ（足すタグ・ポーズの向きなど）',c:'#888',L:oth});}
     const PGH=(g,gi)=>`<div class="wg wpg" style="--c:${g.c}"><div class="wgl">${g.lab}</div><div class="wpb"><button type="button" class="btn ghost sm" data-wpg="${gi}" data-wpd="-0.05" aria-label="まとめて弱く">－ 弱く</button><button type="button" class="btn ghost sm" data-wpg="${gi}" data-wpd="0.05" aria-label="まとめて強く">＋ 強く</button><button type="button" class="btn ghost sm" data-wpg="${gi}" data-wpd="0">元に戻す</button></div><div class="tgs">${chips(g.L)}</div>${edOf(g.L)}</div>`;
     const grp=wmode==='part'?PG.map(PGH):pers.length?[...pers.map(i=>{const L=p.tagList.filter(t=>t.si===i);return G('wper','',`👤 ${pLab(L[0])}`,L);}),
@@ -2477,45 +2496,37 @@ function vScene(c){
     const pHint=pers.length?`<p class="hint" style="margin:0 0 8px">人物ごとに重みを付けられます。同じタグでも、人物1と人物2で別の重みにできます。${p.fmt==='tag'?'ただし「タグの形」では、2人に同じタグがあると1つにまとまるので、後の人物のほうには出ません。人物ごとにはっきり分けたいときは「かっこでまとめる」形がおすすめです。':''}</p>`:'';
     const mHint=wmode==='part'?'<p class="hint" style="margin:0 0 8px">部品ごとに、その部品のタグの重みをまとめて 0.05 ずつ変えます（タグどうしの強さの差はそのまま）。0 にしたタグは変えません。タグを押すと、1つずつ直せます。</p>':'';
     box.innerHTML=MB+(wmode==='part'?mHint:pHint)+`<div class="wgrp">${grp.join('')}</div>`+`
-    ${sel?'':`${Object.keys(sc.weights).length?'<div class="row" style="margin:10px 0 0"><button class="btn danger sm" id="wAll">重みをすべて元に戻す</button></div>':''}`}`;
+    ${sel?'':`${Object.keys(sc.weights).length||pwList(sc).length?'<div class="row" style="margin:10px 0 0"><button class="btn danger sm" id="wAll">重みをすべて元に戻す</button></div>':''}`}`;
     $$('[data-wk]',box).forEach(b=>b.onclick=()=>{wSel=wSel===b.dataset.wk?null:b.dataset.wk;drawW(buildPrompt(sc));});
     $$('[data-wm]',box).forEach(b=>b.onclick=()=>{S.meta.wMode=b.dataset.wm;dbPut('meta',S.meta).catch(()=>{});drawW(buildPrompt(sc));});
     $$('[data-wpg]',box).forEach(b=>b.onclick=()=>{const g=PG[+b.dataset.wpg];if(!g)return;const d=+b.dataset.wpd;
-      for(const t of g.L){const w=wOf(t);let v=d?(w<1e-9?0:w+d):(t.own??1);v=Math.round(Math.min(1.8,Math.max(d?0.05:0,v))*100)/100;if(d&&w<1e-9)continue;
-        if(Math.abs(v-(t.own??1))<1e-9&&!(t.fb&&t.fb in sc.weights))delete sc.weights[t.key];else sc.weights[t.key]=v;}
+      if(!d&&g.ty)pwSet(sc,g.id,g.ty,g.si,0);
+      for(const t of g.L){if(!d){wOwn(t);continue;}const w=wOf(t);if(w<1e-9)continue;wPut(t,Math.round(Math.min(1.8,Math.max(.05,w+d))*100)/100);}
       save('scenes',sc);upd();});
-    const wa=$('#wAll');if(wa)wa.onclick=()=>{if(!confirm('このシーンの重みを、すべて元に戻しますか？'))return;sc.weights={};save('scenes',sc);upd();};
+    const wa=$('#wAll');if(wa)wa.onclick=()=>{if(!confirm('このシーンの重みと部品の強さを、すべて元に戻しますか？'))return;sc.weights={};pwClear(sc);save('scenes',sc);upd();};
     if(!sel)return;
-    const setW=v=>{v=Math.round(Math.min(1.8,Math.max(0,v))*100)/100;if(Math.abs(v-(sel.own??1))<1e-9&&!(sel.fb&&sel.fb in sc.weights))delete sc.weights[sel.key];else sc.weights[sel.key]=v;save('scenes',sc);
-      $('#wRange').value=v;$('#wPrev').textContent=weigh(sel.base,sc,sel.si)||'（入れない）';const p2=buildPrompt(sc);$('#pPos').innerHTML=hlPrompt(p2.pos);drawPW(p2);
+    const setW=v=>{v=Math.round(Math.min(1.8,Math.max(0,v))*100)/100;wPut(sel,v);save('scenes',sc);
+      $('#wRange').value=v;$('#wPrev').textContent=weigh(sel.base,sc,sel.si,false,sel.off)||'（入れない）';const p2=buildPrompt(sc);$('#pPos').innerHTML=hlPrompt(p2.pos);drawPW(p2);
       const chip=$(`[data-wk="${CSS.escape(sel.key)}"]`,box);if(chip){chip.className=`tg wt ${wc(v)} sel`;chip.innerHTML=`<i class="wi" aria-hidden="true">${CATI[sel.cat]||'＋'}</i>`+esc(sel.base)+(Math.abs(v-1)>1e-9?` <b>${v}</b>`:'');}};
-    $('#wPrev').textContent=weigh(sel.base,sc,sel.si)||'（入れない）';
+    $('#wPrev').textContent=weigh(sel.base,sc,sel.si,false,sel.off)||'（入れない）';
     $('#wRange').oninput=e=>setW(+e.target.value);
     $('#wUp').onclick=()=>setW(wOf(sel)+0.05);
     $('#wDn').onclick=()=>setW(wOf(sel)-0.05);
     $$('[data-wv]',box).forEach(b=>b.onclick=()=>{setW(+b.dataset.wv);$$('[data-wv]',box).forEach(x=>x.classList.toggle('on',x===b));});
-    $('#wReset').onclick=()=>setW(sel.own??1);
+    $('#wReset').onclick=()=>{wOwn(sel);save('scenes',sc);upd();};
     $('#wClose').onclick=()=>{wSel=null;drawW(buildPrompt(sc));};
   };
-  /* 部品の強さ（v237）。真ん中の数字は、ふだんの重みからどれだけ変えたか（押すと元に戻す） */
+  /* 部品の強さ（v239）。真ん中の数字は足す分。かならず 0 から始まり、0.05 ずつ。変えてあるときだけ ↺（0に戻す）が出る */
   const drawPW=p=>{
-    const ld=(sc.chars||[]).findIndex(s=>s&&s.lead);
-    const df=t=>t.own??(t.si!=null&&t.si===ld&&t.cat!=='pic'&&t.cat!=='depth'?(leadLv(sc).w??1):1);
-    const now=t=>wVal(sc.weights,t.key,t.fb,df(t));
     $$('.pw[data-pw]',view).forEach(el=>{
-      const si=el.dataset.ps===''?null:+el.dataset.ps,ks=p.fmt==='prose'?new Set():pwKeys(sc,el.dataset.pw,el.dataset.pt,si),L=p.tagList.filter(t=>ks.has(t.key));
-      if(!L.length){el.innerHTML='';return;}
-      const on=L.filter(t=>now(t)>1e-9),dv=on.length?Math.round(on.reduce((a,t)=>a+now(t)-df(t),0)/on.length*100)/100:0;
-      const tx=!on.length?'なし':!dv?'ふつう':(dv>0?'＋':'－')+Math.abs(dv).toFixed(2);
-      if(!el.firstChild)el.innerHTML='<button type="button" data-pd="-0.05" aria-label="この部品を弱く">－</button><button type="button" class="pwv" data-pd="0" title="押すと元に戻す"></button><button type="button" data-pd="0.05" aria-label="この部品を強く">＋</button>';
-      const[a,m,b]=el.children;m.textContent=tx;m.setAttribute('aria-label',`強さ ${tx}（押すと元に戻す）`);
-      a.disabled=!on.some(t=>now(t)>.05+1e-9);b.disabled=!on.some(t=>now(t)<1.8-1e-9);
-      el.classList.toggle('up',dv>0);el.classList.toggle('dn',dv<0||!on.length);
-      for(const x of el.children)x.onclick=e=>{e.stopPropagation();const d=+x.dataset.pd;
-        for(const t of L){const w=now(t);if(d&&w<1e-9)continue;
-          const v=d?Math.round(Math.min(1.8,Math.max(.05,w+d))*100)/100:df(t);
-          if(Math.abs(v-df(t))<1e-9&&!(t.fb&&t.fb in sc.weights))delete sc.weights[t.key];else sc.weights[t.key]=v;}
-        save('scenes',sc);upd();};});};
+      const id=el.dataset.pw,ty=el.dataset.pt,si=el.dataset.ps===''?null:+el.dataset.ps,ks=p.fmt==='prose'?new Set():pwKeys(sc,id,ty,si);
+      if(!p.tagList.some(t=>ks.has(t.key))){el.innerHTML='';return;}
+      const v=pwGet(sc,id,ty,si),tx=v?(v>0?'＋':'－')+Math.abs(v).toFixed(2):'0';
+      if(!el.firstChild)el.innerHTML='<button type="button" data-pd="-0.05" aria-label="この部品を弱く">－</button><span class="pwv" aria-live="polite"></span><button type="button" data-pd="0.05" aria-label="この部品を強く">＋</button><button type="button" class="pwr" data-pd="0" title="0に戻す" aria-label="強さを0に戻す">↺</button>';
+      const[a,m,b,r]=el.children;m.textContent=tx;
+      a.disabled=v<=-.8+1e-9;b.disabled=v>=.8-1e-9;r.hidden=!v;
+      el.classList.toggle('up',v>0);el.classList.toggle('dn',v<0);
+      for(const x of[a,b,r])x.onclick=e=>{e.stopPropagation();const d=+x.dataset.pd;pwSet(sc,id,ty,si,d?Math.max(-.8,Math.min(.8,pwGet(sc,id,ty,si)+d)):0);save('scenes',sc);upd();};});};
   /* 重複しているタグの欄。ボタンを押すと sc.dups に入れて、プロンプトを作り直す */
   const drawDup=p=>{
     const box=$('#dupBox'),L=p.dups||[];
@@ -2537,7 +2548,7 @@ function vScene(c){
       ${L.map(row).join('')}</div>`;
     $$('[data-dup]',box).forEach(b=>b.onclick=()=>{sc.dups=sc.dups||{};sc.dups[b.dataset.dup]=b.dataset.dv;save('scenes',sc);upd();});
   };
-  const upd=()=>{const p=buildPrompt(sc);if(p.pos)$('#pPos').innerHTML=hlPrompt(p.pos);else $('#pPos').textContent='（部品を選ぶと、ここにプロンプトができます）';$('#pNeg').textContent=p.neg;$('#negWrap').hidden=!p.neg;$$('[data-cp="neg"]',view).forEach(b=>b.classList.toggle('hasneg',!!p.neg));drawW(p);
+  const upd=()=>{pwPrune(sc);const p=buildPrompt(sc);if(p.pos)$('#pPos').innerHTML=hlPrompt(p.pos);else $('#pPos').textContent='（部品を選ぶと、ここにプロンプトができます）';$('#pNeg').textContent=p.neg;$('#negWrap').hidden=!p.neg;$$('[data-cp="neg"]',view).forEach(b=>b.classList.toggle('hasneg',!!p.neg));drawW(p);
     drawDup(p);drawPW(p);
     $('#pLora').innerHTML=p.loras.length?'PixAI で選ぶ LoRA：'+p.loras.map(l=>`<span>${esc(l.name)}（${esc(l.weight===''?'—':l.weight)}）</span>`).join(''):'';};
   upd();
@@ -2622,8 +2633,8 @@ function vScene(c){
     const imgs=sc.images;S.scenes=S.scenes.filter(x=>x.id!==sc.id);await dbDel('scenes',sc.id);markDeleted(sc.id);for(const id of imgs)await deleteImageIfUnused(id);goBack();};
 }
 /* 画像ごとに、そのときのプロンプトの設定を記録する */
-const SNAP_KEYS=['pov','chars','inter','angle','fx','np','negp','other','openpose','opAuto','bg','camera','light','style','loras','add','remove','neg','weights','dups','pic'];
-const snapDef=k=>(k==='chars'||k==='inter'||k==='angle'||k==='fx'||k==='np'||k==='negp'||k==='other'||k==='loras')?[]:(k==='weights'||k==='dups')?{}:k==='pic'?null:'';
+const SNAP_KEYS=['pov','chars','inter','angle','fx','np','negp','other','openpose','opAuto','bg','camera','light','style','loras','add','remove','neg','weights','pw','dups','pic'];
+const snapDef=k=>(k==='chars'||k==='inter'||k==='angle'||k==='fx'||k==='np'||k==='negp'||k==='other'||k==='loras')?[]:(k==='weights'||k==='pw'||k==='dups')?{}:k==='pic'?null:'';
 const snapVal=(o,k)=>JSON.parse(JSON.stringify(o[k]??snapDef(k)));
 /* 「表情を優先」（v238）を決めていない人物に d を入れる。前の版で記録した設定は 0（しない）にして、そのときのプロンプトのままにする */
 const fpFill=(o,d)=>{for(const c of o.chars||[])if(hasFace(c)&&c.facePri==null)c.facePri=d;return o;};
@@ -2645,6 +2656,7 @@ function snapSummary(snap){
   const rest=[['OpenPose',snap.openpose],['光',snap.light]].filter(x=>x[1]).map(([l,id])=>`<tr><th>${l}</th><td>${nm(id)}</td></tr>`);
   if(A_(snap.bg).length)rows.push(`<tr><th>背景</th><td>${A_(snap.bg).map(nm).join('・')}</td></tr>`);
   if((snap.loras||[]).length)rows.push(`<tr><th>LoRA</th><td>${snap.loras.map(l=>nm(l.id)+(l.weight!==''&&l.weight!=null?`（${esc(l.weight)}）`:'')).join('・')}</td></tr>`);
+  const pwl=pwList(snap).filter(x=>x[2]);if(pwl.length)rows.push(`<tr><th>部品の強さ</th><td>${pwl.map(([o,k,id,,si])=>`${si!=null?`人物${si+1}の`:''}${nm(id)} ${o.pw[k]>0?'＋':'－'}${Math.abs(o.pw[k]).toFixed(2)}`).join('、')}</td></tr>`);
   const w=Object.entries(snap.weights||{});if(w.length)rows.push(`<tr><th>重み</th><td>${w.map(([k,v])=>{const m=/^(\d+)\|(.*)$/.exec(k);return `${m?`人物${m[1]}の`+esc(m[2]):esc(k)} ${v}`;}).join('、')}</td></tr>`);
   return `<table class="snapt">${rows.join('')}</table>`;
 }
