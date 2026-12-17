@@ -561,6 +561,10 @@ body.editing #toast{bottom:calc(24px + env(safe-area-inset-bottom))}
 .imgs .im{position:relative;aspect-ratio:1/1;border:1px solid var(--line);border-radius:8px;overflow:hidden;padding:0;background:var(--soft)}
 .imgs .im img{width:100%;height:100%;object-fit:cover;display:block}
 .imgs .im em{position:absolute;left:4px;top:4px;background:var(--acc);color:#fff;font-style:normal;font-size:10px;padding:0 6px;border-radius:4px}
+/* 画像の容量（v240）：シーンの画像の左下。画面に重ねているだけで、保存する画像には入らない */
+.isz{position:absolute;left:4px;bottom:4px;z-index:1;background:rgba(0,0,0,.55);color:#fff;font-style:normal;font-size:10px;font-weight:600;line-height:1.5;padding:0 5px;border-radius:4px;pointer-events:none;font-variant-numeric:tabular-nums}
+.isz:empty{display:none}
+.scard .th{position:relative}
 .imgs .add{display:flex;align-items:center;justify-content:center;text-align:center;font-size:12px;color:var(--acc);border:1px dashed #b9c1ee;background:var(--acc-l);cursor:pointer;font-weight:600}
 
 /* 部品一覧 */
@@ -1029,7 +1033,7 @@ const FMT={
 
 /* ========== データベース（IndexedDB） ========== */
 let db=null;
-const APP_VER='v239';/* sw.js の VERSION と同じにする */
+const APP_VER='v240';/* sw.js の VERSION と同じにする */
 const STORES=['parts','scenes','works','images','meta','fonts','stamps'];
 function openDB(){return new Promise((res,rej)=>{const r=indexedDB.open('manga4koma',3);r.onupgradeneeded=()=>{const d=r.result;for(const s of STORES)if(!d.objectStoreNames.contains(s))d.createObjectStore(s,{keyPath:'id'});};r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error);});}
 function tx(store,mode,fn){return new Promise((res,rej)=>{if(!db)return res(undefined);const t=db.transaction(store,mode);const req=fn(t.objectStore(store));let out;if(req)req.onsuccess=()=>{out=req.result;};t.oncomplete=()=>res(out);t.onerror=()=>rej(t.error);t.onabort=()=>rej(t.error);});}
@@ -1314,7 +1318,11 @@ document.addEventListener('visibilitychange',()=>{if(document.hidden)flush();});
 
 /* ========== 画像 ========== */
 const urlCache={};
-async function imgURL(id,thumb){const k=id+(thumb?':t':':f');if(urlCache[k])return urlCache[k];const r=await dbGet('images',id);if(!r)return'';const b=thumb?(r.thumb||r.blob):r.blob;return urlCache[k]=URL.createObjectURL(b);}
+/* 画像の容量（v240）：もとの画像（端末に保存したときの大きさ）。一度読んだら覚える */
+const szCache={};
+const iszTag=id=>`<i class="isz" data-isz="${id}"></i>`;
+async function imgSize(id){if(szCache[id]==null){const r=await dbGet('images',id);if(!r||!r.blob)return 0;szCache[id]=r.blob.size;}return szCache[id];}
+async function imgURL(id,thumb){const k=id+(thumb?':t':':f');if(urlCache[k])return urlCache[k];const r=await dbGet('images',id);if(!r)return'';if(r.blob)szCache[id]=r.blob.size;const b=thumb?(r.thumb||r.blob):r.blob;return urlCache[k]=URL.createObjectURL(b);}
 /* 部品の見本画像（表情・画風などのイメージ）。部品のデータの中に小さい画像として入れておく */
 const partUrls={};
 function partImgUrl(p){if(!p||!p.img)return '';const c=partUrls[p.id];if(c&&c.b===p.img)return c.u;if(c)URL.revokeObjectURL(c.u);const u=URL.createObjectURL(p.img);partUrls[p.id]={b:p.img,u};return u;}
@@ -1363,7 +1371,8 @@ document.addEventListener('click',async e=>{const b=e.target.closest&&e.target.c
     if(!fs.length){toast('コピーした画像がありません。画像をコピーしてから押してください');return;}
     feedImage(inp,fs);toast('貼り付けた画像を取り込みました');}
   catch(_){const box=$(`.pastebox[data-pastefor="${id}"]`);if(!box)return toast('貼り付けられませんでした');box.hidden=false;box.focus();toast('出てきた枠を長押しして「貼り付け」を選んでください');}});
-function hydrate(root){$$('img[data-img]',root).forEach(img=>{if(img.src)return;imgURL(img.dataset.img,!img.dataset.full).then(u=>{if(u&&!img.dataset.wtOk)img.src=u;});});}/* wtOk：作品の一覧で、吹き出し入りの絵に差しかえ済み（v168） */
+function hydrate(root){$$('[data-isz]',root).forEach(e=>{if(!e.textContent)imgSize(e.dataset.isz).then(n=>{if(n)e.textContent=galSz(n);}).catch(()=>{});});
+  $$('img[data-img]',root).forEach(img=>{if(img.src)return;imgURL(img.dataset.img,!img.dataset.full).then(u=>{if(u&&!img.dataset.wtOk)img.src=u;});});}/* wtOk：作品の一覧で、吹き出し入りの絵に差しかえ済み（v168） */
 /* 消したものの記録。スマホとPCでファイルを受け渡したとき、相手の端末でも消すために使う */
 function markDeleted(id){if(!S.meta.deleted)S.meta.deleted={};S.meta.deleted[id]=Date.now();dbPut('meta',S.meta);}
 async function deleteImageIfUnused(id){if(S.scenes.some(s=>(s.images||[]).includes(id)))return;await dbDel('images',id);for(const k of[id+':t',id+':f'])if(urlCache[k]){URL.revokeObjectURL(urlCache[k]);delete urlCache[k];}}
@@ -2174,10 +2183,10 @@ function vScenes(c){
     /* 「整理」のときは、一覧の頭にフォルダのカードを並べる（表紙＝一番最近入れたシーンの画像。押すとそのフォルダを開く）。
        絞り込み中は、合うシーンが入っているフォルダだけを、合う件数を付けて出す */
     const fdc=F.folder==='_tidy'&&!MV?scfList().map(f=>{const L=narrowed?scfScenes(f.id).filter(hit):scfScenes(f.id);if(narrowed&&!L.length)return'';const c=L.find(s=>s.images&&s.images[0]),im=c&&c.images[0];
-      return `<div class="swrap"><button class="scard fdcard" data-fdc="${esc(f.id)}"><div class="th">${im?`<img data-img="${im}" alt="">`:(L.length?'画像なし':'空のフォルダ')}<span class="fdtab">📁 フォルダ</span></div>
+      return `<div class="swrap"><button class="scard fdcard" data-fdc="${esc(f.id)}"><div class="th">${im?`<img data-img="${im}" alt="">${iszTag(im)}`:(L.length?'画像なし':'空のフォルダ')}<span class="fdtab">📁 フォルダ</span></div>
       <div class="sb"><b>${esc(f.name)}</b><div><span class="chip">${narrowed?'該当 ':''}${L.length}件</span></div></div></button></div>`;}).join(''):'';
     $('#slist').innerHTML=fdc+(list.length?list.map(sc=>{const u=usedIn(sc.id);const im=sc.images&&sc.images[0];
-      return `<div class="swrap${MV&&MV.has(sc.id)?' pk':''}"><button class="scard" data-id="${sc.id}"><div class="th">${im?`<img data-img="${im}" alt="">`:'画像なし'}</div>
+      return `<div class="swrap${MV&&MV.has(sc.id)?' pk':''}"><button class="scard" data-id="${sc.id}"><div class="th">${im?`<img data-img="${im}" alt="">${iszTag(im)}`:'画像なし'}</div>
       <div class="sb"><b>${esc(sc.title||'無題のシーン')}</b>
       <div>${(sc.roles||[]).map(r=>`<span class="chip">${r}向き</span>`).join('')}${u.length?`<span class="chip">${u.length}作品で使用</span>`:''}</div></div></button>${MV?`<span class="pkmk" aria-hidden="true">${MV.has(sc.id)?'✓':''}</span>`:starMini(sc,`data-sstar="${sc.id}"`)}</div>`;}).join('')/* プロンプトは一覧に出さない（v195。探す欄では今までどおりプロンプトの文字でも探せる） */
       :fdc?'':`<div class="empty"><b>${S.scenes.length?'条件に合うシーンがありません':'まだシーンがありません'}</b>${S.scenes.length?'絞り込みを変えてみてください。':'「＋ 新しいシーン」で、部品を組み合わせて1コマ分を作ります。'}</div>`);
@@ -2434,7 +2443,7 @@ function vScene(c){
 
   <div class="sec"><h2 data-ic="🖼️" style="--c:#0d9488">生成した画像 <small>1枚目が表紙になります</small></h2>
     <p class="hint" style="margin:-4px 0 10px">画像を追加すると、そのときのプロンプトの設定も一緒に記録します。画像を押すと、その設定をシーンに取り込めます。</p>
-    <div class="imgs">${sc.images.map((id,k)=>`<button class="im" data-imgi="${k}"><img data-img="${id}" alt="">${k===0?'<em>表紙</em>':''}${(sc.imgMeta||{})[id]?'<i class="snapb" title="設定を記録済み">設定</i>':''}</button>`).join('')}
+    <div class="imgs">${sc.images.map((id,k)=>`<button class="im" data-imgi="${k}"><img data-img="${id}" alt="">${iszTag(id)}${k===0?'<em>表紙</em>':''}${(sc.imgMeta||{})[id]?'<i class="snapb" title="設定を記録済み">設定</i>':''}</button>`).join('')}
     <label class="im add">＋ 画像を追加<input type="file" accept="image/*" multiple hidden id="addImg"></label></div>
     <div class="row" style="margin:8px 0 0">${pasteBtn('addImg')}</div>${pasteBox('addImg')}
   </div>
