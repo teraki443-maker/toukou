@@ -223,15 +223,15 @@ nav#tabs button.on{color:var(--acc);font-weight:700}
 .cwrap canvas{display:block;width:100%;height:100%;touch-action:none}
 .cwrap{max-width:calc(62vh * var(--arn))}
 /* 吹き出しを選んでいる間：上に見本を貼りつけ、下の操作をタブで切り替える（1画面で完結） */
-body.editing nav#tabs{display:none}
-body.editing main{padding-bottom:calc(24px + env(safe-area-inset-bottom))}
+:is(body.editing,body.mzing) nav#tabs{display:none}
+:is(body.editing,body.mzing) main{padding-bottom:calc(24px + env(safe-area-inset-bottom))}
 body.editing .noedit{display:none}
-body.editing .cstick{position:sticky;top:52px;z-index:6;background:var(--bg);margin:-14px -16px 8px;padding:8px 16px 6px;box-shadow:0 6px 8px -8px rgba(0,0,0,.25)}
-body.editing .cstick .ptabs{display:none}
-body.editing .cwrap{max-width:calc(44dvh * var(--arn));margin-bottom:0}
-body.editing .cwrap{max-height:44dvh}
+:is(body.editing,body.mzing) .cstick{position:sticky;top:52px;z-index:6;background:var(--bg);margin:-14px -16px 8px;padding:8px 16px 6px;box-shadow:0 6px 8px -8px rgba(0,0,0,.25)}
+:is(body.editing,body.mzing) .cstick .ptabs{display:none}
+:is(body.editing,body.mzing) .cwrap{max-width:calc(44dvh * var(--arn));margin-bottom:0}
+:is(body.editing,body.mzing) .cwrap{max-height:44dvh}
 #bText{scroll-margin-bottom:12px}
-@media (max-height:600px){body.editing .cwrap{max-width:calc(36dvh * var(--arn))}}
+@media (max-height:600px){:is(body.editing,body.mzing) .cwrap{max-width:calc(36dvh * var(--arn))}}
 /* スマホで操作しやすく（v172） */
 .cwrap{position:relative}
 .zbadge{position:absolute;top:6px;right:6px;z-index:2;min-height:40px;min-width:48px;padding:0 12px;border:0;border-radius:999px;background:rgba(20,22,30,.72);color:#fff;font-size:13px;font-weight:700;animation:zbIn .2s ease}
@@ -239,8 +239,8 @@ body.editing .cwrap{max-height:44dvh}
 @keyframes zbIn{from{opacity:0;transform:scale(.9)}to{opacity:1;transform:none}}
 @media (max-width:600px){
   /* 選んでいる間：見本を横いっぱい・少し高く（44% → 50%）して、指で動かしやすくする */
-  body.editing .cstick{padding:6px 0 4px}
-  body.editing .cwrap{max-width:min(100%,calc(50dvh * var(--arn)));max-height:50dvh;border-radius:0}
+  :is(body.editing,body.mzing) .cstick{padding:6px 0 4px}
+  :is(body.editing,body.mzing) .cwrap{max-width:min(100%,calc(50dvh * var(--arn)));max-height:50dvh;border-radius:0}
 }
 @media (pointer:coarse){
   .ebar .btn.sm{min-height:48px;min-width:48px;padding:6px 12px;font-size:14px}
@@ -265,6 +265,69 @@ body.editing .cwrap{max-height:44dvh}
 .etabs button.on{color:var(--acc);border-color:var(--acc);font-weight:700}
 #cctl .sec .f:last-child{margin-bottom:0}
 .ctool{display:flex;gap:6px;flex-wrap:wrap;justify-content:center;margin-bottom:12px}
+/* モザイク（v245） */
+.mzsec .tgs{margin-bottom:2px}
+.mzsec .rg{margin-bottom:4px}
+.mzrec{font-size:12px;color:var(--sub);margin:-2px 0 8px}
+.mzrec b.ng{color:var(--warn)}
+/* ===== 仕上げの画面（v247） ===== */
+/* スマホ：左右の入れ物は無いものとして扱う（見本を上に貼りつける sticky が、入れ物の中だけで止まらないように） */
+.cleft{display:contents}
+.cstick .cur{margin:8px 0 0}
+:is(body.editing,body.mzing) .cstick .cur{margin:6px 0 0}
+:is(body.editing,body.mzing) .cstick .cur .p3ur{min-height:34px;padding:4px 12px;font-size:13px}
+@media (max-width:600px){:is(body.editing,body.mzing) .cstick .cur{padding:0 10px}}
+.cleft .ctool{margin:10px 0 12px}
+#cctl .sec{border-radius:14px}
+#cctl .sec h2{font-size:15px}
+.mztint{gap:6px;margin:0 0 10px}
+.mztint .tg i{display:inline-block;width:12px;height:12px;border-radius:50%;margin-right:5px;vertical-align:-1px;border:1px solid rgba(0,0,0,.2)}
+.mzdot{display:flex;align-items:center;gap:10px;margin:0 0 10px;min-height:30px}
+.mzdot b{flex:0 0 112px;height:112px;display:flex;align-items:center;justify-content:center;border-radius:10px;background:repeating-conic-gradient(#eef0f3 0 25%,#fff 0 50%) 0 0/16px 16px;border:1px solid var(--line)}
+.mzdot span{display:block;border-radius:50%;border:1.5px solid;box-sizing:border-box}
+.mzdot small{color:var(--sub);font-size:12px;line-height:1.5}
+.cwrap.mzbr canvas{cursor:crosshair}
+@media (pointer:coarse){.pconly{display:none}}
+/* PC：見本を左、操作を右に並べる。見本は画面の高さに合わせ、スクロールしても見えたまま */
+@media (min-width:1000px){
+  #app:has(.cgrid){max-width:1280px}
+  #app:has(.cgrid) nav#tabs{max-width:1280px}
+  .cgrid{display:grid;grid-template-columns:minmax(0,1fr) minmax(380px,460px);gap:24px;align-items:start}
+  .cleft{display:block;position:sticky;top:64px}
+  .cgrid .cwrap,:is(body.editing,body.mzing) .cgrid .cwrap{max-width:calc((100dvh - 280px) * var(--arn));max-height:calc(100dvh - 280px);border-radius:10px;margin:0 auto}
+  :is(body.editing,body.mzing) .cgrid .cstick{position:static;margin:0;padding:0;box-shadow:none;background:none}
+  :is(body.editing,body.mzing) .cstick .cur{padding:0}
+  body.editing .cleft .ctool.noedit{display:flex}
+  :is(body.editing,body.mzing) nav#tabs{display:flex}
+  :is(body.editing,body.mzing) main{padding-bottom:calc(150px + env(safe-area-inset-bottom))}
+  .cright #cctl .sec{margin-top:0}
+  .tb8 .tb{max-width:none}
+}
+
+/* 仕上げの道具（v246）：1行に8つ。上に印、下に名前。オンは青く塗り、下に「オン」 */
+.ctool.tb8{display:flex;flex-wrap:nowrap;gap:4px;justify-content:stretch}
+.tb8 .tb{flex:1 1 0;min-width:0;max-width:92px;display:flex;flex-direction:column;align-items:center;justify-content:flex-start;gap:2px;padding:6px 2px 5px;border:1.5px solid var(--acc);border-radius:10px;background:var(--card);color:var(--acc);font:inherit;cursor:pointer;position:relative;touch-action:manipulation;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+.tb8 .tb i{font-style:normal;font-size:17px;line-height:1.1}
+.tb8 .tb span{font-size:10.5px;font-weight:600;line-height:1.15;text-align:center;word-break:keep-all;overflow-wrap:anywhere}
+.tb8 .tb em{font-style:normal;font-size:9.5px;font-weight:700;line-height:1;margin-top:1px;padding:2px 5px;border-radius:999px;background:#fff;color:var(--acc)}
+.tb8 .tb.on{background:var(--acc);border-color:var(--acc);color:#fff}
+.tb8 .tb.scb.sc1{border:2px solid #ff5fa2;background:#fff0f6;color:#d6337a}
+.tb8 .tb.scb.sc1 em{background:#ff5fa2;color:#fff}
+.tb8 .tb.scb.sc2{border:2px solid #ff5fa2;background:#ff5fa2;color:#fff}
+.tb8 .tb.scb.sc2 em{color:#d6337a}
+@media (min-width:600px){.tb8 .tb span{font-size:12px}.tb8 .tb i{font-size:19px}}
+.cwrap.mzpan canvas{cursor:grabbing;outline:3px solid #f59f00;outline-offset:-3px}
+.mzsv{display:flex;flex-direction:column;gap:6px;margin:4px 0 8px}
+.mzsv .it{border:1px solid var(--line);border-radius:10px;padding:8px 10px;background:var(--card)}
+.mzsv .it.def{border-color:#f59f00;box-shadow:inset 3px 0 0 #f59f00}
+.mzsv .hd{display:flex;align-items:center;gap:8px}
+.mzsv .hd b{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.mzsv .hd .dfl{font-size:11px;background:#f59f00;color:#fff;border-radius:999px;padding:1px 8px;white-space:nowrap}
+.mzsv small{display:block;color:var(--sub);font-size:12px;margin:2px 0 6px}
+.mzsv .acts{display:flex;flex-wrap:wrap;gap:6px}
+.mzsv .acts .btn{min-height:34px;padding:4px 10px;font-size:13px}
+.s1row{display:flex;flex-direction:column;gap:8px;margin:8px 0}
+.s1row .btn{width:100%}
 /* ちりばめ（v155） */
 .scst{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
 .scsi{position:relative;width:52px;height:52px;border:1px solid var(--line);border-radius:8px;background:var(--soft);display:flex;align-items:center;justify-content:center}
@@ -1025,7 +1088,7 @@ const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,8);
 const ROLE=['起','承','転','結'];
 /* 投稿済み（v244）：sc.posted＝チェックを入れた日時（入っていなければ未投稿）。シーンの画面・作品の画面のコマ・シーンの一覧に出す */
 const postMd=t=>{const d=new Date(t);return `${d.getFullYear()}/${d.getMonth()+1}/${d.getDate()}`;};
-const postCk=(sc,attr)=>`<label class="postck${sc.posted?' on':''}"><input type="checkbox" ${attr}${sc.posted?' checked':''}>Xに投稿済み${sc.posted?`<small>${postMd(sc.posted)}</small>`:''}</label>`;
+const postCk=(sc,attr)=>`<label class="postck${sc.posted?' on':''}"><input type="checkbox" ${attr}${sc.posted?' checked':''}>投稿済み${sc.posted?`<small>${postMd(sc.posted)}</small>`:''}</label>`;
 async function postFlip(sc,on){if(on)sc.posted=Date.now();else delete sc.posted;await saveNow('scenes',sc);toast(on?'投稿済みにしました':'投稿済みを外しました');}
 /* コマの数（v243）：4コマが基本。12コマまで増やせる。5コマ目からは「5」「6」…と数字で出す */
 const K_MAX=12;
@@ -1072,7 +1135,7 @@ const FMT={
 
 /* ========== データベース（IndexedDB） ========== */
 let db=null;
-const APP_VER='v244';/* sw.js の VERSION と同じにする */
+const APP_VER='v247';/* sw.js の VERSION と同じにする */
 const STORES=['parts','scenes','works','images','meta','fonts','stamps'];
 function openDB(){return new Promise((res,rej)=>{const r=indexedDB.open('manga4koma',3);r.onupgradeneeded=()=>{const d=r.result;for(const s of STORES)if(!d.objectStoreNames.contains(s))d.createObjectStore(s,{keyPath:'id'});};r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error);});}
 function tx(store,mode,fn){return new Promise((res,rej)=>{if(!db)return res(undefined);const t=db.transaction(store,mode);const req=fn(t.objectStore(store));let out;if(req)req.onsuccess=()=>{out=req.result;};t.oncomplete=()=>res(out);t.onerror=()=>rej(t.error);t.onabort=()=>rej(t.error);});}
@@ -1974,7 +2037,7 @@ $('#syncBtn').onclick=()=>{if(SY.state==='err'||SY.state==='offline'){SY.canon=n
 $$('#tabs button').forEach(b=>b.onclick=()=>setTab(b.dataset.tab));
 function setHead(t){$('#ttl').textContent=t;$('#back').hidden=stack.length<=1;const n=$('#hnav');n.hidden=true;n.innerHTML='';}
 function render(keep){
-  const y=keep?scrollY:0;const c=cur();document.body.classList.remove('editing','typing');
+  const y=keep?scrollY:0;const c=cur();document.body.classList.remove('editing','typing','mzing');
   ({works:vWorks,work:vWork,comic:vComic,scenes:vScenes,scene:vScene,parts:vParts,plist:vPList,settings:vSettings,gallery:vGallery})[c.v](c);
   $$('#tabs button').forEach(b=>b.classList.toggle('on',b.dataset.tab===tab));
   hydrate(view);
@@ -2067,7 +2130,7 @@ function vWorks(){
    ・描くのは小さい画像から、表示の大きさ（最大 420px）だけ。大きい元の画像は読まない
    ・作った絵はメモリの中にだけ置き（保存しないので、容量は増えない）、中身が同じなら次も使い回す。たまりすぎたら古いものから捨てる */
 const WT_MAX=60,wtCache=new Map();
-const wtNeed=c=>(c.bubbles||[]).length>0||(c.zoom&&c.zoom!==1)||(c.ox!=null&&c.ox!==.5)||(c.oy!=null&&c.oy!==.5)||c.fit==='contain';
+const wtNeed=c=>(c.bubbles||[]).length>0||!!(c.mz&&c.mz.m)||(c.zoom&&c.zoom!==1)||(c.ox!=null&&c.ox!==.5)||(c.oy!=null&&c.oy!==.5)||c.fit==='contain';
 const wtSig=(w,i)=>{const c=getComp(w,i);return compImg(w,i)+'|'+expWH().join('x')+'|'+JSON.stringify(c);};
 function wtHit(w,i){const e=wtCache.get(w.id+'|'+i);return e&&e.sig===wtSig(w,i)?e.url:'';}
 function wtPut(key,sig,url){const o=wtCache.get(key);if(o)URL.revokeObjectURL(o.url);wtCache.delete(key);wtCache.set(key,{sig,url});
@@ -2092,7 +2155,7 @@ async function wtRun(){if(wtBusy)return;wtBusy=true;
   finally{wtBusy=false;}}
 async function wtDraw(w,i,el){const id=compImg(w,i);if(!id)return'';
   const[EW,EH]=expWH(),cw=(el.parentNode&&el.parentNode.clientWidth)||200,W=Math.max(120,Math.min(420,Math.round(cw*Math.min(2,window.devicePixelRatio||1)))),H=Math.round(W*EH/EW);
-  const[img]=await Promise.all([loadThumbImg(id),preloadStamps(getComp(w,i).bubbles),document.fonts&&document.fonts.ready]);
+  const[img]=await Promise.all([loadThumbImg(id),preloadStamps(getComp(w,i).bubbles),document.fonts&&document.fonts.ready,mzPrep(w,i)]);
   const cv=document.createElement('canvas');cv.width=W;cv.height=H;
   const keep=stampRedraw;stampRedraw=null;/* 一覧で描くときは、仕上げの画面を描き直さない */
   try{drawPanel(cv.getContext('2d'),W,H,w,i,img);}finally{stampRedraw=keep;}
@@ -2152,7 +2215,7 @@ function vWork(c){
   $('#wExp').onclick=()=>{flush();openExport(w);};
   /* 仕上がりの小さいプレビュー */
   const[EW,EH]=expWH();
-  $$('canvas[data-pv]',view).forEach(cv=>{const i=+cv.dataset.pv;const W=300,H=Math.round(W*EH/EW);cv.width=W;cv.height=H;const ctx=cv.getContext('2d');drawPanel(ctx,W,H,w,i,null);loadImg(compImg(w,i)).then(im=>{if(im)drawPanel(ctx,W,H,w,i,im);});});
+  $$('canvas[data-pv]',view).forEach(cv=>{const i=+cv.dataset.pv;const W=300,H=Math.round(W*EH/EW);cv.width=W;cv.height=H;const ctx=cv.getContext('2d');drawPanel(ctx,W,H,w,i,null);Promise.all([loadImg(compImg(w,i)),mzPrep(w,i)]).then(([im])=>{if(im)drawPanel(ctx,W,H,w,i,im);});});
   $('#wDup').onclick=async()=>{const n=JSON.parse(JSON.stringify(w));n.id=uid();n.title=(w.title||'無題の4コマ')+'（コピー）';n.created=Date.now();S.works.push(n);await saveNow('works',n);stack.pop();history.replaceState({n:stack.length+1},'');stack.push({v:'work',id:n.id});render();toast('複製しました');};
   $('#wDel').onclick=async()=>{if(!confirm('この作品を削除しますか？（シーンと画像は残ります）'))return;S.works=S.works.filter(x=>x.id!==w.id);await dbDel('works',w.id);markDeleted(w.id);goBack();};
 }
@@ -3460,12 +3523,97 @@ function drawBubble(ctx,b,W,H){
   drawText(ctx,b,L,g.cx,g.cy);
   return rotBox(g,b.type==='none'?b.trot:b.brot);
 }
+/* ========== モザイク（v245） ==========
+   comp.mz＝{src:モザイクをかけた画像の id, m:範囲（PNG の dataURL。白いところがモザイク。元の画像の全体を覆う）, b:ブロックの大きさ（書き出す画像の長い辺に対する割合）}
+   ・範囲は元の画像に対して持つので、絵を動かす・拡大しても、モザイクは絵についていく
+   ・ふちは、範囲の画像をなめらかに引き伸ばして切り抜くので、ブロックの形でギザギザにならず、選んだ範囲にそって切れる
+   ・コマで別の画像を選んだときは出さない（元の画像にもどすと、また出る） */
+const MZ_MAX=2000;/* 範囲の画像の長い辺（これより大きい画像は縮めて持つ） */
+const mzImgs=new Map();
+let mzLive=null;/* 編集中の範囲 {z, cv}。描いている間は dataURL を作り直さずに、この canvas を使う */
+let mzMode=false,mzW=null,mzPanTip=0;/* mzW：最後に自動選択した所（つまみを動かすと、ここから選び直す） */
+const mzOpt=()=>{if(!S.meta.mzT)S.meta.mzT={};return Object.assign({tool:'brush',op:'add',size:.06,tol:30,cont:true,grow:0,smooth:2,show:true,tint:'blue'},S.meta.mzT);};
+const mzSet=o=>{S.meta.mzT=Object.assign(mzOpt(),o);dbPut('meta',S.meta);};
+const MZ_TINT={blue:['水色','rgba(0,150,255,.32)','#3fa9ff'],lime:['黄緑','rgba(130,255,0,.42)','#7ddc1f'],pink:['赤紫','rgba(255,0,170,.34)','#e0389e']};/* v247：範囲を見せる色 */
+const mzDefB0=()=>{const L=Math.max(...expWH());return Math.max(4,Math.ceil(L/100))/L;};
+/* 保存したモザイクの設定（v246）：S.meta.mzSaved＝[{id,name,c:{b,size,tol,cont,grow,smooth},def}]。3つまで。def の付いたものがデフォルト
+   デフォルトがあると、まだモザイクのないコマでモザイクを始めたときに、その設定から始まる */
+const MZ_KEYS=['size','tol','cont','grow','smooth'];
+const mzSaved=()=>Array.isArray(S.meta.mzSaved)?S.meta.mzSaved:[];
+const mzSavedPut=L=>{S.meta.mzSaved=L;S.meta.mzSavedT=Date.now();return dbPut('meta',S.meta).catch(()=>{});};
+const mzDefSet=()=>mzSaved().find(x=>x.def);
+const mzDefB=()=>{const d=mzDefSet();return d&&d.c.b?d.c.b:mzDefB0();};
+const mzSum=c=>`モザイク${Math.round(c.b*Math.max(...expWH()))}px・ブラシ${(+c.size*100).toFixed(1)}・許容値${c.tol}${c.cont?'':'（全体）'}・${c.grow?(c.grow>0?'+':'')+c.grow+'px・':''}なめらか${c.smooth}`;
+function mzOn(w,i){const c=getComp(w,i);return c.mz&&c.mz.m&&c.mz.src===compImg(w,i)?c.mz:null;}
+function mzMask(z){if(mzLive&&mzLive.z===z)return mzLive.cv;const im=mzImgs.get(z.m);return im&&im.complete&&im.naturalWidth?im:null;}
+function mzLoad(m){if(!m)return Promise.resolve(null);let im=mzImgs.get(m);if(im)return im._p;
+  im=new Image();im._p=new Promise(r=>{im.onload=()=>r(im);im.onerror=()=>r(null);});im.src=m;mzImgs.set(m,im);
+  if(mzImgs.size>60)mzImgs.delete(mzImgs.keys().next().value);return im._p;}
+function mzPrep(w,i){const z=mzOn(w,i);return z?mzLoad(z.m):Promise.resolve(null);}
+/* ブロックにした画像（v245）：ブロックの色は、範囲の中の色だけで平均する。
+   ふちのブロックに外の色が混ざらないので、範囲のなめらかなふちで切ったときに、ふちが階段にならない */
+const mzDataC=new WeakMap();
+function mzData(src,w,h){const v=src._v||0;let e=mzDataC.get(src);if(e&&e.w===w&&e.h===h&&e.v===v)return e.d;
+  const c=document.createElement('canvas');c.width=w;c.height=h;const x=c.getContext('2d',{willReadFrequently:true});x.imageSmoothingQuality='high';x.drawImage(src,0,0,w,h);
+  const d=x.getImageData(0,0,w,h).data;mzDataC.set(src,{w,h,v,d});return d;}
+const mzPixC=new WeakMap();
+function mzPix(img,mk,bs){const key=bs.toFixed(2),v=mk._v||0;let e=mzPixC.get(mk);if(e&&e.img===img&&e.key===key&&e.v===v)return e.c;
+  const iw=img.naturalWidth,ih=img.naturalHeight,cw=Math.max(1,Math.round(iw/bs)),ch=Math.max(1,Math.round(ih/bs));
+  const mw0=mk.naturalWidth||mk.width,mh0=mk.naturalHeight||mk.height,ww=Math.max(cw,Math.min(mw0,iw)),hh=Math.max(ch,Math.round(ww*mh0/mw0));
+  const D=mzData(img,ww,hh),M=mzData(mk,ww,hh),A=new Float64Array(cw*ch*4);
+  const bx=new Int32Array(ww);for(let x=0;x<ww;x++)bx[x]=Math.min(cw-1,Math.floor(x*cw/ww));
+  for(let y=0;y<hh;y++){const row=Math.min(ch-1,Math.floor(y*ch/hh))*cw;let k=y*ww*4;
+    for(let x=0;x<ww;x++,k+=4){const m=M[k+3];if(!m)continue;const q=(row+bx[x])*4;A[q]+=D[k]*m;A[q+1]+=D[k+1]*m;A[q+2]+=D[k+2]*m;A[q+3]+=m;}}
+  const o=e&&e.c&&e.c.width===cw&&e.c.height===ch?e.c:document.createElement('canvas');o.width=cw;o.height=ch;const ox=o.getContext('2d'),out=ox.createImageData(cw,ch),od=out.data;
+  for(let q=0;q<A.length;q+=4){const s=A[q+3];if(!s)continue;od[q]=A[q]/s;od[q+1]=A[q+1]/s;od[q+2]=A[q+2]/s;od[q+3]=255;}
+  ox.putImageData(out,0,0);mzPixC.set(mk,{img,key,v,c:o});return o;}
+let mzOff=null;
+function mzDraw(ctx,W,H,img,mk,z,dx,dy,dw,dh,s,show){
+  const bs=Math.max(1,(z.b||mzDefB())*Math.max(W,H)/s),pix=mzPix(img,mk,bs);
+  if(!mzOff||mzOff.width!==W||mzOff.height!==H){mzOff=document.createElement('canvas');mzOff.width=W;mzOff.height=H;}
+  const o=mzOff.getContext('2d');
+  const cut=()=>{o.globalCompositeOperation='destination-in';o.imageSmoothingEnabled=true;o.imageSmoothingQuality='high';o.drawImage(mk,dx,dy,dw,dh);o.globalCompositeOperation='source-over';};
+  o.clearRect(0,0,W,H);o.imageSmoothingEnabled=false;o.drawImage(pix,dx,dy,dw,dh);cut();ctx.drawImage(mzOff,0,0);
+  /* 編集中は、範囲がわかるように薄い水色をかける */
+  if(show){o.clearRect(0,0,W,H);o.fillStyle=show;o.fillRect(0,0,W,H);cut();ctx.drawImage(mzOff,0,0);}
+  o.imageSmoothingEnabled=true;}
+/* 自動選択：押した所と近い色の所を選ぶ。d＝画像の色（範囲と同じ大きさ）、返すのは 0〜255 の濃さ */
+function mzWand(d,mw,mh,sx,sy,o){
+  const N=mw*mh,B=new Uint8Array(N);sx=Math.min(mw-1,Math.max(0,sx|0));sy=Math.min(mh-1,Math.max(0,sy|0));
+  const p0=(sy*mw+sx)*4,r0=d[p0],g0=d[p0+1],b0=d[p0+2],T=o.tol*2.55;
+  const ok=q=>{const k=q*4;return Math.abs(d[k]-r0)<=T&&Math.abs(d[k+1]-g0)<=T&&Math.abs(d[k+2]-b0)<=T;};
+  if(o.cont){const st=new Int32Array(N);let n=0;st[n++]=sy*mw+sx;B[sy*mw+sx]=1;
+    while(n){const q=st[--n],x=q%mw,y=(q-x)/mw;
+      if(x>0&&!B[q-1]&&ok(q-1)){B[q-1]=1;st[n++]=q-1;}if(x<mw-1&&!B[q+1]&&ok(q+1)){B[q+1]=1;st[n++]=q+1;}
+      if(y>0&&!B[q-mw]&&ok(q-mw)){B[q-mw]=1;st[n++]=q-mw;}if(y<mh-1&&!B[q+mw]&&ok(q+mw)){B[q+mw]=1;st[n++]=q+mw;}}}
+  else for(let q=0;q<N;q++)B[q]=ok(q)?1:0;
+  /* 広げる・縮める：一番近い「選んだ所（縮めるときは選んでいない所）」までの距離で決める */
+  const g=Math.round(o.grow||0);
+  if(g){const D=new Uint16Array(N),src=g>0?1:0,lim=Math.abs(g)*3,INF=65000;
+    for(let q=0;q<N;q++)D[q]=B[q]===src?0:INF;
+    for(let y=0;y<mh;y++)for(let x=0;x<mw;x++){const q=y*mw+x;let v=D[q];if(!v)continue;
+      if(x>0)v=Math.min(v,D[q-1]+3);if(y>0){v=Math.min(v,D[q-mw]+3);if(x>0)v=Math.min(v,D[q-mw-1]+4);if(x<mw-1)v=Math.min(v,D[q-mw+1]+4);}D[q]=v;}
+    for(let y=mh-1;y>=0;y--)for(let x=mw-1;x>=0;x--){const q=y*mw+x;let v=D[q];if(!v)continue;
+      if(x<mw-1)v=Math.min(v,D[q+1]+3);if(y<mh-1){v=Math.min(v,D[q+mw]+3);if(x<mw-1)v=Math.min(v,D[q+mw+1]+4);if(x>0)v=Math.min(v,D[q+mw-1]+4);}D[q]=v;}
+    for(let q=0;q<N;q++)B[q]=g>0?(D[q]<=lim?1:0):(D[q]>lim?1:0);}
+  /* ふちをなめらかに：ぼかしてから、ふちの幅を 1.5px ほどに締める（ふちは選んだ形にそって、なめらかになる） */
+  const A=new Uint8Array(N),r=Math.round(o.smooth||0);
+  if(!r){for(let q=0;q<N;q++)A[q]=B[q]*255;return A;}
+  let F=new Float32Array(N);for(let q=0;q<N;q++)F[q]=B[q];
+  const tmp=new Float32Array(N),box=(a,b,horiz)=>{const len=horiz?mw:mh,cnt=horiz?mh:mw,step=horiz?1:mw,lead=horiz?mw:1,k=1/(2*r+1);
+    for(let j=0;j<cnt;j++){const base=j*lead;let acc=0;for(let t=-r;t<=r;t++)acc+=a[base+Math.min(len-1,Math.max(0,t))*step];
+      for(let t=0;t<len;t++){b[base+t*step]=acc*k;acc+=a[base+Math.min(len-1,t+r+1)*step]-a[base+Math.max(0,t-r)*step];}}};
+  for(let pass=0;pass<2;pass++){box(F,tmp,true);box(tmp,F,false);}
+  const c=Math.max(1,r*1.4);
+  for(let q=0;q<N;q++){const v=(F[q]-.5)*c+.5;A[q]=v<=0?0:v>=1?255:Math.round(v*255);}
+  return A;}
 /* 1コマ分を描く（プレビューと書き出しで同じものを使う） */
 function drawPanel(ctx,W,H,w,i,img,opt){
   opt=opt||{};const c=getComp(w,i);
   ctx.fillStyle='#fff';ctx.fillRect(0,0,W,H);
   if(img){const iw=img.naturalWidth,ih=img.naturalHeight;let s=c.fit==='contain'?Math.min(W/iw,H/ih):Math.max(W/iw,H/ih);s*=c.zoom||1;
-    const dw=iw*s,dh=ih*s;ctx.drawImage(img,(W-dw)*(c.ox??.5),(H-dh)*(c.oy??.5),dw,dh);}
+    const dw=iw*s,dh=ih*s;ctx.drawImage(img,(W-dw)*(c.ox??.5),(H-dh)*(c.oy??.5),dw,dh);
+    const z=mzOn(w,i),mk=z&&mzMask(z);if(mk)mzDraw(ctx,W,H,img,mk,z,(W-dw)*(c.ox??.5),(H-dh)*(c.oy??.5),dw,dh,s,opt.mzShow);}
   else{ctx.fillStyle='#eef0f3';ctx.fillRect(0,0,W,H);ctx.fillStyle='#9aa1ab';ctx.font=`bold ${H*0.04}px ${FONT}`;ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(kL(i)+'：画像なし',W/2,H/2);}
   const geoms=c.bubbles.map(b=>drawBubble(ctx,b,W,H));
   if(opt.sel!=null&&c.bubbles[opt.sel]){
@@ -3483,11 +3631,12 @@ function drawPanel(ctx,W,H,w,i,img,opt){
     if(hasTail(b)){ctx.fillStyle='#4c5fd5';ctx.strokeStyle='#fff';ctx.lineWidth=3*u;ctx.beginPath();ctx.arc(b.tx*W,b.ty*H,11*u,0,Math.PI*2);ctx.fill();ctx.stroke();}
     ctx.restore();
   }
+  if(opt.ring){const R=opt.ring,u=opt.unit||1;ctx.save();ctx.beginPath();ctx.arc(R.x,R.y,Math.max(1,R.r),0,Math.PI*2);ctx.lineWidth=3*u;ctx.strokeStyle='rgba(255,255,255,.95)';ctx.stroke();ctx.lineWidth=1.3*u;ctx.strokeStyle='#111';ctx.stroke();ctx.restore();}
   return geoms;
 }
 async function renderFull(w,i){
   const[W,H]=expWH();const cv=document.createElement('canvas');cv.width=W;cv.height=H;
-  const img=await loadImg(compImg(w,i));await preloadStamps(getComp(w,i).bubbles);drawPanel(cv.getContext('2d'),W,H,w,i,img);
+  const img=await loadImg(compImg(w,i));await preloadStamps(getComp(w,i).bubbles);await mzPrep(w,i);drawPanel(cv.getContext('2d'),W,H,w,i,img);
   const type=S.meta.expType==='png'?'image/png':'image/jpeg';
   return new Promise(res=>cv.toBlob(b=>res(b),type,0.92));
 }
@@ -3592,15 +3741,16 @@ function vComic(c){
   if(cSel!=null&&!comp.bubbles[cSel])cSel=null;
   setHead('仕上げ：'+(w.title||'無題の4コマ'));
   const[EW,EH]=expWH();
-  view.innerHTML=`
+  view.innerHTML=`<div class="cgrid"><div class="cleft">
   <div class="cstick">${/* 起承転結のタブは外した（v175）。コマは作品の画面の各コマの「仕上げ」から開く */''}
-  <div class="cwrap" id="cwrap" style="aspect-ratio:${EW}/${EH};--arn:${EW/EH}"><canvas id="cv"></canvas><button type="button" class="zbadge" id="zReset" hidden aria-label="拡大を元に戻す">🔍 <b id="zVal"></b>倍 ✕</button></div></div>
-  <div class="cur noedit">${/* 並びは「進む」→「戻す」（v176。戻すをいちばん右に） */''}<button type="button" class="p3ur" id="cRedo" aria-label="進む" hidden>↷ 進む<i></i></button><button type="button" class="p3ur" id="cUndo" aria-label="戻す">↶ 戻す<i></i></button></div>
-  <div class="ctool noedit"><button class="btn sm" id="addB">＋ 吹き出し</button><button class="btn sm ghost" id="stampB">セリフ画像</button><button class="btn sm ghost" id="barB">▬ 黒帯</button><button class="btn sm ghost" id="fromSet">セットから</button><button class="btn sm ghost" id="gachaB">🎲 画像ガチャ</button><button class="btn sm ghost ${panMode?'onb':''}" id="panB">${panMode?'✓ 絵を動かす':'絵を動かす'}</button><button class="btn sm ghost scb ${scatMode==='lock'?'sc2':scatMode?'sc1':''}" id="scatB" title="押す：1回だけ／ダブルタップ・長押し：続ける" aria-pressed="${!!scatMode}">${scatMode==='lock'?'♥ ちりばめ（続ける）':scatMode?'♥ ちりばめ（1回）':'♥ ちりばめ'}</button></div>
-  <div id="cctl"></div>
+  <div class="cwrap" id="cwrap" style="aspect-ratio:${EW}/${EH};--arn:${EW/EH}"><canvas id="cv"></canvas><button type="button" class="zbadge" id="zReset" hidden aria-label="拡大を元に戻す">🔍 <b id="zVal"></b>倍 ✕</button></div>
+  <div class="cur">${/* 並びは「進む」→「戻す」（v176。戻すをいちばん右に） */''}<button type="button" class="p3ur" id="cRedo" aria-label="進む" hidden>↷ 進む<i></i></button><button type="button" class="p3ur" id="cUndo" aria-label="戻す">↶ 戻す<i></i></button></div></div>
+  <div class="ctool tb8 noedit">${/* v246：1行に並べる（上に印、下に名前）。オンのもの（モザイク・絵を動かす・ちりばめ）は塗って「オン」と出す */''}<button type="button" class="tb" id="addB" title="吹き出しを足す"><i>💬</i><span>吹き<wbr>出し</span></button><button type="button" class="tb" id="stampB" title="セリフ画像"><i>🖼</i><span>セリフ<wbr>画像</span></button><button type="button" class="tb" id="barB" title="黒帯"><i>▬</i><span>黒帯</span></button><button type="button" class="tb" id="fromSet" title="セットから"><i>📋</i><span>セット</span></button><button type="button" class="tb" id="gachaB" title="画像ガチャ"><i>🎲</i><span>ガチャ</span></button><button type="button" class="tb ${mzMode?'on':''}" id="mzB" title="モザイク" aria-pressed="${mzMode}"><i>▦</i><span>モザ<wbr>イク</span>${mzMode?'<em>オン</em>':''}</button><button type="button" class="tb ${panMode?'on':''}" id="panB" title="絵を動かす" aria-pressed="${panMode}"><i>✋</i><span>絵を<wbr>動かす</span>${panMode?'<em>オン</em>':''}</button><button type="button" class="tb scb ${scatMode==='lock'?'sc2':scatMode?'sc1':''}" id="scatB" title="押す：1回だけ／ダブルタップ・長押し：続ける" aria-pressed="${!!scatMode}"><i>♥</i><span>ちり<wbr>ばめ</span>${scatMode?`<em>${scatMode==='lock'?'続ける':'1回'}</em>`:''}</button></div>
+  </div><div class="cright"><div id="cctl"></div>
   ${w.lines[i]?`<div class="sec noedit"><h2>セリフ・メモ <small>作品の画面で書いたもの</small></h2><p class="memo">${esc(w.lines[i])}</p></div>`:''}
-  <div class="row noedit"><button class="btn ghost" id="saveOne">この1枚を保存</button><button class="btn" id="expAll">4枚を書き出す</button></div>
-  <p class="hint noedit">吹き出しは押すと選べます。選んだ吹き出しは指で動かせます。青い丸を動かすと、しっぽの向きが変わります。<br>コマは2本指で広げると拡大できます（PC はマウスのホイール）。拡大中は、何もないところを1本指（PC はマウス）でなぞると見る場所が動きます（PC は右ボタン・ホイールボタンでつかむと、吹き出しの上でも動かせます）。上の ◁ ▷ で、となりのコマ（起承転結）へ移れます。右上の「🔍 ✕」で元に戻ります。<br>${SC_HELP}</p>`;
+  <div class="row noedit"><button class="btn ghost" id="saveOne">この1枚を保存…</button><button class="btn" id="expAll">4枚を書き出す</button></div>
+  <p class="hint noedit">吹き出しは押すと選べます。選んだ吹き出しは指で動かせます。青い丸を動かすと、しっぽの向きが変わります。<br>コマは2本指で広げると拡大できます（PC はマウスのホイール）。拡大中は、何もないところを1本指（PC はマウス）でなぞると見る場所が動きます（PC は右ボタン・ホイールボタンでつかむと、吹き出しの上でも動かせます）。上の ◁ ▷ で、となりのコマ（起承転結）へ移れます。右上の「🔍 ✕」で元に戻ります。<br>${SC_HELP}</p>
+  <p class="hint pconly noedit">PC のキー：Ctrl＋Z 戻す／Ctrl＋Y 進む／Esc 完了／［ ］ ブラシの大きさ（モザイクのとき）</p></div></div>`;
   /* 戻す・進む：作品が替わったか、ほかの画面で変わっていたら、はじめから */
   {const j=JSON.stringify(w.comps||[]);if(cHist.wid!==w.id||cHist.last!==j){cHist.wid=w.id;cHist.undo=[];cHist.redo=[];cHist.last=j;cHist.t=0;}}
   const histGo=(from,to)=>{const d=from.pop();if(d==null)return;to.push(cHist.last);cHist.last=d;cHist.t=0;w.comps=JSON.parse(d);cSel=null;save('works',w);render(true);};
@@ -3609,7 +3759,7 @@ function vComic(c){
   /* 上の矢印（v184）：押すと、となりのコマ（起↔承↔転↔結）の仕上げへ。戻るの履歴は増やさない */
   {const nP=kN(w),hn=$('#hnav');
     hn.innerHTML=`<button type="button" id="cPrevP" ${i<=0?'disabled':''} aria-label="前のコマ（${i>0?kL(i-1):''}）">◁</button><b aria-live="polite">${kL(i)}</b><button type="button" id="cNextP" ${i>=nP-1?'disabled':''} aria-label="次のコマ（${i<nP-1?kL(i+1):''}）">▷</button>`;hn.hidden=false;
-    const goP=d=>{const k=i+d;if(k<0||k>=nP)return;flush();cSel=null;panMode=false;scatMode=false;scatSavMore=false;cZ.key='';cur().i=k;cSlide=d<0?'l':'r';render();};
+    const goP=d=>{const k=i+d;if(k<0||k>=nP)return;flush();cSel=null;panMode=false;mzW=null;scatMode=false;scatSavMore=false;cZ.key='';cur().i=k;cSlide=d<0?'l':'r';render();};
     $('#cPrevP').onclick=()=>goP(-1);$('#cNextP').onclick=()=>goP(1);
     if(cSlide){wrap.classList.add('sl-'+cSlide);cSlide='';}}
   const dpr=Math.min(2,window.devicePixelRatio||1);
@@ -3622,14 +3772,15 @@ function vComic(c){
     cZ.x=Math.min(0,Math.max(cw-cw*cZ.z,cZ.x));cZ.y=Math.min(0,Math.max(ch-ch*cZ.z,cZ.y));
     cv.style.transformOrigin='0 0';cv.style.transform=cZ.z>1?`translate(${cZ.x}px,${cZ.y}px) scale(${cZ.z})`:'';cv.classList.toggle('zin',cZ.z>1);
     const zb=$('#zReset');if(zb){zb.hidden=cZ.z<=1;$('#zVal').textContent=cZ.z.toFixed(1);}};
-  const zEnd=()=>{if(fitCv())draw();else unit=W/((wrap.clientWidth||1)*cZ.z);};/* 拡大が決まったら、こまかさを合わせて描き直す */
+  const zEnd=()=>{if(fitCv())draw();else unit=W/((wrap.clientWidth||1)*cZ.z);if(mzMode)try{mzDotUpd();}catch(_){}};/* 拡大が決まったら、こまかさを合わせて描き直す */
   fitCv();applyZ();
   $('#zReset').onclick=e=>{e.stopPropagation();Object.assign(cZ,{z:1,x:0,y:0});applyZ();zEnd();};
   if(window.ResizeObserver){const ro=new ResizeObserver(()=>{if(!wrap.isConnected)return ro.disconnect();applyZ();if(fitCv())draw();});ro.observe(wrap);}
-  const draw=()=>{raf=0;geoms=drawPanel(ctx,W,H,w,i,img,{sel:cSel,unit,knobSide});};
+  let mzRing=null;/* ブラシの輪（v247）：PC はマウスの所、つまみを動かしている間は見本の真ん中 */
+  const draw=()=>{raf=0;const mo=mzOpt();geoms=drawPanel(ctx,W,H,w,i,img,{sel:cSel,unit,knobSide,mzShow:mzMode&&mo.show?(MZ_TINT[mo.tint]||MZ_TINT.blue)[1]:'',ring:mzMode?mzRing:null});};
   const redraw=()=>{if(!raf)raf=requestAnimationFrame(draw);};
   draw();stampRedraw=redraw;
-  loadImg(compImg(w,i)).then(im=>{img=im;draw();});
+  Promise.all([loadImg(compImg(w,i)),mzPrep(w,i)]).then(([im])=>{img=im;draw();if(mzMode&&cSel==null)ctl();});
   preloadStamps(comp.bubbles).then(redraw);
   /* 操作 */
   $('#addB').onclick=()=>{ctlTab='text';const b=newBubble('セリフ',comp.bubbles.length);comp.bubbles.push(b);cSel=comp.bubbles.length-1;save('works',w);draw();ctl();setTimeout(()=>{const t=$('#bText');if(t){t.focus();t.select();}},50);};
@@ -3647,10 +3798,95 @@ function vComic(c){
     const id=gachaPick(g,b.stamp);if(!id)return toast('ガチャの中に画像がありません');gachaTouch(g.id);
     loadStamp(id).then(()=>{b.stamp=id;const o=stampImg[id];if(o&&o.im){const[EW,EH]=expWH();b.sz=Math.min(0.2,0.6*(EW/EH)*o.im.naturalHeight/o.im.naturalWidth);}
       save('works',w);draw();ctl();const r=STAMPS.find(x=>x.id===id);toast(`🎲「${r?r.name:'画像'}」が出ました`);});};
-  $('#panB').onclick=()=>{panMode=!panMode;if(panMode){cSel=null;scatMode=false;}render(true);};
-  scatBtnBind($('#scatB'),()=>{if(scatMode){cSel=null;panMode=false;ctlTab='items';}render(true);});/* はじめは「並べるもの」（v158） */
-  $('#saveOne').onclick=async()=>{flush();const b=await renderFull(w,i);downloadBlob(b,fileName(w,i));};
+  $('#panB').onclick=()=>{panMode=!panMode;if(panMode){cSel=null;scatMode=false;mzMode=false;}render(true);};
+  $('#mzB').onclick=()=>{mzMode=!mzMode;mzW=null;if(mzMode){cSel=null;panMode=false;scatMode=false;
+    {const d=mzDefSet();if(d&&!(comp.mz&&comp.mz.m&&comp.mz.src===compImg(w,i))){const o2={};for(const k of MZ_KEYS)if(d.c[k]!=null)o2[k]=d.c[k];mzSet(o2);if(comp.mz)comp.mz.b=d.c.b;toast(`デフォルトの設定「${d.name}」で始めます`);}}if(!compImg(w,i))toast('このコマには画像がありません');}render(true);};
+  scatBtnBind($('#scatB'),()=>{if(scatMode){cSel=null;panMode=false;mzMode=false;ctlTab='items';}render(true);});/* はじめは「並べるもの」（v158） */
+  $('#saveOne').onclick=()=>{flush();saveOneSheet(w,i);};
   $('#expAll').onclick=()=>{flush();openExport(w);};
+  /* スライダーの部品（v245：ctl の中から外へ出した） */
+  const cRng=(id,label,v,min,max,step,shown,reset)=>`<div class="rg"><span>${label}<br><b id="${id}v">${shown}</b></span><input type="range" id="${id}" min="${min}" max="${max}" step="${step}" value="${v}" aria-label="${label}">${reset!=null?`<button type="button" class="btn ghost sm" data-rs="${id}" data-rv="${reset}">戻す</button>`:''}</div>`;
+  const cBindR=(id,set,show)=>{const el=$('#'+id);if(!el)return;const apply=v=>{set(v);$('#'+id+'v').textContent=show(v);save('works',w);redraw();};el.oninput=e=>apply(+e.target.value);
+    const rs=$(`[data-rs="${id}"]`);if(rs)rs.onclick=()=>{el.value=rs.dataset.rv;apply(+rs.dataset.rv);};};
+  const rng=cRng,bindR=cBindR;
+  /* モザイクの編集（v245） */
+  /* ブラシの大きさの見本（v247）：画面で点を打ったときと同じ大きさの丸（大きすぎるときは縮めて、数字で知らせる） */
+  const mzDotUpd=()=>{const d=$('#mzDot');if(!d)return;const o=mzOpt(),px=o.size*(wrap.clientWidth||1)*cZ.z,sh=Math.min(px,110),sp=d.querySelector('span');
+    sp.style.width=sp.style.height=Math.max(2,sh)+'px';sp.style.background=(MZ_TINT[o.tint]||MZ_TINT.blue)[1];sp.style.borderColor=(MZ_TINT[o.tint]||MZ_TINT.blue)[2];
+    d.querySelector('small').textContent=`画面で点を打ったときの大きさ（直径 ${Math.round(px)}px${cZ.z>1?`・今は${cZ.z.toFixed(1)}倍に拡大中`:''}）${px>110?'。大きいので縮めて見せています':''}`;};
+  /* つまみを動かしている間は、見本の真ん中にブラシの輪を出す */
+  let mzRingT=0;const mzFlash=()=>{const cw=wrap.clientWidth||1,ch=wrap.clientHeight||1;mzRing={x:((cw/2-cZ.x)/cZ.z)/cw*W,y:((ch/2-cZ.y)/cZ.z)/ch*H,r:mzOpt().size*W/2,t:1};redraw();
+    clearTimeout(mzRingT);mzRingT=setTimeout(()=>{if(mzRing&&mzRing.t){mzRing=null;redraw();}},1200);};
+  const mzGeo=()=>{const iw=img.naturalWidth,ih=img.naturalHeight;let s=comp.fit==='contain'?Math.min(W/iw,H/ih):Math.max(W/iw,H/ih);s*=comp.zoom||1;const dw=iw*s,dh=ih*s;return{dx:(W-dw)*(comp.ox??.5),dy:(H-dh)*(comp.oy??.5),dw,dh};};
+  const mzEnsure=()=>{const id=compImg(w,i);if(!id||!img)return null;
+    if(!comp.mz||comp.mz.src!==id)comp.mz={src:id,m:'',b:(comp.mz&&comp.mz.b)||mzDefB()};
+    const z=comp.mz;if(mzLive&&mzLive.z===z&&mzLive.img===img)return mzLive;
+    const cv=document.createElement('canvas'),old=z.m&&mzImgs.get(z.m);
+    if(old&&old.naturalWidth){cv.width=old.naturalWidth;cv.height=old.naturalHeight;cv.getContext('2d').drawImage(old,0,0);}
+    else{const k=Math.min(1,MZ_MAX/Math.max(img.naturalWidth,img.naturalHeight));cv.width=Math.max(1,Math.round(img.naturalWidth*k));cv.height=Math.max(1,Math.round(img.naturalHeight*k));}
+    mzLive={z,cv,img};return mzLive;};
+  /* 自動選択に使う画像の色（範囲と同じ大きさ） */
+  const mzSrc=L=>{if(L.src)return L.src;const c=document.createElement('canvas');c.width=L.cv.width;c.height=L.cv.height;const x=c.getContext('2d',{willReadFrequently:true});x.imageSmoothingQuality='high';x.drawImage(img,0,0,c.width,c.height);L.src=x.getImageData(0,0,c.width,c.height).data;return L.src;};
+  const mzCommit=()=>{const L=mzLive;if(!L)return;const m=L.cv.toDataURL('image/png');L.z.m=m;mzLoad(m);save('works',w);};
+  const mzToM=p=>{const g=mzGeo(),L=mzLive;return{x:(p.x-g.dx)/g.dw*L.cv.width,y:(p.y-g.dy)/g.dh*L.cv.height,k:L.cv.width/g.dw};};
+  const mzLine=(a,b)=>{const o=mzOpt(),x=mzLive.cv.getContext('2d'),r=Math.max(.5,o.size*W/2*a.k);
+    x.save();x.globalCompositeOperation=o.op==='del'?'destination-out':'source-over';x.fillStyle=x.strokeStyle='#fff';x.lineCap=x.lineJoin='round';x.lineWidth=r*2;
+    if(b){x.beginPath();x.moveTo(a.x,a.y);x.lineTo(b.x,b.y);x.stroke();}else{x.beginPath();x.arc(a.x,a.y,r,0,Math.PI*2);x.fill();}x.restore();mzLive.cv._v=(mzLive.cv._v||0)+1;};
+  /* 最後に自動選択した所を、今のつまみの値で選び直す */
+  const mzWandRun=()=>{const L=mzLive;if(!mzW||!L||mzW.L!==L)return;const o=mzOpt(),mw=L.cv.width,mh=L.cv.height;
+    const A=mzWand(mzSrc(L),mw,mh,mzW.x,mzW.y,o),base=mzW.base,x=L.cv.getContext('2d'),out=x.createImageData(mw,mh),od=out.data;
+    for(let q=0,k=3;q<A.length;q++,k+=4){const b0=base[q],a=A[q];const v=mzW.op==='del'?Math.round(b0*(255-a)/255):Math.max(b0,a);od[k-3]=od[k-2]=od[k-1]=255;od[k]=v;}
+    x.putImageData(out,0,0);L.cv._v=(L.cv._v||0)+1;draw();};
+  let mzT=0;const mzWandAdj=()=>{if(!mzW)return;mzWandRun();clearTimeout(mzT);mzT=setTimeout(mzCommit,350);};
+  const mzUI=box=>{const o=mzOpt(),L0=Math.max(EW,EH),bpx=Math.round(((comp.mz&&comp.mz.b)||mzDefB())*L0),rec=Math.ceil(L0/100);
+    const tg=(k,v,l)=>`<button type="button" class="tg ${o[k]===v?'on':''}" data-mzo="${k}" data-v="${v}">${l}</button>`;
+    const has=!!(comp.mz&&comp.mz.m&&comp.mz.src===compImg(w,i));
+    box.innerHTML=`<div class="sec mzsec"><h2>▦ モザイク</h2>
+      ${!compImg(w,i)?'<div class="banner">このコマには画像がありません。</div>':''}
+      <div class="f"><span>範囲の決め方</span><div class="tgs">${tg('tool','brush','🖌 塗る')}${tg('tool','wand','🪄 自動選択')}</div></div>
+      <div class="f"><span>はたらき</span><div class="tgs">${tg('op','add','＋ 範囲に足す')}${tg('op','del','－ 範囲から消す')}</div></div>
+      ${o.tool==='brush'?rng('mzSize','ブラシの大きさ',Math.round(o.size*1000)/10,1,30,.5,(Math.round(o.size*1000)/10).toFixed(1),6)+'<div class="mzdot" id="mzDot"><b><span></span></b><small></small></div>'
+       :`${rng('mzTol','色の近さ（許容値）',o.tol,0,100,1,o.tol,30)}
+        <label class="switch" style="margin:2px 0 8px"><input type="checkbox" id="mzCont" ${o.cont?'checked':''}><span>つながっている所だけ選ぶ<span class="hint">外すと、画像の中の近い色を全部選びます</span></span></label>
+        ${rng('mzGrow','範囲を広げる・縮める',o.grow,-20,20,1,(o.grow>0?'+':'')+o.grow+'px',0)}
+        ${rng('mzSm','ふちのなめらかさ',o.smooth,0,8,1,o.smooth,2)}
+        <p class="hint" style="margin:0 0 8px">コマの上を押すと、押した所と近い色の所を選びます。選んだあとにつまみを動かすと、最後に選んだ範囲が変わります。${mzW?'':'（まだ選んでいません）'}</p>`}
+      ${rng('mzBs','モザイクの大きさ',bpx,2,80,1,bpx+'px',rec)}
+      <p class="mzrec">書き出す画像（${EW}×${EH}）でのブロックの大きさです。長い辺の1/100（${rec}px）以上がおすすめです。${bpx<rec?'<b class="ng">今は小さめです。</b>':''}</p>
+      <div class="f"><span>保存した設定（3つまで。★はデフォルト）</span>${(()=>{const L=mzSaved();return `<div class="mzsv">${L.map(r=>`<div class="it ${r.def?'def':''}"><div class="hd"><b>${esc(r.name)}</b>${r.def?'<span class="dfl">★ デフォルト</span>':''}</div><small>${esc(mzSum(r.c))}</small>
+        <div class="acts"><button type="button" class="btn sm" data-mzsa="${r.id}">呼び出す</button>${r.def?`<button type="button" class="btn ghost sm" data-mzsd0="${r.id}">デフォルトを外す</button>`:`<button type="button" class="btn ghost sm" data-mzsd="${r.id}">★ デフォルトにする</button>`}<button type="button" class="btn ghost sm" data-mzso="${r.id}">今の設定で上書き</button><button type="button" class="btn ghost sm" data-mzsr="${r.id}">名前</button><button type="button" class="btn danger sm" data-mzsx="${r.id}">削除</button></div></div>`).join('')}
+        ${L.length<3?`<button type="button" class="btn ghost sm" id="mzSv">＋ 今の設定を保存（あと${3-L.length}つ）</button>`:'<span class="hint">3つ保存してあります。新しく保存するときは、どれかを「上書き」するか「削除」してください。</span>'}</div>`;})()}
+        <span class="hint">保存するのは、モザイクの大きさ・ブラシの大きさ・許容値・つながっている所だけ・広げる/縮める・なめらかさです。デフォルトにした設定は、まだモザイクのないコマでモザイクを始めたときに使います。</span></div>
+      <label class="switch" style="margin:0 0 6px"><input type="checkbox" id="mzShow" ${o.show?'checked':''}><span>範囲を色で見せる<span class="hint">書き出す画像には出ません</span></span></label>
+      ${o.show?`<div class="tgs mztint">${Object.entries(MZ_TINT).map(([k,[l,,c]])=>`<button type="button" class="tg ${(o.tint||'blue')===k?'on':''}" data-mzt="${k}"><i style="background:${c}"></i>${l}</button>`).join('')}</div>`:''}
+      <div class="row" style="margin:4px 0 0">${has?'<button class="btn danger sm" id="mzClr">モザイクを全部消す</button>':''}<button class="btn sm" id="mzDone">完了</button></div>
+      <p class="hint" style="margin:8px 0 0">${o.tool==='brush'?'コマの上を指（PC はマウス）でなぞると、範囲を塗れます。':''}拡大は2本指（PC はホイール）です。拡大しているときは、絵を長押しすると、指を離すまで見る場所を動かせます（PC は右ボタンでつかんでも動かせます）。モザイクは絵についていくので、あとで絵を動かしても、ずれません。上の「↶ 戻す」で、1つ前に戻せます。</p></div>`;
+    $$('[data-mzo]',box).forEach(x=>x.onclick=()=>{const k=x.dataset.mzo;mzSet({[k]:x.dataset.v});if(k==='tool')mzW=null;ctl();});
+    bindR('mzSize',v=>{mzSet({size:v/100});mzDotUpd();mzFlash();},v=>(+v).toFixed(1));mzDotUpd();
+    wrap.classList.toggle('mzbr',o.tool==='brush');
+    const rr=(id,k,show)=>{const el=$('#'+id,box);if(!el)return;const ap=v=>{mzSet({[k]:v});$('#'+id+'v').textContent=show(v);mzWandAdj();};el.oninput=e=>ap(+e.target.value);
+      const rs=$(`[data-rs="${id}"]`,box);if(rs)rs.onclick=()=>{el.value=rs.dataset.rv;ap(+rs.dataset.rv);};};
+    rr('mzTol','tol',v=>v);rr('mzGrow','grow',v=>(v>0?'+':'')+v+'px');rr('mzSm','smooth',v=>v);
+    const ct=$('#mzCont',box);if(ct)ct.onchange=e=>{mzSet({cont:e.target.checked});mzWandAdj();};
+    {const el=$('#mzBs',box);const ap=v=>{const b=v/L0;if(comp.mz)comp.mz.b=b;else comp.mz={src:compImg(w,i),m:'',b};$('#mzBsv').textContent=v+'px';save('works',w);redraw();};
+      el.oninput=e=>ap(+e.target.value);el.onchange=()=>ctl();const rs=$('[data-rs="mzBs"]',box);if(rs)rs.onclick=()=>{el.value=rs.dataset.rv;ap(+rs.dataset.rv);ctl();};}
+    $('#mzShow',box).onchange=e=>{mzSet({show:e.target.checked});draw();ctl();};
+    $$('[data-mzt]',box).forEach(x=>x.onclick=()=>{mzSet({tint:x.dataset.mzt});draw();ctl();});
+    /* 保存した設定（v246） */
+    const curC=()=>{const o2=mzOpt(),c={b:(comp.mz&&comp.mz.b)||mzDefB()};for(const k of MZ_KEYS)c[k]=o2[k];return c;};
+    const ask=(m,d)=>{try{return prompt(m,d);}catch(_){return d;}};
+    const sv=$('#mzSv',box);if(sv)sv.onclick=async()=>{const L=mzSaved();if(L.length>=3)return;const nm=ask('この設定の名前',`設定${L.length+1}`);if(nm===null)return;
+      await mzSavedPut([...L,{id:uid(),name:(nm||'').trim()||`設定${L.length+1}`,c:curC(),def:!L.length}]);toast(L.length?'設定を保存しました':'設定を保存しました（はじめの1つなのでデフォルトにしました）');ctl();};
+    const fnd=x=>mzSaved().find(r=>r.id===x);
+    $$('[data-mzsa]',box).forEach(x=>x.onclick=()=>{const r=fnd(x.dataset.mzsa);if(!r)return;const c=r.c,o2={};for(const k of MZ_KEYS)if(c[k]!=null)o2[k]=c[k];mzSet(o2);
+      if(comp.mz)comp.mz.b=c.b;else comp.mz={src:compImg(w,i),m:'',b:c.b};save('works',w);if(mzW)mzWandAdj();else redraw();toast(`「${r.name}」を呼び出しました`);ctl();});
+    $$('[data-mzsd]',box).forEach(x=>x.onclick=async()=>{const L=mzSaved().map(r=>Object.assign({},r,{def:r.id===x.dataset.mzsd}));await mzSavedPut(L);toast('デフォルトにしました');ctl();});
+    $$('[data-mzsd0]',box).forEach(x=>x.onclick=async()=>{const L=mzSaved().map(r=>Object.assign({},r,{def:false}));await mzSavedPut(L);toast('デフォルトを外しました');ctl();});
+    $$('[data-mzso]',box).forEach(x=>x.onclick=async()=>{const L=mzSaved(),r=L.find(v=>v.id===x.dataset.mzso);if(!r)return;let ok=true;try{ok=confirm(`「${r.name}」を今の設定で上書きしますか？`);}catch(_){}if(!ok)return;r.c=curC();await mzSavedPut(L);toast('上書きしました');ctl();});
+    $$('[data-mzsr]',box).forEach(x=>x.onclick=async()=>{const L=mzSaved(),r=L.find(v=>v.id===x.dataset.mzsr);if(!r)return;const nm=ask('新しい名前',r.name);if(nm===null)return;r.name=nm.trim()||r.name;await mzSavedPut(L);ctl();});
+    $$('[data-mzsx]',box).forEach(x=>x.onclick=async()=>{const L=mzSaved(),r=L.find(v=>v.id===x.dataset.mzsx);if(!r)return;let ok=true;try{ok=confirm(`保存した設定「${r.name}」を削除しますか？（もうかけたモザイクは変わりません）`);}catch(_){}if(!ok)return;await mzSavedPut(L.filter(v=>v!==r));ctl();});
+    const cl=$('#mzClr',box);if(cl)cl.onclick=()=>{if(!confirm('このコマのモザイクを全部消しますか？（「↶ 戻す」で戻せます）'))return;comp.mz.m='';if(mzLive&&mzLive.z===comp.mz)mzLive=null;mzW=null;save('works',w);draw();ctl();};
+    $('#mzDone',box).onclick=()=>{mzMode=false;mzW=null;render(true);};};
   /* 指での操作 */
   let drag=null;
   const pt=e=>{const r=cv.getBoundingClientRect();return{x:(e.clientX-r.left)/r.width*W,y:(e.clientY-r.top)/r.height*H};};
@@ -3664,6 +3900,8 @@ function vComic(c){
     else if(d.k==='barRot'){const b=comp.bubbles[cSel];knobSide=0;if(b){b.rot=d.o.rot;barRotShow(b);}}
     else if(d.k==='pan'){comp.ox=d.o.ox;comp.oy=d.o.oy;}
     else if(d.k==='scat'){const k=comp.bubbles.indexOf(d.b);if(k>=0)comp.bubbles.splice(k,1);cSel=null;ctl();}
+    if(d.lp)clearTimeout(d.lp);wrap.classList.remove('mzpan');
+    if(d.k==='mzs'&&mzLive){const x=mzLive.cv.getContext('2d');x.save();x.globalCompositeOperation='copy';x.drawImage(d.bk,0,0);x.restore();mzLive.cv._v=(mzLive.cv._v||0)+1;}
     redraw();};
   const barRotShow=b=>{const sl=$('#bRot');if(sl){sl.value=b.rot||0;$('#bRotv').textContent=(b.rot||0)+'°';}};/* 下の「傾き」のつまみと数字もそろえる */
   const two=()=>{const[a,b]=[...ptrs.values()],r=wrap.getBoundingClientRect();return{d:Math.hypot(a.x-b.x,a.y-b.y)||1,mx:(a.x+b.x)/2-r.left,my:(a.y+b.y)/2-r.top};};
@@ -3685,11 +3923,22 @@ function vComic(c){
   let wheelT=0;cv.onwheel=e=>{const dy=e.deltaY*(e.deltaMode===1?33:e.deltaMode===2?400:1);if(!e.ctrlKey&&cZ.z<=1&&dy>0)return;
     e.preventDefault();const r=wrap.getBoundingClientRect(),mx=e.clientX-r.left,my=e.clientY-r.top,z0=cZ.z,z=Math.min(5,Math.max(1,z0*Math.exp(-dy*(e.ctrlKey?.01:.0015))));
     cZ.x=mx-(mx-cZ.x)/z0*z;cZ.y=my-(my-cZ.y)/z0*z;cZ.z=z;applyZ();clearTimeout(wheelT);wheelT=setTimeout(zEnd,200);};
+  cv.onpointerleave=()=>{if(mzRing&&!mzRing.t){mzRing=null;redraw();}};
   cv.oncontextmenu=e=>e.preventDefault();/* 右ボタンは見る場所を動かすのに使う */
   function downOne(e){
     const p=pt(e);cv.setPointerCapture(e.pointerId);
     /* PC（v184）：ホイールボタン・右ボタンでつかむと、吹き出しの上でも見る場所を動かす（拡大しているとき） */
     if(e.pointerType==='mouse'&&e.button>0){e.preventDefault();drag={k:'none',p,cx:e.clientX,cy:e.clientY,vx:cZ.x,vy:cZ.y,panV:true};return;}
+    /* モザイク（v245）：塗る＝なぞった所を範囲に足す・消す。自動選択＝押して離した所の近い色を選ぶ */
+    if(mzMode){if(!img)return;const L=mzEnsure();if(!L)return;const o=mzOpt();
+      /* 拡大しているとき（v246）：動かさずに長押しすると、見る場所を動かす（指を離すまで） */
+      const tk={};const lp=cZ.z>1?setTimeout(()=>{if(!drag||drag.tk!==tk||drag.on)return;
+        drag={k:'none',p,cx:drag.lx,cy:drag.ly,vx:cZ.x,vy:cZ.y,panV:true};wrap.classList.add('mzpan');
+        if(navigator.vibrate)try{navigator.vibrate(20);}catch(_){}if(!mzPanTip){mzPanTip=1;toast('指を離すまで、見る場所を動かせます');}},450):0;
+      if(o.tool==='wand'){drag={k:'mzw',p,cx:e.clientX,cy:e.clientY,lx:e.clientX,ly:e.clientY,tk,lp};return;}
+      const bk=document.createElement('canvas');bk.width=L.cv.width;bk.height=L.cv.height;bk.getContext('2d').drawImage(L.cv,0,0);
+      /* 塗るのは、指が動き出してから（長押しで見る場所を動かすときに、点が付かないように）。押してすぐ離したら点を1つ付ける */
+      mzW=null;drag={k:'mzs',p,m0:mzToM(p),last:null,bk,cx:e.clientX,cy:e.clientY,lx:e.clientX,ly:e.clientY,tk,lp};return;}
     /* ちりばめ：なぞった線を記録して、その線にそってちりばめる */
     if(scatMode){const nb=Object.assign({id:uid(),type:'scatter',x:p.x/W,y:p.y/H,path:[[0,0]],seed:(Math.random()*4294967295)>>>0},scatPick(scatDef()));
       comp.bubbles.push(nb);cSel=comp.bubbles.length-1;drag={k:'scat',b:nb,p};redraw();return;}
@@ -3703,10 +3952,15 @@ function vComic(c){
     if(panMode&&img){drag={k:'pan',p,o:{ox:comp.ox??.5,oy:comp.oy??.5}};return;}
     drag={k:'none',p,cx:e.clientX,cy:e.clientY,vx:cZ.x,vy:cZ.y};
   }
-  function moveOne(e){if(!drag)return;
+  function moveOne(e){if(mzMode&&img&&e.pointerType==='mouse'&&mzOpt().tool==='brush'&&!(drag&&drag.k==='none')){const p=pt(e);mzRing={x:p.x,y:p.y,r:mzOpt().size*W/2};if(!drag)redraw();}
+    if(!drag)return;
     /* 拡大しているときは、何もないところを1本指でなぞると、見る場所を動かす（v172） */
     if(drag.k==='none'){if(cZ.z>1){const mx=e.clientX-drag.cx,my=e.clientY-drag.cy;if(drag.panV||Math.hypot(mx,my)>6){drag.panV=true;cZ.x=drag.vx+mx;cZ.y=drag.vy+my;applyZ();}}return;}
     const p=pt(e),dx=p.x-drag.p.x,dy=p.y-drag.p.y;
+    if(drag.k==='mzs'){drag.lx=e.clientX;drag.ly=e.clientY;
+      if(!drag.on){if(cZ.z>1&&Math.hypot(e.clientX-drag.cx,e.clientY-drag.cy)<6)return;drag.on=true;clearTimeout(drag.lp);mzLine(drag.m0);drag.last=drag.m0;}
+      const m=mzToM(p);mzLine(drag.last,m);drag.last=m;redraw();return;}
+    if(drag.k==='mzw'){drag.lx=e.clientX;drag.ly=e.clientY;if(Math.hypot(e.clientX-drag.cx,e.clientY-drag.cy)>10){drag.on=true;clearTimeout(drag.lp);}return;}
     if(drag.k==='scat'){const b=drag.b,L=b.path[b.path.length-1],qx=p.x/W-b.x,qy=p.y/H-b.y;if(Math.hypot((qx-L[0])*W,(qy-L[1])*H)>=4*unit&&b.path.length<2000){b.path.push([+qx.toFixed(4),+qy.toFixed(4)]);redraw();}return;}
     if(drag.k==='move'){const b=comp.bubbles[cSel];b.x=Math.min(1,Math.max(0,drag.o.x+dx/W));b.y=Math.min(1,Math.max(0,drag.o.y+dy/H));b.tx=drag.o.tx+(b.x-drag.o.x);b.ty=drag.o.ty+(b.y-drag.o.y);}
     else if(drag.k==='barEnd'){/* 動かさない方のはしを止めたまま、指の位置まで帯の向きにそって伸ばす */const b=comp.bubbles[cSel],a=(b.rot||0)*DEG,co=Math.cos(a),si=Math.sin(a),e=drag.end,o=drag.o,L0=o.len*H;
@@ -3722,6 +3976,12 @@ function vComic(c){
       const ew=W-iw*s,eh=H-ih*s;if(ew<-1)comp.ox=Math.min(1,Math.max(0,drag.o.ox+dx/ew));if(eh<-1)comp.oy=Math.min(1,Math.max(0,drag.o.oy+dy/eh));}
     redraw();}
   function upOne(e){if(!drag)return;const d=drag;drag=null;
+    clearTimeout(d.lp);wrap.classList.remove('mzpan');
+    if(d.k==='mzs'){if(!d.on)mzLine(d.m0);mzCommit();draw();ctl();return;}
+    if(d.k==='mzw'){if(Math.hypot(e.clientX-d.cx,e.clientY-d.cy)>10)return;const L=mzEnsure();if(!L)return;const m=mzToM(d.p);
+      if(m.x<0||m.y<0||m.x>=L.cv.width||m.y>=L.cv.height)return toast('絵の外です');
+      const id=L.cv.getContext('2d',{willReadFrequently:true}).getImageData(0,0,L.cv.width,L.cv.height).data,base=new Uint8Array(L.cv.width*L.cv.height);for(let q=0;q<base.length;q++)base[q]=id[q*4+3];
+      mzW={L,x:m.x,y:m.y,op:mzOpt().op,base};mzWandRun();mzCommit();ctl();return;}
     if(d.k==='barEnd'){const b=comp.bubbles[cSel];if(b){S.meta.barLast=barStyle(b);dbPut('meta',S.meta);}}
     /* 回す丸を押しただけ（回していない）で、下に別の帯などがあれば、そちらを選ぶ */
     if(d.k==='barRot'){knobSide=0;if(!d.on){const h=hit(d.p);if(h>=0&&h!==cSel){cSel=h;draw();ctl();}return;}save('works',w);draw();ctl();return;}
@@ -3737,6 +3997,8 @@ function vComic(c){
     document.body.classList.toggle('editing',!!b);if(!b)document.body.classList.remove('typing');
     /* はじめて選んだときだけ、拡大できることを知らせる（スマホ・タブレット） */
     if(b&&!S.meta.zTip&&window.matchMedia&&matchMedia('(pointer:coarse)').matches){S.meta.zTip=1;dbPut('meta',S.meta);toast('コマは2本指で広げると拡大できます');}
+    wrap.classList.remove('mzbr');document.body.classList.toggle('mzing',!!(mzMode&&!b));
+    if(mzMode&&!b){mzUI(box);return;}
     /* 上の帯：何番目か・前後の吹き出し・よく使う操作 */
     const n=comp.bubbles.length;
     const bar=b?`<div class="ebar"><button class="btn ghost sm" id="bPrev" ${n<2?'disabled':''} aria-label="前の吹き出し">‹</button><b>${cSel+1}／${n}</b><button class="btn ghost sm" id="bNext" ${n<2?'disabled':''} aria-label="次の吹き出し">›</button><button class="btn ghost sm" id="bDup">複製</button><button class="btn danger sm" id="bDel">削除</button><button class="btn sm" id="bDone">完了</button></div>`:'';
@@ -3945,12 +4207,36 @@ function vComic(c){
   }
   ctl();
 }
+/* この1枚を保存（v245）：編集済み（セリフ・モザイク入り）か、編集前（シーンに入れた元の画像そのまま）を選ぶ */
+const rawExt=t=>/png/.test(t)?'png':/webp/.test(t)?'webp':/gif/.test(t)?'gif':'jpg';
+const rawName=(w,i,t)=>`${(w.title||'4koma').replace(/[\\/:*?"<>|\s]+/g,'_')}_${i+1}${ROLE[i]?'_'+ROLE[i]:''}_編集前.${rawExt(t)}`;
+async function rawFile(w,i){const id=compImg(w,i);if(!id)return null;const r=await dbGet('images',id);if(!r||!r.blob)return null;const t=r.blob.type||r.type||'image/png';return new File([r.blob],rawName(w,i,t),{type:t});}
+function saveOneSheet(w,i){const has=!!compImg(w,i);
+  openSheet(`<h2>この1枚を保存 <small class="muted" style="font-size:12px;font-weight:400">${kL(i)}</small></h2>
+  <div class="s1row"><button class="btn" id="s1Ed">編集済み（セリフ・モザイク入り）</button><button class="btn ghost" id="s1Raw" ${has?'':'disabled'}>編集前（元の画像）</button><button class="btn ghost" id="s1Close">閉じる</button></div>
+  <p class="hint">編集前は、シーンに入れた元の画像を、元の大きさ・形式のまま保存します（セリフ・モザイク・切り抜きなし）。</p>`);
+  $('#s1Close').onclick=closeSheet;
+  $('#s1Ed').onclick=async()=>{const b=await renderFull(w,i);downloadBlob(b,fileName(w,i));closeSheet();toast('編集済みを保存しました');};
+  $('#s1Raw').onclick=async()=>{const f=await rawFile(w,i);if(!f)return toast('元の画像が見つかりません');downloadBlob(f,f.name);closeSheet();toast('編集前を保存しました');};}
+/* 仕上げの画面のキー（v247。PC）：Ctrl＋Z 戻す／Ctrl＋Y・Ctrl＋Shift＋Z 進む／Esc 完了／［ ］ ブラシの大きさ。文字を入力しているときは使わない */
+document.addEventListener('keydown',e=>{const c=typeof cur==='function'&&cur();if(!c||c.v!=='comic')return;
+  const t=e.target;if(t&&(t.tagName==='TEXTAREA'||t.tagName==='SELECT'||(t.tagName==='INPUT'&&!['range','checkbox','radio','button'].includes(t.type))||t.isContentEditable))return;
+  if($('#sheet')&&$('#sheet').classList.contains('open'))return;
+  const k=(e.key||'').toLowerCase(),mod=e.ctrlKey||e.metaKey;
+  const clk=id=>{const el=document.getElementById(id);if(el&&!el.disabled&&!el.hidden){e.preventDefault();el.click();return true;}return false;};
+  if(mod&&k==='z'&&!e.shiftKey)return clk('cUndo');
+  if(mod&&(k==='y'||(k==='z'&&e.shiftKey)))return clk('cRedo');
+  if(mod||e.altKey)return;
+  if(k==='escape'){clk('bDone')||clk('mzDone');return;}
+  if(k==='['||k===']'){const sl=document.getElementById('mzSize');if(sl){e.preventDefault();sl.value=+sl.value+(k===']'?1:-1);sl.dispatchEvent(new Event('input'));}}
+});
 function downloadBlob(blob,name){const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove();},8000);}
 async function openExport(w){
   const[EW,EH]=expWH(),KN=kN(w),KI=kIdx(w);
   openSheet(`<h2>${KN}枚を書き出す <small class="muted" style="font-size:12px;font-weight:400">1コマ1枚（B）</small></h2>
+  <div class="f"><span>保存する画像</span><div class="tgs">${[['ed','編集済み（セリフ・モザイク入り）'],['raw','編集前（元の画像）']].map(([k,l])=>`<button type="button" class="tg ${(S.meta.expKind==='raw'?'raw':'ed')===k?'on':''}" data-exk="${k}">${l}</button>`).join('')}</div></div>
   <div class="expgrid" id="expG">${KI.map(i=>`<div><span class="role ${kC(i)}">${kL(i)}</span><i>作っています…</i></div>`).join('')}</div>
-  <div class="two nar" style="margin:12px 0">
+  <div class="two nar" id="exOpt" style="margin:12px 0" ${S.meta.expKind==='raw'?'hidden':''}>
     <label class="f"><span>大きさ</span><select id="exSize">${Object.keys(EXP_SIZES).map(k=>`<option value="${k}"${(EXP_SIZES[S.meta.expSize]?S.meta.expSize:'1600x1824')===k?' selected':''}>${EXP_LABEL[k]}</option>`).join('')}</select></label>
     <label class="f"><span>形式</span><select id="exType"><option value="jpeg"${S.meta.expType!=='png'?' selected':''}>JPEG（おすすめ）</option><option value="png"${S.meta.expType==='png'?' selected':''}>PNG（きれい・重い）</option></select></label>
   </div>
@@ -3961,18 +4247,23 @@ async function openExport(w){
   const build=async()=>{
     $('#exShare').disabled=$('#exSave').disabled=true;
     files=[];const g=$('#expG');
-    for(let i=0;i<KN;i++){const b=await renderFull(w,i);files.push(new File([b],fileName(w,i),{type:b.type}));
-      const cell=g&&g.children[i];if(cell){const u=URL.createObjectURL(b);cell.innerHTML=`<span class="role ${kC(i)}">${kL(i)}</span><img src="${u}" alt="">`;}}
+    const raw=S.meta.expKind==='raw';
+    for(let i=0;i<KN;i++){const cell=g&&g.children[i];
+      if(raw){const f=await rawFile(w,i);if(f)files.push(f);if(cell)cell.innerHTML=`<span class="role ${kC(i)}">${kL(i)}</span>${f?`<img src="${URL.createObjectURL(f)}" alt="">`:'<i>画像なし</i>'}`;continue;}
+      const b=await renderFull(w,i);files.push(new File([b],fileName(w,i),{type:b.type}));
+      if(cell){const u=URL.createObjectURL(b);cell.innerHTML=`<span class="role ${kC(i)}">${kL(i)}</span><img src="${u}" alt="">`;}}
     if(!$('#exShare'))return;
     $('#exShare').disabled=$('#exSave').disabled=false;
     const mb=files.reduce((s,f)=>s+f.size,0)/1048576;
     const miss=KI.filter(i=>!compImg(w,i)).map(kL);
-    $('#expG').insertAdjacentHTML('afterend',`<p class="hint" id="exInfo">${EW}×${EH}・合わせて約 ${mb.toFixed(1)} MB${miss.length?`<br><b style="color:var(--warn)">画像のないコマがあります：${miss.join('・')}</b>`:''}</p>`);
+    $('#expG').insertAdjacentHTML('afterend',`<p class="hint" id="exInfo">${raw?'編集前（元の画像の大きさ・形式のまま）':EW+'×'+EH}・合わせて約 ${mb.toFixed(1)} MB${miss.length?`<br><b style="color:var(--warn)">画像のないコマがあります：${miss.join('・')}</b>`:''}</p>`);
   };
   $('#exClose').onclick=closeSheet;
+  $$('[data-exk]').forEach(x=>x.onclick=()=>{S.meta.expKind=x.dataset.exk;dbPut('meta',S.meta);$$('[data-exk]').forEach(y=>y.classList.toggle('on',y===x));$('#exOpt').hidden=x.dataset.exk==='raw';
+    $('#expG').innerHTML=KI.map(i=>`<div><span class="role ${kC(i)}">${kL(i)}</span><i>作っています…</i></div>`).join('');const xi=$('#exInfo');if(xi)xi.remove();build();});
   $('#exSize').onchange=e=>{S.meta.expSize=e.target.value;dbPut('meta',S.meta);const x=$('#exInfo');if(x)x.remove();build();};
   $('#exType').onchange=e=>{S.meta.expType=e.target.value;dbPut('meta',S.meta);const x=$('#exInfo');if(x)x.remove();build();};
-  $('#exSave').onclick=async()=>{for(const f of files){downloadBlob(f,f.name);await new Promise(r=>setTimeout(r,400));}toast(`${KN}枚を保存しました`);};
+  $('#exSave').onclick=async()=>{for(const f of files){downloadBlob(f,f.name);await new Promise(r=>setTimeout(r,400));}toast(`${files.length}枚を保存しました${S.meta.expKind==='raw'?'（編集前）':''}`);};
   $('#exShare').onclick=async()=>{
     if(!(navigator.canShare&&navigator.canShare({files}))){toast('このブラウザでは共有できません。「端末に保存」を使ってください');return;}
     try{await navigator.share({files});}catch(e){if(e&&e.name!=='AbortError')toast('共有できませんでした');}
@@ -4650,7 +4941,7 @@ function openSyncHelp(){
 const blobOf=async v=>v==null?null:(v instanceof Blob)?v:(typeof v==='function')?await v():await unb64(v);
 /* 吹き出しのセット（bsets）・3Dの体型（p3dBodies）・3Dの保存したポーズ（p3dPoses）：一覧ごと、直した日時（bsetsT・p3dBodiesT）の新しい方を残す。
    日時が同じ（どちらも直していない）ときは、中身が同じものを1つにまとめて合わせる */
-const LIST_KEYS=[['scFolders','scFoldersT'],['povs','povsT'],['osts','ostsT'],['gazes','gazesT'],['ocols','ocolsT'],['bsets','bsetsT'],['p3dBodies','p3dBodiesT'],['p3dPoses','p3dPosesT'],['scatSaved','scatSavedT'],['gachas','gachasT'],['stFolders','stFoldersT'],['barSaved','barSavedT']];/* barSaved：黒帯の色の設定（v185） *//* stFolders：セリフ画像のフォルダ（v183） *//* gachas：画像ガチャ（v171） *//* scatSaved：保存したちりばめ（v164） *//* p3dPoses：3Dの「📂 ポーズ」で保存したポーズ（v109 から同期） */
+const LIST_KEYS=[['scFolders','scFoldersT'],['povs','povsT'],['osts','ostsT'],['gazes','gazesT'],['ocols','ocolsT'],['bsets','bsetsT'],['p3dBodies','p3dBodiesT'],['p3dPoses','p3dPosesT'],['scatSaved','scatSavedT'],['gachas','gachasT'],['stFolders','stFoldersT'],['barSaved','barSavedT'],['mzSaved','mzSavedT']];/* barSaved：黒帯の色の設定（v185） *//* stFolders：セリフ画像のフォルダ（v183） *//* gachas：画像ガチャ（v171） *//* scatSaved：保存したちりばめ（v164） *//* p3dPoses：3Dの「📂 ポーズ」で保存したポーズ（v109 から同期） */
 function listSig(x){const c=Object.assign({},x,{id:0,created:0,updated:0,used:0});/* used：保存したちりばめの最後に使った日時（v166） */if(Array.isArray(c.bubbles))c.bubbles=c.bubbles.map(b=>Object.assign({},b,{id:0}));return JSON.stringify(c);}
 function mergeList(dm,key,tkey,replace){
   const L=dm&&dm[key];if(!Array.isArray(L))return false;
