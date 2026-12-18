@@ -632,6 +632,8 @@ body.editing #toast{bottom:calc(24px + env(safe-area-inset-bottom))}
 .postck.on small{color:#ccc}
 .panel .postck{margin:10px 0 0;font-size:13px;padding:4px 10px 4px 8px}
 .chip.posted{background:#111;color:#fff}
+.wimgbar{text-align:center;margin:14px 0 8px}.wimgbar .hint{margin:6px 0 0}
+.wimgck{margin:-4px 0 12px}
 .rolerow>.f{margin:0}
 .rolerow .smemo{flex:1 1 100px;min-width:0}
 .smemo .mbox{position:relative}
@@ -1144,7 +1146,7 @@ const FMT={
 
 /* ========== データベース（IndexedDB） ========== */
 let db=null;
-const APP_VER='v249';/* sw.js の VERSION と同じにする */
+const APP_VER='v250';/* sw.js の VERSION と同じにする */
 const STORES=['parts','scenes','works','images','meta','fonts','stamps'];
 function openDB(){return new Promise((res,rej)=>{const r=indexedDB.open('manga4koma',3);r.onupgradeneeded=()=>{const d=r.result;for(const s of STORES)if(!d.objectStoreNames.contains(s))d.createObjectStore(s,{keyPath:'id'});};r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error);});}
 function tx(store,mode,fn){return new Promise((res,rej)=>{if(!db)return res(undefined);const t=db.transaction(store,mode);const req=fn(t.objectStore(store));let out;if(req)req.onsuccess=()=>{out=req.result;};t.oncomplete=()=>res(out);t.onerror=()=>rej(t.error);t.onabort=()=>rej(t.error);});}
@@ -1391,7 +1393,7 @@ const pending=new Map();let flushT;
    しくみ：シーンの画面を開いたとき（開いたときの直しが済んだあと）の形を scLock[id] にしまう。保存のときに設定が変わっていたら、
    直している最中のオブジェクト（画面がつかんでいるもの）を新しい id・名前のコピーに変え、元のシーンはしまっておいた形から作り直す。
    画面はそのままコピーを直し続ける。画像・画像の記録・★・日時は「設定」に数えない（作品からの参照は元のシーンのまま） */
-const scLock={};const SC_FREE=['updated','images','imgMeta','star','created','posted'];
+const scLock={};const SC_FREE=['updated','images','imgMeta','star','created','posted','wimg'];
 const scSet=o=>{const c=Object.assign({},o);for(const k of SC_FREE)delete c[k];return JSON.stringify(c);};
 function scStarFork(obj){const c=typeof cur==='function'&&cur();if(!c||c.v!=='scene'||c.id!==obj.id)return;
   if(!obj.star){delete scLock[obj.id];return;}
@@ -2266,6 +2268,12 @@ function openScFolders(onDone){
 /* folder：'_tidy'＝整理（最初の表示。フォルダのカード＋フォルダに入れていないシーン）、''＝すべて（フォルダの中も含む全シーン）、'_none'＝フォルダなし、ほかはフォルダの id（v229） */
 const F={q:'',chara:'',bg:'',role:'',folder:'_tidy',sort:(()=>{try{return localStorage.getItem('scSort')==='new'?'new':'star';}catch(_){return'star';}})()};
 const sortLab=()=>F.sort==='new'?'<span class="ar">⇅</span>最近':'<span class="ar">⇅</span><b>★</b>順';
+async function wimgMig(){if(S.meta.wimgMig)return 0;S.meta.wimgMig=1;dbPut('meta',S.meta);const T0=Date.UTC(2026,11,16,15);let n=0;
+  for(const sc of S.scenes){if(sc.wimg||(sc.created||0)<T0||(sc.images||[]).length!==1||!sc.title)continue;
+    if(!S.works.some(w=>(w.panels||[]).includes(sc.id)))continue;
+    const r=await dbGet('images',sc.images[0]);if(!r||!r.name||r.name.replace(/\.[^.]+$/,'')!==sc.title)continue;
+    sc.wimg=1;await saveNow('scenes',sc);n++;}
+  if(n)toast(`作品の画面で端末から入れた画像 ${n} 件を、シーンの一覧から外しました`);return n;}
 function vScenes(c){
   const pk=c.pick;
   setHead(pk?`「${kL(pk.i)}」に入れるシーンを選ぶ`:'シーン');
@@ -2281,14 +2289,14 @@ function vScenes(c){
   </div>
   <div class="rolebar">${['',...ROLE].map(r=>`<button data-r="${r}" class="${F.role===r?'on':''}">${r||'すべて'}</button>`).join('')}</div>
   <div class="fdbar" id="fdbar"></div>
-  <div id="slist"></div><div id="mvbar"></div>
+  <div id="slist"></div><div id="wimgbar"></div><div id="mvbar"></div>
   ${pk?'':'<button class="fab" id="newSc">＋ 新しいシーン</button>'}`;
   /* フォルダ（v226）：上のボタンで絞り込む。「☑ 選んで移す」で、シーンを選んでフォルダへ移す */
   let MV=null;/* 選んで移すときの、選んだシーンの id */
   const realFd=()=>scfList().some(f=>f.id===F.folder);/* 本物のフォルダを開いているか */
   if(F.folder&&F.folder!=='_none'&&!realFd())F.folder='_tidy';
-  const drawFd=()=>{const L=scfList(),n=id=>S.scenes.filter(s=>id==='_none'?!s.folder||!scfName(s.folder):s.folder===id).length;
-    $('#fdbar').innerHTML=pk&&!L.length?'':`${L.length?`<button type="button" data-fd="_tidy" class="${F.folder==='_tidy'?'on':''}">📁 整理</button>`:''}<button type="button" data-fd="" class="${F.folder===''||!L.length?'on':''}">すべて<small>${S.scenes.length}</small></button>${L.map(f=>`<button type="button" data-fd="${esc(f.id)}" class="${F.folder===f.id?'on':''}">📁 ${esc(f.name)}<small>${n(f.id)}</small></button>`).join('')}${L.length?`<button type="button" data-fd="_none" class="${F.folder==='_none'?'on':''}">フォルダなし<small>${n('_none')}</small></button>`:''}${pk?'':`<button type="button" class="fdm" id="fdMng">${L.length?'✎ フォルダ':'＋ フォルダを作る'}</button><button type="button" class="fdm ${MV?'on':''}" id="fdMv">☑ 選んで移す</button>`}`;
+  const drawFd=()=>{const L=scfList(),n=id=>S.scenes.filter(s=>!s.wimg).filter(s=>id==='_none'?!s.folder||!scfName(s.folder):s.folder===id).length;
+    $('#fdbar').innerHTML=pk&&!L.length?'':`${L.length?`<button type="button" data-fd="_tidy" class="${F.folder==='_tidy'?'on':''}">📁 整理</button>`:''}<button type="button" data-fd="" class="${F.folder===''||!L.length?'on':''}">すべて<small>${S.scenes.filter(s=>!s.wimg).length}</small></button>${L.map(f=>`<button type="button" data-fd="${esc(f.id)}" class="${F.folder===f.id?'on':''}">📁 ${esc(f.name)}<small>${n(f.id)}</small></button>`).join('')}${L.length?`<button type="button" data-fd="_none" class="${F.folder==='_none'?'on':''}">フォルダなし<small>${n('_none')}</small></button>`:''}${pk?'':`<button type="button" class="fdm" id="fdMng">${L.length?'✎ フォルダ':'＋ フォルダを作る'}</button><button type="button" class="fdm ${MV?'on':''}" id="fdMv">☑ 選んで移す</button>`}`;
     $$('[data-fd]',view).forEach(b=>b.onclick=()=>{F.folder=b.dataset.fd;drawFd();draw();});
     const m=$('#fdMng');if(m)m.onclick=async()=>{if(!scfList().length){if(await scfNew()){drawFd();draw();}return;}openScFolders(()=>{drawFd();draw();});};
     const mv=$('#fdMv');if(mv)mv.onclick=()=>{MV=MV?null:new Set();drawFd();draw();if(MV)toast('移すシーンを押して選んでください');};};
@@ -2308,6 +2316,7 @@ function vScenes(c){
       if(F.q){const q=F.q.toLowerCase();if(!((sc.title||'')+' '+(sc.memo||'')+' '+buildPrompt(sc).pos).toLowerCase().includes(q))return false;}
       return true;},narrowed=!!(F.chara||F.bg||F.role||F.q);
     const list=[...S.scenes].sort((a,b)=>(F.sort==='star'?starLv(b)-starLv(a):0)||(b.updated||0)-(a.updated||0)).filter(sc=>{
+      if(sc.wimg&&!F.wimg)return false;/* 作品用の画像（v250）は、「見る」を押したときだけ */
       if(F.folder==='_none'||F.folder==='_tidy'?(sc.folder&&scfName(sc.folder)):F.folder&&sc.folder!==F.folder)return false;
       return hit(sc);});
     /* 「整理」のときは、一覧の頭にフォルダのカードを並べる（表紙＝一番最近入れたシーンの画像。押すとそのフォルダを開く）。
@@ -2318,9 +2327,11 @@ function vScenes(c){
     $('#slist').innerHTML=fdc+(list.length?list.map(sc=>{const u=usedIn(sc.id);const im=sc.images&&sc.images[0];
       return `<div class="swrap${MV&&MV.has(sc.id)?' pk':''}"><button class="scard" data-id="${sc.id}"><div class="th">${im?`<img data-img="${im}" alt="">${iszTag(im)}`:'画像なし'}</div>
       <div class="sb"><b>${esc(sc.title||'無題のシーン')}</b>
-      <div>${sc.posted?'<span class="chip posted">✓ 投稿済み</span>':''}${(sc.roles||[]).map(r=>`<span class="chip">${r}向き</span>`).join('')}${u.length?`<span class="chip">${u.length}作品で使用</span>`:''}</div></div></button>${MV?`<span class="pkmk" aria-hidden="true">${MV.has(sc.id)?'✓':''}</span>`:starMini(sc,`data-sstar="${sc.id}"`)}</div>`;}).join('')/* プロンプトは一覧に出さない（v195。探す欄では今までどおりプロンプトの文字でも探せる） */
+      <div>${sc.wimg?'<span class="chip">作品用の画像</span>':''}${sc.posted?'<span class="chip posted">✓ 投稿済み</span>':''}${(sc.roles||[]).map(r=>`<span class="chip">${r}向き</span>`).join('')}${u.length?`<span class="chip">${u.length}作品で使用</span>`:''}</div></div></button>${MV?`<span class="pkmk" aria-hidden="true">${MV.has(sc.id)?'✓':''}</span>`:starMini(sc,`data-sstar="${sc.id}"`)}</div>`;}).join('')/* プロンプトは一覧に出さない（v195。探す欄では今までどおりプロンプトの文字でも探せる） */
       :fdc?'':`<div class="empty"><b>${S.scenes.length?'条件に合うシーンがありません':'まだシーンがありません'}</b>${S.scenes.length?'絞り込みを変えてみてください。':'「＋ 新しいシーン」で、部品を組み合わせて1コマ分を作ります。'}</div>`);
     hydrate($('#slist'));
+    {const nW=S.scenes.filter(s=>s.wimg).length,wb=$('#wimgbar');if(wb){wb.innerHTML=nW?`<div class="wimgbar"><button type="button" class="btn ghost sm" id="wimgT">${F.wimg?'作品用の画像を隠す':`作品用の画像（${nW}件）も見る`}</button><p class="hint">作品の画面で、端末から入れた画像のシーンは、一覧に出していません。</p></div>`:'';
+      const t=$('#wimgT');if(t)t.onclick=()=>{F.wimg=!F.wimg;draw();};}}
     $$('[data-sstar]',view).forEach(b=>b.onclick=async e=>{e.stopPropagation();const sc=S.scenes.find(x=>x.id===b.dataset.sstar);if(!sc)return;await starFlip('scenes',sc);starMiniUp(b,sc);
       /* 続けて押せるように、押し終わって1.5秒たってから並べ直す */
       clearTimeout(stT);stT=setTimeout(()=>{if(F.sort==='star'&&!MV&&b.isConnected)draw();},1500);});
@@ -2333,6 +2344,7 @@ function vScenes(c){
     });
   };
   drawFd();draw();
+  if(!S.meta.wimgMig)wimgMig().then(n=>{if(n&&$('#slist')){drawFd();draw();}});
   $('#fq').oninput=e=>{F.q=e.target.value;draw();};
   $('#fc').onchange=e=>{F.chara=e.target.value;draw();};
   $('#fb').onchange=e=>{F.bg=e.target.value;draw();};
@@ -2341,7 +2353,7 @@ function vScenes(c){
   const ns=$('#newSc');if(ns)ns.onclick=async()=>{const s=newScene();if(realFd())scfSet(s,F.folder);await saveNow('scenes',s);go('scene',{id:s.id});};
   /* 端末の画像から作る（v243）：選んだ（貼り付けた）画像を入れた新しいシーンを作り、このコマに入れて作品の画面へ戻る */
   const pki=$('#pkImg');if(pki)pki.onchange=async e=>{const f=e.target.files&&e.target.files[0];if(!f)return;toast('画像を取り込んでいます…');
-    try{const id=await addImage(f);const s=newScene();s.title=(f.name||'').replace(/\.[^.]+$/,'');if(ROLE[pk.i])s.roles=[ROLE[pk.i]];s.images.push(id);await saveNow('scenes',s);
+    try{const id=await addImage(f);const s=newScene();s.wimg=1;s.title=(f.name||'').replace(/\.[^.]+$/,'');if(ROLE[pk.i])s.roles=[ROLE[pk.i]];s.images.push(id);await saveNow('scenes',s);
       const w=byId('works',pk.work);if(w){w.panels[pk.i]=s.id;await saveNow('works',w);}toast('画像からシーンを作って入れました');goBack();}
     catch(_){toast('取り込めませんでした');}};
   const pn=$('#pkNew');if(pn)pn.onclick=async()=>{const s=newScene();if(ROLE[pk.i])s.roles=[ROLE[pk.i]];await saveNow('scenes',s);const w=byId('works',pk.work);if(w){w.panels[pk.i]=s.id;await saveNow('works',w);}stack.pop();history.replaceState({n:stack.length+1},'');stack.push({v:'scene',id:s.id});render();};
@@ -2489,7 +2501,7 @@ function vScene(c){
   view.innerHTML=`
   ${sc.star?'<p class="hint scstarh">'+starTx(sc)+' このシーンは変わりません。直すと、直したものが「（コピー）」の付いた新しいシーンとして保存されます（名前を変えたときは、その名前で）。</p>':''}
   <label class="f"><span>シーンの名前</span><input id="sTitle" value="${esc(sc.title)}" placeholder="例：ビーチで振り向くミカ"></label>
-  ${postCk(sc,'id="sPosted"')}
+  ${postCk(sc,'id="sPosted"')}${sc.wimg?`<label class="switch sm wimgck"><input type="checkbox" id="sWimg" checked><span>シーンの一覧に出さない（作品用の画像）<span class="hint">外すと、ふつうのシーンとして一覧に出ます</span></span></label>`:''}
   <label class="f"><span>フォルダ</span><select id="sFolder"><option value="">（フォルダなし）</option>${scfList().map(f=>`<option value="${esc(f.id)}"${sc.folder===f.id?' selected':''}>📁 ${esc(f.name)}</option>`).join('')}<option value="__new">＋ 新しいフォルダ…</option></select></label>
   <div class="f rolerow"><label class="f"><span>向いている場面（いくつでも）</span><div class="rolepick">${ROLE.map((r,i)=>`<button class="r${i} ${sc.roles.includes(r)?'on':''}" data-role="${r}">${r}</button>`).join('')}</div></label>
     <div class="f smemo" id="sMemoBox"><span>メモ</span><div class="mbox"><textarea id="sMemo" rows="1" placeholder="シード値・モデル名・気づいたことなど" aria-label="シーンのメモ">${esc(sc.memo||'')}</textarea><button type="button" class="mtg" id="sMemoTg" aria-expanded="false" aria-label="メモを開く">▽</button></div></div></div>
@@ -2705,6 +2717,7 @@ function vScene(c){
   $('#cpPos').onclick=()=>copyText(buildPrompt(sc).pos);
   $('#cpNeg').onclick=()=>copyText(buildPrompt(sc).neg);
   $('#sPosted').onchange=async e=>{await postFlip(sc,e.target.checked);render(true);};
+  {const wk=$('#sWimg');if(wk)wk.onchange=async e=>{if(e.target.checked)sc.wimg=1;else delete sc.wimg;await saveNow('scenes',sc);toast(e.target.checked?'シーンの一覧に出さないようにしました':'シーンの一覧に出すようにしました');};}
   $('#sTitle').oninput=e=>{sc.title=e.target.value;$('#ttl').textContent=sc.title||'無題のシーン';save('scenes',sc);};
   $('#sFolder').onchange=async e=>{let v=e.target.value,nw=false;if(v==='__new'){const f=await scfNew();if(!f){e.target.value=sc.folder||'';return;}v=f.id;nw=true;}scfSet(sc,v);await saveNow('scenes',sc);if(nw)render(true);else toast(v?`「${scfName(v)}」に入れました`:'フォルダから出しました');};
   /* シーンのメモ（v242）：▽で開くと、中の文に合わせて高さを広げる。閉じると1行 */
