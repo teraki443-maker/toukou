@@ -1146,7 +1146,7 @@ const FMT={
 
 /* ========== データベース（IndexedDB） ========== */
 let db=null;
-const APP_VER='v250';/* sw.js の VERSION と同じにする */
+const APP_VER='v251';/* sw.js の VERSION と同じにする */
 const STORES=['parts','scenes','works','images','meta','fonts','stamps'];
 function openDB(){return new Promise((res,rej)=>{const r=indexedDB.open('manga4koma',3);r.onupgradeneeded=()=>{const d=r.result;for(const s of STORES)if(!d.objectStoreNames.contains(s))d.createObjectStore(s,{keyPath:'id'});};r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error);});}
 function tx(store,mode,fn){return new Promise((res,rej)=>{if(!db)return res(undefined);const t=db.transaction(store,mode);const req=fn(t.objectStore(store));let out;if(req)req.onsuccess=()=>{out=req.result;};t.oncomplete=()=>res(out);t.onerror=()=>rej(t.error);t.onabort=()=>rej(t.error);});}
@@ -1786,10 +1786,11 @@ const sent=s=>{s=String(s||'').trim().replace(/[,\s]+$/,'');if(!s)return'';s=s[0
    シーンの部品・足すタグを集めて、次の4つを調べる。選んだものは sc.dups に { id: 選んだもの } で入る
    ・same（id は p:タグ）：同じタグが2回以上。del＝1つにする（ふつう）／keep＝2回とも入れる
    ・sim（s:語幹）：単数と複数など、似たタグ（muted color と muted colors）。keep＝両方（ふつう）／del＝後のほうを消す
-   ・conf（c:タグ）：ポジティブとネガティブの両方にある。keep＝両方（ふつう）／pos＝ポジから消す／neg＝ネガから消す
+   ・conf（c:タグ）：ポジティブとネガティブの両方にある。neg＝ネガから消す（ふつう。v251）／pos＝ポジから消す／keep＝両方
+     （v251）ネガのタグが、ポジのタグの中に言葉ごと入っているときも同じ（ネガ window とポジ open window など）
    ・nsame（n:タグ）：ネガティブの中で2回以上。del＝1つにする（ふつう）／keep＝2回とも入れる
    文章の形では、ポジティブの重複は調べない（文章の中にタグがそのまま並ばないため） */
-const DUP_DEF={same:'del',sim:'keep',conf:'keep',nsame:'del',opp:'keep'};
+const DUP_DEF={same:'del',sim:'keep',conf:'neg',nsame:'del',opp:'keep'};
 /* ===== 部品の役目のチェック =====
    部品に「ほかの項目の役目」のタグが入っていると、その項目の部品とぶつかりやすい。
    見つけたら部品の画面で知らせ、その項目の部品に分けられるようにする。
@@ -1902,7 +1903,13 @@ function dupScan(sc){
           const c=item('opp',id,{a:g.base,b:h.base,srcs:[`${g.base}：${g.items[0].label}`,`${h.base}：${h.items[0].label}`]});if(c==='a')posDrop.add(g.k);if(c==='b')posDrop.add(h.k);}}}
     const posK=new Map();for(const x of src){const k=norm(x.t);if(!posK.has(k))posK.set(k,x);}
     const done3=new Set();
-    for(const y of nsrc){const k=norm(y.t);if(!posK.has(k)||done3.has(k))continue;done3.add(k);const c=item('conf','c:'+k,{base:baseOf(y.t),srcs:['ポジ：'+posK.get(k).label,'ネガ：'+y.label]});if(c==='pos')posDrop.add(k);if(c==='neg')negDrop.add(k);}
+    /* ネガのタグ k と同じか、k を言葉ごと含むポジのタグ（v251）。open window は window を含む。outdoors は door を含まない */
+    const wd=x=>' '+x.replace(/_/g,' ').replace(/\s+/g,' ').trim()+' ',posL=[...posK.keys()].map(k=>({k,w:wd(k)}));
+    for(const y of nsrc){const k=norm(y.t);if(!k||done3.has(k))continue;const kw=wd(k);
+      const hit=posL.filter(o=>o.k===k||o.w.includes(kw));if(!hit.length)continue;done3.add(k);
+      const ex=posK.has(k),h=ex?posK.get(k):posK.get(hit[0].k);
+      const c=item('conf','c:'+k,{base:baseOf(y.t),also:ex?'':hit.map(o=>baseOf(posK.get(o.k).t)).join('、'),srcs:['ポジ：'+h.label+(ex?'':`（${baseOf(h.t)}）`),'ネガ：'+y.label]});
+      if(c==='pos')for(const o of hit)posDrop.add(o.k);if(c==='neg')negDrop.add(k);}
   }
   const nb=new Map();for(const y of nsrc){const k=norm(y.t);if(!nb.has(k))nb.set(k,{base:baseOf(y.t),items:[]});nb.get(k).items.push(y);}
   for(const[k,g]of nb)if(g.items.length>1&&item('nsame','n:'+k,{base:g.base,n:g.items.length,srcs:g.items.map(y=>y.label+wt(y.t))})==='keep')keepNeg.add(k);
@@ -2697,7 +2704,7 @@ function vScene(c){
       if(d.kind==='same')return `<div class="dup"><div class="dt">${C(d.base)} が ${d.n} 回${nw}</div>${ss}<div class="row">${B(d,'del','消す（1つにする）')}${B(d,'keep',`残す（${d.n}回入れる）`)}</div></div>`;
       if(d.kind==='sim')return `<div class="dup"><div class="dt">似たタグ：${d.bases.map(C).join(' と ')}${nw}</div>${ss}<div class="row">${B(d,'del','後のほうを消す')}${B(d,'keep','両方残す')}</div></div>`;
       if(d.kind==='opp')return `<div class="dup"><div class="dt">${C(d.a)} と ${C(d.b)} は反対の意味です${nw}</div>${ss}<div class="row">${B(d,'a',esc(d.a)+' を消す')}${B(d,'b',esc(d.b)+' を消す')}${B(d,'keep','両方残す')}</div></div>`;
-      if(d.kind==='conf')return `<div class="dup"><div class="dt">${C(d.base)} がポジティブとネガティブの両方にあります${nw}</div>${ss}<div class="row">${B(d,'pos','ポジから消す')}${B(d,'neg','ネガから消す')}${B(d,'keep','両方残す')}</div></div>`;
+      if(d.kind==='conf')return `<div class="dup"><div class="dt">${d.also?`ネガティブの ${C(d.base)} が、ポジティブの ${d.also.split('、').map(C).join('・')} とぶつかります`:`${C(d.base)} がポジティブとネガティブの両方にあります`}${nw}</div>${ss}<div class="row">${B(d,'neg','ネガから消す（ふつう）')}${B(d,'pos','ポジから消す')}${B(d,'keep','両方残す')}</div></div>`;
       return `<div class="dup"><div class="dt">ネガティブ：${C(d.base)} が ${d.n} 回${nw}</div>${ss}<div class="row">${B(d,'del','消す（1つにする）')}${B(d,'keep',`残す（${d.n}回入れる）`)}</div></div>`;
     };
     box.innerHTML=`<div class="dupbox"><h3>重複・反対のタグ（${L.length}）${nNew?`<span class="hint">　未確認 ${nNew}</span>`:''}</h3>
