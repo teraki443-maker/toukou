@@ -59,6 +59,29 @@ nav#tabs svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1
 nav#tabs button.on{color:var(--acc);font-weight:700}
 .fab{position:fixed;z-index:15;bottom:calc(70px + env(safe-area-inset-bottom));right:max(16px,calc(50% - 304px));border:0;background:var(--acc);color:#fff;font-weight:700;padding:13px 20px;border-radius:999px;box-shadow:0 4px 14px rgba(40,50,120,.28)}
 .fab:active{background:var(--acc-d)}
+/* 翻訳ボタンと翻訳の画面（v252） */
+#trFab{position:fixed;z-index:56;bottom:calc(128px + env(safe-area-inset-bottom));right:max(12px,calc(50% - 308px));width:38px;height:38px;border-radius:50%;border:1.5px solid var(--acc);background:var(--card);color:var(--acc);font-weight:700;font-size:15px;box-shadow:0 3px 10px rgba(40,50,120,.18);opacity:.92;padding:0;line-height:1}
+#trFab.on{background:var(--acc);color:#fff;opacity:1}
+#trFab[hidden],#trP[hidden]{display:none}
+#trP{position:fixed;z-index:70;right:max(8px,calc(50% - 312px));bottom:calc(174px + env(safe-area-inset-bottom));width:min(420px,calc(100vw - 16px));max-height:min(70vh,560px);max-height:min(70dvh,560px);overflow:auto;background:var(--card);border:1px solid var(--line);border-radius:14px;box-shadow:0 10px 30px rgba(20,24,60,.25);padding:12px}
+#trP .trhd{display:flex;align-items:center;gap:6px;margin-bottom:8px}
+#trP .trhd b{font-size:15px;margin-right:auto}
+#trP .trseg{display:flex;border:1px solid var(--line);border-radius:999px;overflow:hidden}
+#trP .trseg button{border:0;background:none;padding:5px 9px;font-size:12px;color:inherit}
+#trP .trseg button.on{background:var(--acc);color:#fff}
+#trP .trx{border:0;background:none;font-size:20px;line-height:1;padding:2px 6px;color:inherit}
+#trP textarea{width:100%;min-height:64px;font-size:15px;box-sizing:border-box}
+#trP .row{margin:6px 0}
+#trOut .trl{display:flex;flex-direction:column;gap:4px;margin:6px 0}
+#trOut .tri{display:flex;align-items:center;gap:8px;padding:6px 8px;border:1px solid var(--line);border-radius:10px}
+#trOut .tri .a{flex:1;min-width:0;font-size:13px;opacity:.75;word-break:break-word}
+#trOut .tri .b{flex:1.2;min-width:0;font-weight:700;word-break:break-word}
+#trOut .tri .w{font-size:11px;padding:1px 6px;border-radius:999px;background:var(--line);white-space:nowrap}
+#trOut .tri .d{font-size:10px;opacity:.6;white-space:nowrap}
+#trOut .tri .ng{color:var(--warn);font-weight:400}
+#trOut .tri button{border:0;background:none;color:var(--acc);font-size:12px;padding:4px;white-space:nowrap}
+#trOut .trw{padding:8px 10px;border:1px solid var(--line);border-radius:10px;white-space:pre-wrap;word-break:break-word;font-weight:700}
+#trOut .trall{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}
 
 /* 部品 */
 .sec{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:14px;margin:0 0 12px}
@@ -1146,7 +1169,7 @@ const FMT={
 
 /* ========== データベース（IndexedDB） ========== */
 let db=null;
-const APP_VER='v251';/* sw.js の VERSION と同じにする */
+const APP_VER='v252';/* sw.js の VERSION と同じにする */
 const STORES=['parts','scenes','works','images','meta','fonts','stamps'];
 function openDB(){return new Promise((res,rej)=>{const r=indexedDB.open('manga4koma',3);r.onupgradeneeded=()=>{const d=r.result;for(const s of STORES)if(!d.objectStoreNames.contains(s))d.createObjectStore(s,{keyPath:'id'});};r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error);});}
 function tx(store,mode,fn){return new Promise((res,rej)=>{if(!db)return res(undefined);const t=db.transaction(store,mode);const req=fn(t.objectStore(store));let out;if(req)req.onsuccess=()=>{out=req.result;};t.oncomplete=()=>res(out);t.onerror=()=>rej(t.error);t.onabort=()=>rej(t.error);});}
@@ -2054,7 +2077,7 @@ $('#back').onclick=goBack;
 $('#syncBtn').onclick=()=>{if(SY.state==='err'||SY.state==='offline'){SY.canon=null;SY.held=null;syncSoon(0);}setTab('settings');};
 $$('#tabs button').forEach(b=>b.onclick=()=>setTab(b.dataset.tab));
 function setHead(t){$('#ttl').textContent=t;$('#back').hidden=stack.length<=1;const n=$('#hnav');n.hidden=true;n.innerHTML='';}
-function render(keep){
+function render(keep){trFabSync();
   const y=keep?scrollY:0;const c=cur();document.body.classList.remove('editing','typing','mzing');
   ({works:vWorks,work:vWork,comic:vComic,scenes:vScenes,scene:vScene,parts:vParts,plist:vPList,settings:vSettings,gallery:vGallery})[c.v](c);
   $$('#tabs button').forEach(b=>b.classList.toggle('on',b.dataset.tab===tab));
@@ -4559,6 +4582,69 @@ const jaSplit=t=>(t||'').split(/[、,，・\n]+|\s+/).map(x=>x.trim()).filter(Bo
 async function netTranslate(t){const u='https://api.mymemory.translated.net/get?langpair=ja|en&q='+encodeURIComponent(t);
   const r=await fetch(u);if(!r.ok)throw new Error('net');const j=await r.json();const out=(j&&j.responseData&&j.responseData.translatedText)||'';if(!out||/MYMEMORY WARNING|INVALID/i.test(out))throw new Error('net');return out;}
 const gtLink=t=>'https://translate.google.com/?sl=ja&tl=en&op=translate&text='+encodeURIComponent(t);
+/* ===== 翻訳ボタン（v252） =====
+   画面の右下の「訳」を押すと、翻訳の画面が開く。英語→日本語・日本語→英語。向きは「自動」なら文字から決める。
+   「,」「、」があれば、1つずつのキーワードに分けて、元の言葉と訳を並べる。(タグ:1.2) の重みは残す。
+   よく使う言葉はアプリの辞書（JA_DICT とその逆）で訳し、ほかはインターネットの翻訳（MyMemory・無料）を使う。
+   保存・設定の「右下に翻訳ボタンを出す」で消せる（S.meta.trOff） */
+const JA_REV=(()=>{const m={};for(const[k,v]of Object.entries(JA_DICT))if(!(v in m))m[v]=k;return m;})();
+const hasJa=t=>/[\u3040-\u30ff\u3400-\u9fff\uff66-\uff9f]/.test(t);
+const trCache=new Map();
+async function trNet(t,from,to){const key=from+'|'+to+'|'+t;if(trCache.has(key))return trCache.get(key);
+  const r=await fetch(`https://api.mymemory.translated.net/get?langpair=${from}|${to}&q=`+encodeURIComponent(t));if(!r.ok)throw new Error('net');
+  const j=await r.json();let o=(j&&j.responseData&&j.responseData.translatedText)||'';
+  if(!o||/MYMEMORY WARNING|INVALID|QUERY LENGTH/i.test(o))throw new Error('net');
+  o=o.replace(/&#39;/g,"'").replace(/&quot;/g,'"').replace(/&amp;/g,'&').trim();trCache.set(key,o);return o;}
+let trDir='auto';
+/* 1つのキーワードを訳す。{a:元, b:訳, w:重み, d:辞書で訳したか, ng:訳せなかったか, to:'ja'|'en'} */
+async function trOne(raw){const pt=parseTag(raw);let base=pt.base.replace(/^[\(\[\{]+|[\)\]\}]+$/g,'').trim();
+  const ja=trDir==='auto'?hasJa(base):trDir==='je',to=ja?'en':'ja',o={a:raw,b:'',w:pt.w,d:false,ng:false,to};
+  if(!base||/^<.*>$/.test(base)){o.b=base;return o;}
+  const k=base.toLowerCase().replace(/_/g,' ');
+  if(ja&&JA_DICT[base]){o.b=JA_DICT[base];o.d=true;return o;}
+  if(!ja&&JA_REV[k]){o.b=JA_REV[k];o.d=true;return o;}
+  try{o.b=await trNet(ja?base:base.replace(/_/g,' '),ja?'ja':'en',to);if(ja)o.b=o.b.replace(/[.。]+$/,'');}catch(_){o.ng=true;}
+  return o;}
+const trKeys=t=>t.split(/[,，、\n]+/).map(x=>x.trim()).filter(Boolean);
+function trFabSync(){let b=$('#trFab');
+  if(!b){b=document.createElement('button');b.id='trFab';b.type='button';b.textContent='訳';b.title='翻訳（英語↔日本語）';b.setAttribute('aria-label','翻訳を開く');
+    b.onclick=()=>trOpen(!$('#trP')||$('#trP').hidden);document.body.appendChild(b);}
+  b.hidden=!!S.meta.trOff;if(S.meta.trOff)trOpen(false);}
+function trOpen(on){let P=$('#trP');
+  if(!P){if(!on)return;P=document.createElement('div');P.id='trP';P.setAttribute('role','dialog');P.setAttribute('aria-label','翻訳');
+    P.innerHTML=`<div class="trhd"><b>翻訳</b><div class="trseg">${[['auto','自動'],['ej','英→日'],['je','日→英']].map(([v,l])=>`<button type="button" data-trd="${v}" class="${trDir===v?'on':''}">${l}</button>`).join('')}</div><button type="button" class="trx" id="trX" aria-label="閉じる">×</button></div>
+      <textarea id="trIn" placeholder="英語か日本語を入れてください。「,」か「、」で区切ると、1つずつ訳します"></textarea>
+      <div class="row"><button type="button" class="btn sm" id="trGo">翻訳する</button><button type="button" class="btn sm ghost" id="trPaste">貼り付け</button><button type="button" class="btn sm ghost" id="trClr">消す</button></div>
+      <div id="trOut"></div>
+      <p class="hint" style="margin:8px 0 0">よく使う言葉はアプリの辞書で、ほかはインターネットの翻訳（MyMemory・無料）で訳します。ボタンは「保存・設定」で消せます。</p>`;
+    document.body.appendChild(P);
+    $('#trX',P).onclick=()=>trOpen(false);
+    $$('[data-trd]',P).forEach(b=>b.onclick=()=>{trDir=b.dataset.trd;$$('[data-trd]',P).forEach(x=>x.classList.toggle('on',x===b));if($('#trIn',P).value.trim())trRun();});
+    $('#trGo',P).onclick=trRun;
+    $('#trIn',P).onkeydown=e=>{if(e.key==='Enter'&&(e.ctrlKey||e.metaKey)){e.preventDefault();trRun();}};
+    $('#trClr',P).onclick=()=>{$('#trIn',P).value='';$('#trOut',P).innerHTML='';$('#trIn',P).focus();};
+    $('#trPaste',P).onclick=async()=>{try{const t=await navigator.clipboard.readText();if(t){$('#trIn',P).value=t;trRun();}}catch(_){toast('貼り付けできませんでした。入力欄に長押しで貼り付けてください');}};}
+  P.hidden=!on;const b=$('#trFab');if(b)b.classList.toggle('on',!!on);
+  if(on)setTimeout(()=>{const i=$('#trIn',P);if(i&&!i.value)i.focus();},30);}
+let trSeq=0;
+async function trRun(){const P=$('#trP'),out=$('#trOut',P),t=$('#trIn',P).value.trim();if(!t){out.innerHTML='';return;}
+  const my=++trSeq;out.innerHTML='<p class="hint">訳しています…</p>';
+  const multi=/[,，、\n]/.test(t);
+  if(!multi){const ja=trDir==='auto'?hasJa(t):trDir==='je';
+    let r=null;if(t.length<=450){const o=await trOne(t);if(!o.ng)r=o.w!=null?`(${o.b}:${o.w})`:o.b;}
+    if(my!==trSeq)return;
+    out.innerHTML=r!=null?`<div class="trw">${esc(r)}</div><div class="trall"><button type="button" class="btn sm" id="trCpA">訳をコピー</button></div>`
+      :`<p class="hint" style="color:var(--warn)">${t.length>450?'長すぎて訳せませんでした（450文字まで）。':'訳せませんでした。インターネットにつながっているか確かめてください。'}<a href="https://translate.google.com/?sl=${ja?'ja':'en'}&tl=${ja?'en':'ja'}&op=translate&text=${encodeURIComponent(t)}" target="_blank" rel="noopener">Google翻訳で開く</a></p>`;
+    const c=$('#trCpA',out);if(c)c.onclick=()=>copyText(r);return;}
+  const ks=trKeys(t),R=new Array(ks.length);
+  for(let i=0;i<ks.length;i+=4){await Promise.all(ks.slice(i,i+4).map((k,j)=>trOne(k).then(o=>{if(o.to==='en'&&!o.d)o.b=o.b.toLowerCase();R[i+j]=o;})));if(my!==trSeq)return;}
+  const tag=o=>o.ng?'':(o.w!=null?`(${o.b}:${o.w})`:o.b);
+  const toJa=R.filter(o=>!o.ng&&o.to==='ja').length>=R.filter(o=>!o.ng&&o.to==='en').length;
+  const all=R.filter(o=>!o.ng).map(tag).join(toJa?'、':', ');
+  out.innerHTML=`<div class="trl">${R.map((o,i)=>`<div class="tri"><span class="a">${esc(o.a)}</span><span class="b">${o.ng?'<span class="ng">訳せませんでした</span>':esc(o.b)}</span>${o.w!=null?`<span class="w">${o.w}</span>`:''}${o.d?'<span class="d">辞書</span>':''}${o.ng?'':`<button type="button" data-trc="${i}">コピー</button>`}</div>`).join('')}</div>
+    <div class="trall"><button type="button" class="btn sm" id="trCpA">訳をまとめてコピー</button><span class="hint">${ks.length}個のキーワード${R.some(o=>o.ng)?`（訳せなかったもの ${R.filter(o=>o.ng).length}個）`:''}</span></div>`;
+  $$('[data-trc]',out).forEach(b=>b.onclick=()=>copyText(tag(R[+b.dataset.trc])));
+  $('#trCpA',out).onclick=()=>copyText(all);}
 /* 日本語 → タグ（辞書を先に見て、ないものだけ翻訳） */
 async function jaToTags(t){const words=jaSplit(t);const out=[];let dict=0,net=0,fail=[];
   for(const w of words){if(/^[\x00-\x7f]+$/.test(w)){out.push(w);continue;}
@@ -4812,6 +4898,9 @@ function vSettings(){
     <label class="switch" style="margin-top:14px"><input type="checkbox" id="ojSet" ${S.meta.outJoin?'checked':''}><span>服装のタグに人物の呼び方を付ける（2人以上のとき）<span class="hint">red dress, black thighhighs → girl wearing red dress and black thighhighs のように、人物ごとの服装を1つにまとめて、呼び方（girl・boy など）を1回だけ付けます。2人の服装が入れかわったり、1人に集まったりするのをおさえます。タグの形・かっこでまとめる形で使えます（文章の形では使いません）。</span></span></label>
     <label class="switch" style="margin-top:14px"><input type="checkbox" id="lip"${S.meta.loraInPrompt?'checked':''}><span>LoRA を &lt;lora:名前:重み&gt; の形でプロンプトにも書く<span class="hint">PixAI では LoRA を画面で選ぶので、ふだんはオフのままで大丈夫です。ほかの生成ツールで使うときにオンにします。</span></span></label>
   </div>
+  <div class="sec"><h2>翻訳ボタン</h2>
+    <label class="switch"><input type="checkbox" id="trSet" ${S.meta.trOff?'':'checked'}><span>右下に翻訳ボタン（訳）を出す<span class="hint">押すと翻訳の画面が開き、英語↔日本語で訳せます。「,」か「、」で区切った言葉は、1つずつ分けて訳を並べます。</span></span></label>
+  </div>
   <div class="sec"><h2>字体（セリフの文字）</h2>
     <p class="hint" style="margin:0 0 10px">字体のファイル（.ttf・.otf・.woff）を取り込むと、吹き出しで使えます。ファイルはこのスマホの中に保存するので、ネットにつながなくても使えます。字体の使い方の決まり（ライセンス）は、配っているところで確かめてください。</p>
     ${FONTS.length?`<div class="f"><span>いつもの字体</span><div class="tgs"><button type="button" class="tg ${!S.meta.jpFont?'on':''}" data-fdef="">スマホの字体（太字）</button>${FONTS.filter(f=>f.loaded).map(f=>`<button type="button" class="tg ${S.meta.jpFont===f.id?'on':''}" data-fdef="${f.id}" style="font-family:'${fontFam(f.id)}',${FONT}">${esc(f.name)}</button>`).join('')}</div>
@@ -4841,6 +4930,7 @@ function vSettings(){
   $('#impRep').onchange=e=>{const f=e.target.files[0];if(f)importAll(f,true);e.target.value='';};
   $('#persist').onclick=async()=>{if(!(navigator.storage&&navigator.storage.persist))return toast('このブラウザでは使えません');const ok=await navigator.storage.persist();$('#pst').textContent=ok?'「消されにくい」状態になりました。':'ブラウザに断られました。ホーム画面に追加してから、もう一度押してください。';};
   $('#lip').onchange=e=>{S.meta.loraInPrompt=e.target.checked;dbPut('meta',S.meta);};
+  $('#trSet').onchange=e=>{S.meta.trOff=!e.target.checked;dbPut('meta',S.meta);trFabSync();toast(e.target.checked?'翻訳ボタンを出しました':'翻訳ボタンを消しました');};
   $('#ojSet').onchange=e=>{S.meta.outJoin=e.target.checked;dbPut('meta',S.meta);toast(e.target.checked?'服装のタグに呼び方を付けます':'服装のタグに呼び方を付けません');};
   $$('input[name=fmt]',view).forEach(r=>r.onchange=()=>{S.meta.fmt=r.value;dbPut('meta',S.meta);toast('プロンプトの形を変えました');});
   $('#sample').onclick=insertSample;
@@ -5038,7 +5128,7 @@ async function mergeIn(data,replace){
   for(const r of data.fonts||[]){if(haveFont.has(r.id)||(!replace&&tomb[r.id]))continue;
     try{await dbPut('fonts',{id:r.id,name:r.name,file:r.file,size:r.size,created:r.created,blob:await blobOf(r.data)});cnt.etc++;}catch(_){cnt.miss++;}}
   for(const[key,tkey]of LIST_KEYS)if(mergeList(data.meta,key,tkey,replace))cnt.etc++;
-  if(data.meta){for(const k of['jpFont','expSize','expType','fmt','loraInPrompt'])if(data.meta[k]!==undefined&&(replace||S.meta[k]===undefined))S.meta[k]=data.meta[k];}
+  if(data.meta){for(const k of['jpFont','expSize','expType','fmt','loraInPrompt','trOff'])if(data.meta[k]!==undefined&&(replace||S.meta[k]===undefined))S.meta[k]=data.meta[k];}
   const freeImgs=[];
   for(const k of['parts','scenes','works']){
     const dec=async o=>{if(k==='parts'&&o.img&&!(o.img instanceof Blob))o.img=await blobOf(o.img);};
